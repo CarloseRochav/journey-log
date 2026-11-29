@@ -52,7 +52,7 @@ services:
       context: .devcontainer
       args:
         UID: ${DEV_UID:-1000}
-    # No URL for the journey database: tests must not reach journal data
+    # No URL for the journey database, so tests do not reach journal data by accident
     environment:
       JOURNEY_OWNER_PASSWORD: ${JOURNEY_OWNER_PASSWORD:-dev}
       JOURNEY_API_PASSWORD: ${JOURNEY_API_PASSWORD:-dev}
