@@ -12,18 +12,6 @@ DATABASES = ["journey", "journey_test"]
 
 
 @pytest.fixture
-def owner(migrated_db: TestDatabase) -> Iterator[psycopg.Connection]:
-    with psycopg.connect(migrated_db.owner_url, autocommit=True) as conn:
-        yield conn
-
-
-@pytest.fixture
-def api(migrated_db: TestDatabase) -> Iterator[psycopg.Connection]:
-    with psycopg.connect(migrated_db.api_url, autocommit=True) as conn:
-        yield conn
-
-
-@pytest.fixture
 def owner_table(owner: psycopg.Connection) -> Iterator[None]:
     owner.execute("CREATE TABLE app.probe (id int)")
     yield
