@@ -43,7 +43,7 @@ Neither has RLS: login must find a user before any tenant is known. `journey_api
 
 A migration runs the function files as they are at that moment, and a rebuild from zero runs today's files inside old migrations. So a file that a merged migration applies may only change in ways that still work at that point in the history; otherwise add a new file.
 
-**Limit.** RLS protects against wrong filters and forgotten policies. The API sets `app.user_id` itself, so SQL injection could still impersonate a user.
+**Limits.** A login that verified the old password just before `set-password` commits can still create its session just after; running `set-password` again ends it. RLS protects against wrong filters and forgotten policies. The API sets `app.user_id` itself, so SQL injection could still impersonate a user.
 
 ### Tenant tables
 
@@ -58,6 +58,8 @@ Catalog tests over schema `app`, so a forgotten rule breaks `just check`:
 - Every table except `users` and `sessions` has `ENABLE`, `FORCE` and exactly one policy, the expected one.
 - No function has a user id as an input.
 - Every `SECURITY DEFINER` function has exactly `search_path = app, pg_temp`.
+- Foreign keys between tenant tables pair `user_id` with `user_id`; unique indexes other than primary keys start with it.
+- Everything in `app` belongs to `journey_owner`, and `public` holds only Alembic's table.
 - `PUBLIC` can execute nothing, and what `journey_api` can execute equals an explicit list.
 
 There are no tenant tables yet, so each check is also run against a deliberately wrong probe, or it would pass without testing anything. The `tenants` fixture gives tests two users and an `as_user` connection per user.

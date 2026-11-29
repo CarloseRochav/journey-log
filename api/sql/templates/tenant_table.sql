@@ -3,7 +3,9 @@
 --
 -- Child tables carry user_id too, and reference their parent with
 --   FOREIGN KEY (user_id, parent_id) REFERENCES app.parent (user_id, id)
--- because foreign key checks bypass RLS. Other unique constraints start with user_id,
+-- because foreign key checks bypass RLS, and index (user_id, parent_id). To clear the
+-- parent on delete, use ON DELETE SET NULL (parent_id): without the column it would
+-- null user_id as well. Other unique constraints start with user_id,
 -- or they would reveal which values another user has.
 CREATE TABLE app.__table__ (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

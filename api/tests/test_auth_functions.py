@@ -61,7 +61,7 @@ def test_email_is_unique_in_any_case(owner: psycopg.Connection, tenants: Tenants
         owner.execute("SELECT app.user_create(%s)", (Jsonb(payload),))
 
 
-@pytest.mark.parametrize("timezone", ["Mars/Olympus", "", None])
+@pytest.mark.parametrize("timezone", ["Mars/Olympus", "localtime", "", None])
 def test_unknown_time_zone_is_rejected(owner: psycopg.Connection, timezone: str | None) -> None:
     payload = {"email": "zone@example.com", "password_hash": "x", "timezone": timezone}
 

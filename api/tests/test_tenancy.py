@@ -7,7 +7,7 @@ from psycopg.errors import ForeignKeyViolation, InsufficientPrivilege
 
 import catalog
 from conftest import Tenant, Tenants, TestDatabase
-from database import API_DIR
+from database import API_DIR, TEST_DATABASE
 
 TEMPLATE = (API_DIR / "sql" / "templates" / "tenant_table.sql").read_text(encoding="utf-8")
 
@@ -68,6 +68,10 @@ def test_catalog_has_no_violations(owner: psycopg.Connection) -> None:
     assert catalog.functions_taking_a_user_id(owner) == set()
     assert catalog.definers_without_search_path(owner) == set()
     assert catalog.functions_open_to_public(owner) == set()
+    assert catalog.objects_outside_app(owner) == set()
+    assert catalog.objects_not_owned_by_owner(owner) == set()
+    assert catalog.foreign_keys_across_tenants(owner) == set()
+    assert catalog.unique_across_tenants(owner) == set()
 
 
 def test_api_can_execute_only_these_functions(owner: psycopg.Connection) -> None:
@@ -107,7 +111,12 @@ def test_weakened_isolation_is_found(transaction: psycopg.Connection, change: st
 
 
 @pytest.mark.parametrize(
-    "grant", ["GRANT SELECT ON app.users TO journey_api", "GRANT SELECT ON app.users TO PUBLIC"]
+    "grant",
+    [
+        "GRANT SELECT ON app.users TO journey_api",
+        "GRANT SELECT ON app.users TO PUBLIC",
+        "GRANT MAINTAIN ON app.users TO journey_api",
+    ],
 )
 def test_table_grant_is_found(transaction: psycopg.Connection, grant: str) -> None:
     transaction.execute(grant.encode())
@@ -158,6 +167,59 @@ def test_public_execute_is_found(transaction: psycopg.Connection) -> None:
     assert "app.probe()" in catalog.functions_open_to_api(transaction)
 
 
+@pytest.mark.parametrize(
+    "create",
+    [
+        "CREATE TABLE public.probe (id int)",
+        "CREATE FUNCTION public.probe() RETURNS int LANGUAGE sql AS 'SELECT 1'",
+    ],
+)
+def test_object_outside_app_is_found(transaction: psycopg.Connection, create: str) -> None:
+    transaction.execute(create.encode())
+
+    assert catalog.objects_outside_app(transaction) == {"probe"}
+
+
+@pytest.mark.parametrize(
+    "create",
+    [
+        "CREATE TABLE app.probe ()",
+        "CREATE FUNCTION app.probe() RETURNS int LANGUAGE sql AS 'SELECT 1'",
+    ],
+)
+def test_wrong_owner_is_found(migrated_db: TestDatabase, create: str) -> None:
+    with psycopg.connect(migrated_db.superuser_url, dbname=TEST_DATABASE) as conn:
+        conn.execute(create.encode())
+
+        assert catalog.objects_not_owned_by_owner(conn) == {"probe"}
+        conn.rollback()
+
+
+def test_plain_foreign_key_is_found(transaction: psycopg.Connection) -> None:
+    transaction.execute(tenant_table("probe"))
+    transaction.execute(tenant_table("probe_child"))
+    assert catalog.foreign_keys_across_tenants(transaction) == set()
+
+    transaction.execute(
+        "ALTER TABLE app.probe_child ADD probe_id uuid,"
+        " ADD CONSTRAINT plain FOREIGN KEY (probe_id) REFERENCES app.probe"
+    )
+
+    assert catalog.foreign_keys_across_tenants(transaction) == {"app.probe_child.plain"}
+
+
+@pytest.mark.parametrize("key", ["name", "lower(name)", "name, user_id"])
+def test_shared_unique_index_is_found(transaction: psycopg.Connection, key: str) -> None:
+    transaction.execute(tenant_table("probe"))
+    transaction.execute("ALTER TABLE app.probe ADD name text")
+    transaction.execute("CREATE UNIQUE INDEX ON app.probe (user_id, name)")
+    assert catalog.unique_across_tenants(transaction) == set()
+
+    transaction.execute(f"CREATE UNIQUE INDEX shared ON app.probe ({key})".encode())
+
+    assert catalog.unique_across_tenants(transaction) == {"app.shared"}
+
+
 # --- The template isolates a table ---
 
 
@@ -194,6 +256,8 @@ def add(tenants: Tenants, tenant: Tenant) -> UUID:
 def test_template_follows_the_rules(probe: Tenants, owner: psycopg.Connection) -> None:
     assert catalog.tables_without_isolation(owner) == set()
     assert catalog.tables_open_to_api(owner) == set()
+    assert catalog.foreign_keys_across_tenants(owner) == set()
+    assert catalog.unique_across_tenants(owner) == set()
 
 
 def test_users_see_only_their_own_rows(probe: Tenants) -> None:

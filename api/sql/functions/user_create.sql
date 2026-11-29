@@ -7,8 +7,11 @@ AS $$
 DECLARE
   v_id uuid;
 BEGIN
+  -- The view lists the server's zone files, and these three are not IANA zones
   IF NOT EXISTS (
-    SELECT 1 FROM pg_timezone_names WHERE name = p_payload->>'timezone'
+    SELECT 1 FROM pg_timezone_names
+    WHERE name = p_payload->>'timezone'
+      AND name NOT IN ('Factory', 'localtime', 'posixrules')
   ) THEN
     RAISE EXCEPTION 'unknown time zone: %', p_payload->>'timezone'
       USING ERRCODE = 'invalid_parameter_value';
