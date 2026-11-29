@@ -159,7 +159,7 @@ This is the most sensitive data in the app: it gets the same per-user isolation 
 
 | Area | Functions |
 | --- | --- |
-| Auth | `user_get_by_email`, `session_create`, `session_get`, `session_delete`, `user_create` (CLI only) |
+| Auth | `user_get_by_email`, `session_create`, `session_get`, `session_delete`, `user_create` and `user_set_password` (CLI only) |
 | Entries | `entry_create(jsonb)`, `entry_update(id, jsonb)`, `entry_delete(id)`, `entry_get(id)`, `entries_list(from, to, tag, cursor, limit)` |
 | Metrics | `metric_define(jsonb)`, `metric_archive(id)`, `metrics_list()`, `entry_metrics_set(entry_id, jsonb)` |
 | Analytics | `metric_series(metric_id, bucket, from, to, agg)`, `metric_summary(metric_id, from, to)`, `metric_streak(metric_id)`, `kpi_status(kpi_id, at)`, `period_compare(metric_id, bucket)` |
@@ -264,6 +264,9 @@ async def get_conn(pool: PoolDep, user: CurrentUser) -> AsyncIterator[AsyncConne
         await conn.execute("SELECT set_config('app.user_id', %s, true)", (str(user.id),))
         await conn.execute("SELECT set_config('TimeZone', %s, true)", (user.timezone,))
         yield conn
+
+# Function scope commits before the response is sent; the default commits after it
+DbConn = Annotated[AsyncConnection, Depends(get_conn, scope="function")]
 ```
 
 **Rules:** `users` and `sessions` stay outside tenant RLS, because login must look a user up before any tenant is known; only the auth functions touch them. `journey_owner` must not be a superuser or have `BYPASSRLS` (check `SELECT rolbypassrls FROM pg_roles` locally and on Neon). Signup stays a CLI command; a public `POST /auth/register` can be added later behind an env flag.
@@ -292,7 +295,7 @@ journey-log/
 │  │  ├─ entries/
 │  │  ├─ metrics/
 │  │  ├─ analytics/
-│  │  └─ cli.py               # `uv run journey create-user`
+│  │  └─ cli.py               # `journey create-user`, `set-password`
 │  └─ tests/
 ├─ web/
 │  ├─ package.json, vite.config.ts, openapi-ts.config.ts
@@ -339,7 +342,7 @@ Every phase after 1 is a vertical slice: SQL function → migration → FastAPI 
 | --- | --- | --- |
 | 0 · Foundations | uv, Ruff, Pyright strict in VS Code; Python tutorial + FastAPI tutorial; a throwaway "hello" API | You can write a typed FastAPI route with a Pydantic model and Pyright reports zero errors |
 | 1 · Local stack | Monorepo skeleton; Compose with `db`, `migrate`, `api`, `web`; Alembic baseline (schema `app`, two roles); `/health` route; Vite + Tailwind + TanStack Router shell; hey-api wired; GitHub Actions running `just check` | `docker compose up` on a clean machine gives a page that shows the API's health status |
-| 2 · Auth + tenancy | `users` + `sessions` tables and functions; `create-user` CLI; `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`; `app.current_user_id()`; `get_conn` setting `app.user_id` and time zone; an RLS migration template and a cross-tenant pytest fixture; login page; protected route layout | Unauthenticated calls get 401, except `/api/health`; logout invalidates the session server-side; the owner role has no `BYPASSRLS`; through the nginx profile (`just up-prod`) you can log in, refresh a deep route, and log out |
+| 2 · Auth + tenancy | `users` + `sessions` tables and functions; `create-user` and `set-password` CLI; `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`; `app.current_user_id()`; `get_conn` setting `app.user_id` and time zone; an RLS migration template and a cross-tenant pytest fixture; login page; protected route layout | Unauthenticated calls get 401, except `/api/health`; logout invalidates the session server-side; the owner role has no `BYPASSRLS`; through the nginx profile (`just up-prod`) you can log in, refresh a deep route, and log out |
 | 3 · Journal + metrics | Entries, tags, `metric_definitions`, `entry_metrics`, range-check trigger, all under RLS; abstinence tracker + lapses; seeded starter metrics; `just seed-local` applying the gitignored personal seed file; CRUD routes with cursor pagination; metrics settings page; entry list (TanStack Table); entry editor (TanStack Form) with metric inputs; "quick log" form with a "log a lapse" action | You log today's entry and metrics in under a minute; the abstinence tracker shows days since your start date; a second test user gets 404 on your entry IDs |
 | 4 · Analytics + KPIs | `metric_series`, `metric_summary`, `metric_streak`, `kpi_status`, `period_compare`, `abstinence_status`; KPI CRUD; dashboard with Recharts charts, KPI cards, an abstinence card (days, longest streak, milestones at 7/30/90/180/365, craving trend); date range in the URL | A dashboard answers "how did I sleep this month vs last month" and "how many days am I at" with no manual work |
 | 5 · Hardening | SQL function tests in pytest, each with a cross-tenant case; login rate limit; JSON/CSV export; structured logging; error pages | `just check` covers every function; you can export all your data |
