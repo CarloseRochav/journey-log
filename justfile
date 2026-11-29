@@ -9,9 +9,13 @@ default:
 up:
     docker compose up --build --detach
 
-# Stop the stack; never removes volumes
+# Start nginx and the API, without Vite
+up-prod:
+    docker compose --profile prod up --build web-nginx
+
+# Stop the stack, nginx included; never removes volumes
 down:
-    docker compose down
+    docker compose --profile prod down
 
 # Apply migrations to the journey database (on the host)
 migrate:
@@ -32,10 +36,19 @@ _migration name:
 check:
     {{ if env("IN_DEV", "") == "1" { "just _check" } else { "docker compose run --build --rm -T dev just _check" } }}
 
+_check: _check-api _check-web
+
 [working-directory: 'api']
-_check:
+_check-api:
     uv sync --locked
     uv run --no-sync ruff format --check .
     uv run --no-sync ruff check .
     uv run --no-sync pyright
     uv run --no-sync pytest
+
+[working-directory: 'web']
+_check-web:
+    pnpm install --frozen-lockfile
+    pnpm exec prettier --check .
+    pnpm exec tsc --noEmit
+    pnpm exec eslint --max-warnings 0 .

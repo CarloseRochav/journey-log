@@ -6,13 +6,16 @@
   "workspaceFolder": "/workspace",
   "overrideCommand": true,
   "remoteUser": "dev",
-  "postCreateCommand": "uv sync --locked --project api",
+  "postCreateCommand": "uv sync --locked --project api && pnpm --dir web install --frozen-lockfile",
   "customizations": {
     "vscode": {
       "extensions": [
         "ms-python.python",
         "ms-python.vscode-pylance",
-        "charliermarsh.ruff"
+        "charliermarsh.ruff",
+        "dbaeumer.vscode-eslint",
+        "esbenp.prettier-vscode",
+        "bradlc.vscode-tailwindcss"
       ],
       "settings": {
         "python.defaultInterpreterPath": "/opt/venv/bin/python",
