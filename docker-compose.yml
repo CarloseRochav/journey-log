@@ -1,6 +1,37 @@
 name: journey-log
 
 services:
+  # Default passwords are for localhost only
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: ${JOURNEY_POSTGRES_PASSWORD:-dev}
+      JOURNEY_OWNER_PASSWORD: ${JOURNEY_OWNER_PASSWORD:-dev}
+      JOURNEY_API_PASSWORD: ${JOURNEY_API_PASSWORD:-dev}
+    ports:
+      - "127.0.0.1:${JOURNEY_DB_PORT:-5432}:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./api/bootstrap:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # Over TCP: the temporary server that runs the init scripts has only the socket
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, postgres]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  migrate:
+    build: ./api
+    command: alembic upgrade head
+    environment:
+      JOURNEY_MIGRATION_DATABASE_URL: postgresql://journey_owner:${JOURNEY_OWNER_PASSWORD:-dev}@db:5432/journey
+    volumes:
+      # A stale image must not skip a new migration
+      - ./api/migrations:/app/migrations:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
   api:
     build: ./api
     command: >-
@@ -10,6 +41,9 @@ services:
       - "127.0.0.1:${JOURNEY_API_PORT:-8000}:8000"
     volumes:
       - ./api/src:/app/src:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
 
   # Toolchain for the dev container and for `just check`
   dev:
@@ -18,11 +52,22 @@ services:
       context: .devcontainer
       args:
         UID: ${DEV_UID:-1000}
+    # No URL for the journey database, so tests do not reach journal data by accident
+    environment:
+      JOURNEY_OWNER_PASSWORD: ${JOURNEY_OWNER_PASSWORD:-dev}
+      JOURNEY_API_PASSWORD: ${JOURNEY_API_PASSWORD:-dev}
+      JOURNEY_TEST_OWNER_URL: postgresql://journey_owner:${JOURNEY_OWNER_PASSWORD:-dev}@db:5432/journey_test
+      JOURNEY_TEST_API_URL: postgresql://journey_api:${JOURNEY_API_PASSWORD:-dev}@db:5432/journey_test
+      JOURNEY_TEST_SUPERUSER_URL: postgresql://postgres:${JOURNEY_POSTGRES_PASSWORD:-dev}@db:5432/postgres
     volumes:
       - .:/workspace
       - dev-venv:/opt/venv
       - dev-cache:/home/dev/.cache
+    depends_on:
+      db:
+        condition: service_healthy
 
 volumes:
+  db-data:
   dev-venv:
   dev-cache:

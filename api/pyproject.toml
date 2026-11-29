@@ -3,7 +3,9 @@ name = "journey-api"
 version = "0.1.0"
 requires-python = ">=3.13,<3.14"
 dependencies = [
+    "alembic",
     "fastapi",
+    "psycopg[binary]",
     "pydantic-settings",
     "uvicorn",
 ]
@@ -32,10 +34,10 @@ src = ["src", "tests"]
 select = ["E", "F", "I", "UP", "B", "ASYNC", "S", "RUF"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101"]
+"tests/**" = ["S101", "S603", "S607"]  # assert; subprocess with a fixed command
 
 [tool.pyright]
-include = ["src", "tests"]
+include = ["src", "tests", "migrations"]
 typeCheckingMode = "strict"
 pythonVersion = "3.13"
 

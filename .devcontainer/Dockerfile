@@ -4,7 +4,7 @@ FROM node:26-trixie-slim AS node
 FROM python:3.13-slim-trixie
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates git libatomic1 \
+    && apt-get install -y --no-install-recommends ca-certificates git libatomic1 postgresql-client \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=uv /uv /uvx /usr/local/bin/
