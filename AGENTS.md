@@ -8,8 +8,8 @@ Plan: docs/PLAN.md. Specs: docs/specs/. Read the spec of the issue you work on.
 The host has only Docker, just, git, gh and python3. Project tools run in the `dev` container.
 
 - `just up` | `just down` | `just check`
-- Single test: `docker compose run --rm dev uv run --project api pytest api/tests/path.py::test_name`
-- Change dependencies: edit `api/pyproject.toml`, then `docker compose run --rm dev uv lock --project api`
+- Single test: `DEV_UID=$(id -u) docker compose run --rm dev uv run --project api pytest api/tests/path.py::test_name`
+- Change dependencies: edit `api/pyproject.toml`, then `DEV_UID=$(id -u) docker compose run --rm dev uv lock --project api`
 - Not there yet: `just migrate` and `just migration "<name>"` (slice 02), `just up-prod` (slice 04), `just gen-client` (slice 05)
 - Port 8000 taken? `JOURNEY_API_PORT=8001 just up`
 

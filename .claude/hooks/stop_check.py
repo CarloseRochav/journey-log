@@ -8,9 +8,12 @@ from pathlib import Path
 
 
 def output_of(root: Path, *command: str) -> tuple[int, str]:
-    result = subprocess.run(
-        command, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
-    )
+    try:
+        result = subprocess.run(
+            command, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
+        )
+    except FileNotFoundError:
+        return 127, f"{command[0]}: command not found"
     return result.returncode, result.stdout
 
 
