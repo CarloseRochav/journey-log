@@ -1,5 +1,4 @@
-from functools import lru_cache
-
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -8,9 +7,9 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(env_prefix="JOURNEY_")
 
-    app_name: str = "Journey Log API"
+    database_url: SecretStr
 
 
-@lru_cache
-def get_settings() -> Settings:
-    return Settings()
+def load_settings() -> Settings:
+    # Not Settings(): Pyright wants the required fields as arguments
+    return Settings.model_validate({})

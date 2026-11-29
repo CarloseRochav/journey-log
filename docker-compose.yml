@@ -28,6 +28,7 @@ services:
     volumes:
       # A stale image must not skip a new migration
       - ./api/migrations:/app/migrations:ro
+      - ./api/sql:/app/sql:ro
     depends_on:
       db:
         condition: service_healthy
@@ -37,10 +38,22 @@ services:
     command: >-
       uvicorn journey_api.main:app --host 0.0.0.0 --port 8000
       --reload --reload-dir /app/src
+    environment:
+      JOURNEY_DATABASE_URL: postgresql://journey_api:${JOURNEY_API_PASSWORD:-dev}@db:5432/journey
     ports:
       - "127.0.0.1:${JOURNEY_API_PORT:-8000}:8000"
     volumes:
       - ./api/src:/app/src:ro
+    healthcheck:
+      # urlopen raises on 503; the image has no curl
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request as r; r.urlopen('http://127.0.0.1:8000/api/health', timeout=4)
+      interval: 5s
+      timeout: 5s
+      retries: 6
     depends_on:
       migrate:
         condition: service_completed_successfully
