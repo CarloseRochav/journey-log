@@ -1,5 +1,6 @@
 import os
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
 import psycopg
@@ -38,8 +39,21 @@ def migrated_db() -> TestDatabase:
     return db
 
 
-@pytest.fixture
-async def client() -> AsyncIterator[AsyncClient]:
+@asynccontextmanager
+async def running_app() -> AsyncGenerator[AsyncClient]:
+    """A client for the app with its lifespan running; ASGITransport does not run it."""
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as client:
+    async with (
+        app.router.lifespan_context(app),
+        AsyncClient(transport=transport, base_url="http://test") as client,
+    ):
+        yield client
+
+
+@pytest.fixture
+async def client(
+    migrated_db: TestDatabase, monkeypatch: pytest.MonkeyPatch
+) -> AsyncIterator[AsyncClient]:
+    monkeypatch.setenv("JOURNEY_DATABASE_URL", migrated_db.api_url)
+    async with running_app() as client:
         yield client
