@@ -2,6 +2,7 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.routing import APIRoute
 
 from journey_api.config import load_settings
 from journey_api.db import create_pool
@@ -21,5 +22,14 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         await pool.close()
 
 
-app = FastAPI(title="Journey Log API", lifespan=lifespan)
+def operation_id(route: APIRoute) -> str:
+    """The route function's name, which also names the generated client's functions."""
+    return route.name
+
+
+app = FastAPI(
+    title="Journey Log API",
+    lifespan=lifespan,
+    generate_unique_id_function=operation_id,
+)
 app.include_router(health_router)
