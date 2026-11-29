@@ -11,14 +11,14 @@ RUN usermod --uid "${UID}" node \
     && mkdir -p /app/node_modules /var/cache/pnpm-store \
     && chown -R node:node /app /var/cache/pnpm-store
 USER node
-COPY --chown=node:node package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY --chown=node:node package.json pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY --chown=node:node . .
 EXPOSE 5173
 CMD ["pnpm", "dev"]
 
 FROM base AS build
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY package.json pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY . .
 RUN pnpm build
