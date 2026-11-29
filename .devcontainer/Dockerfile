@@ -18,12 +18,13 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
 # Same UID as the host user, so files written to the bind mount stay editable
 ARG UID=1000
 RUN useradd --uid "${UID}" --create-home --shell /bin/bash dev \
-    && mkdir -p /opt/venv /home/dev/.cache \
-    && chown -R dev:dev /opt/venv /home/dev/.cache
+    && mkdir -p /opt/venv /home/dev/.cache /workspace/web/node_modules \
+    && chown -R dev:dev /opt/venv /home/dev/.cache /workspace
 
 ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
     UV_LINK_MODE=copy \
     UV_PYTHON_DOWNLOADS=never \
+    PNPM_CONFIG_STORE_DIR=/home/dev/.cache/pnpm-store \
     IN_DEV=1 \
     PATH="/opt/venv/bin:${PATH}"
 

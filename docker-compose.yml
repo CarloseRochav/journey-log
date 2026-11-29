@@ -58,6 +58,44 @@ services:
       migrate:
         condition: service_completed_successfully
 
+  web:
+    build:
+      context: ./web
+      target: dev
+      args:
+        UID: ${DEV_UID:-1000}
+    # The volume outlives the image, so bring it up to date with the lockfile first
+    command: sh -c "pnpm install --frozen-lockfile && exec pnpm dev"
+    ports:
+      - "127.0.0.1:${JOURNEY_WEB_PORT:-5173}:5173"
+    volumes:
+      - ./web:/app
+      - web-node-modules:/app/node_modules
+    healthcheck:
+      # The image has no curl
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:5173/').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  # The built app behind nginx, as in production
+  web-nginx:
+    profiles: [prod]
+    build:
+      context: ./web
+      target: prod
+    environment:
+      API_UPSTREAM: http://api:8000
+    ports:
+      - "127.0.0.1:${JOURNEY_NGINX_PORT:-8080}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+
   # Toolchain for the dev container and for `just check`
   dev:
     profiles: [tools]
@@ -75,6 +113,8 @@ services:
     volumes:
       - .:/workspace
       - dev-venv:/opt/venv
+      # Apart from web's, so a check never reinstalls under a running Vite
+      - dev-node-modules:/workspace/web/node_modules
       - dev-cache:/home/dev/.cache
     depends_on:
       db:
@@ -82,5 +122,7 @@ services:
 
 volumes:
   db-data:
+  web-node-modules:
+  dev-node-modules:
   dev-venv:
   dev-cache:

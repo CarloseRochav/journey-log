@@ -1,0 +1,6 @@
+dist
+.tanstack
+pnpm-lock.yaml
+# Generated
+src/client
+src/routeTree.gen.ts
