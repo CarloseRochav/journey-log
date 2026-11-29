@@ -1,0 +1,29 @@
+# Journey Log
+
+Python 3.13 API (FastAPI, psycopg 3, Pydantic), Postgres 17, React + TanStack.
+Plan: docs/PLAN.md. Specs: docs/specs/. Read the spec of the issue you work on.
+
+## Commands
+
+The host has only Docker, just, git, gh and python3. Project tools run in the `dev` container.
+
+- `just up` | `just down` | `just check`
+- Single test: `DEV_UID=$(id -u) docker compose run --rm dev uv run --project api pytest api/tests/path.py::test_name`
+- Change dependencies: edit `api/pyproject.toml`, then `DEV_UID=$(id -u) docker compose run --rm dev uv lock --project api`
+- Not there yet: `just migrate` and `just migration "<name>"` (slice 02), `just up-prod` (slice 04), `just gen-client` (slice 05)
+- Port 8000 taken? `JOURNEY_API_PORT=8001 just up`
+
+## Rules
+
+- IMPORTANT: all data access goes through app.* SQL functions. No SQL against tables from Python.
+- Every tenant table: ENABLE + FORCE RLS + tenant_isolation policy + cross-tenant test.
+- Functions never take a user id; use app.current_user_id().
+- Migrations are append-only. Never edit one that is merged.
+- web/src/client/ is generated. Never edit it; run just gen-client.
+- Pyright strict must pass. No `# type: ignore` without a comment saying why.
+- api/seeds/local/ is personal data. Never read, commit or print it.
+
+## Workflow
+
+- Work one GitHub issue at a time, on a branch named phase-N/<slice>, and open a PR. Never push to main.
+- Done = just check passes and the tenant-reviewer subagent reports no gaps.

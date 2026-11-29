@@ -1,0 +1,28 @@
+name: journey-log
+
+services:
+  api:
+    build: ./api
+    command: >-
+      uvicorn journey_api.main:app --host 0.0.0.0 --port 8000
+      --reload --reload-dir /app/src
+    ports:
+      - "127.0.0.1:${JOURNEY_API_PORT:-8000}:8000"
+    volumes:
+      - ./api/src:/app/src:ro
+
+  # Toolchain for the dev container and for `just check`
+  dev:
+    profiles: [tools]
+    build:
+      context: .devcontainer
+      args:
+        UID: ${DEV_UID:-1000}
+    volumes:
+      - .:/workspace
+      - dev-venv:/opt/venv
+      - dev-cache:/home/dev/.cache
+
+volumes:
+  dev-venv:
+  dev-cache:

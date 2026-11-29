@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The job name is the required check in the ruleset on main
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: No personal seed data is tracked
+        run: |
+          tracked=$(git ls-files api/seeds/local)
+          if [ -n "$tracked" ]; then
+            echo "::error::Files under api/seeds/local/ must not be tracked"
+            exit 1
+          fi
+
+      - name: just check
+        run: DEV_UID=$(id -u) docker compose run --build --rm -T dev just check
