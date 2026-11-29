@@ -46,7 +46,7 @@ journey-log/
 │  └─ tests/
 └─ web/
    ├─ package.json, pnpm-lock.yaml, vite.config.ts, openapi-ts.config.ts
-   ├─ Dockerfile, .dockerignore, nginx/default.conf.template
+   ├─ Dockerfile, .dockerignore, nginx.conf
    └─ src/{routes/, client/ (generated), components/}
 ```
 
@@ -63,7 +63,7 @@ All published ports bind to `127.0.0.1`.
 | `api` | `api` | uvicorn `--reload`, source bind-mounted; `depends_on: migrate (service_completed_successfully)`; runs as `journey_api`; port 8000 |
 | `web` | `web`, target `dev` | Vite, source bind-mounted, `node_modules` in a named volume; proxies `/api` → `api:8000`; port 5173 |
 | `dev` | `.devcontainer/Dockerfile` | Profile `tools`. Python 3.13, uv, Node, pnpm, just. Used by the dev container **and** by `just check` |
-| `web-nginx` | `web`, target `prod` | Profile `prod`. Serves the build, proxies `/api` with `API_UPSTREAM=http://api:8000`; port 8080 |
+| `web-nginx` | `web`, target `prod` | Profile `prod`; `depends_on: api`. Serves the build and proxies `/api` to the `api` service; port 8080. The `prod` profile reuses the `api` service; only the web side differs from dev |
 
 - Dev passwords have defaults in Compose (`${JOURNEY_API_PASSWORD:-dev}`), so no `.env` step stands between clone and `up`. They are for localhost only.
 - The Python environment lives at `/opt/venv` (`UV_PROJECT_ENVIRONMENT`), outside the bind mount.
@@ -74,6 +74,7 @@ All published ports bind to `127.0.0.1`.
 | Command | Does |
 | --- | --- |
 | `just up` / `just down` | Start / stop the stack. `down` never passes `-v` |
+| `just up-prod` | `docker compose --profile prod up --build web-nginx`: nginx + api, with `db` and `migrate` as dependencies, without Vite |
 | `just migrate` / `just migration "<name>"` | Upgrade to head / create a revision |
 | `just gen-client` | Export `api/openapi.json` from the app (no server or DB needed), then regenerate `web/src/client` |
 | `just check` | ruff format check, ruff, pyright, pytest, client drift check, `tsc --noEmit`, eslint, all in the `dev` container |
@@ -128,7 +129,23 @@ class Health(BaseModel):
 
 - Vite, React, TypeScript `strict`, Tailwind v4, TanStack Router (file-based) and Query.
 - `/` uses the generated TanStack Query hook and shows four states: loading, ok (with revision and DB time), degraded (503), unreachable (network error). It refetches every 10 s.
-- `Dockerfile` targets: `dev` (Vite), `build`, `prod` (nginx). nginx serves the SPA with a fallback to `index.html` and proxies `/api/`.
+- Multi-stage `Dockerfile`: `dev` (Vite), `build` (`pnpm build`), `prod` (nginx with only the built files).
+- `nginx.conf`, installed as a template in `/etc/nginx/templates/` so only the API address varies per environment (`API_UPSTREAM=http://api:8000` in Compose; set in phase 6 for Azure):
+
+```nginx
+server {
+  listen 80;
+  root /usr/share/nginx/html;
+
+  location /api/ {
+    proxy_pass ${API_UPSTREAM};        # no trailing path: /api/ prefix is kept
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+  }
+  location / { try_files $uri $uri/ /index.html; }   # SPA fallback
+}
+```
 
 ## Slices
 
@@ -178,13 +195,14 @@ One GitHub issue, one branch `phase-1/<slice>` and one PR each, in order.
 
 **Branch** `phase-1/04-web-shell` · **Depends on** 01
 
-- `web/` project, `web` and `web-nginx` services, all three Dockerfile targets, root layout and `/` route with placeholder text.
+- `web/` project, `web` and `web-nginx` services (profile `prod`), `just up-prod`, multi-stage Dockerfile (`dev` / `build` / `prod`), `nginx.conf` with SPA fallback and `/api` proxy, root layout and `/` route with placeholder text.
 - `tsc`, eslint and prettier check added to `just check`.
 
 **Verify**
 
 - `http://localhost:5173` loads, and editing a component hot-reloads.
-- `docker compose --profile prod up web-nginx` serves the app on 8080; reloading an unknown path returns the SPA.
+- `just up-prod` serves the app on 8080; refreshing a deep path returns the SPA, not a 404.
+- An API route (`/api/ping`, or `/api/health` once slice 03 is merged) answers through 8080, and an unknown `/api/...` path returns the API's JSON 404, not `index.html`.
 - A deliberate TypeScript error makes `just check` fail.
 
 ### 05 · Generated client and health status page
@@ -203,7 +221,7 @@ One GitHub issue, one branch `phase-1/<slice>` and one PR each, in order.
 
 **Branch** `phase-1/06-ci` · **Depends on** 05
 
-- `ci.yml` on pull requests and pushes to `main`: `just check`, build both images' final stages, then bring the stack up from an empty volume and curl `/api/health` through Vite (5173) and nginx (8080).
+- `ci.yml` on pull requests and pushes to `main`: `just check`, build the `api` image and the web image's `prod` target (`docker build --target prod ./web`), then bring the stack up with the `prod` profile from an empty volume and curl `/api/health` through Vite (5173) and nginx (8080).
 - README with prerequisites and quick start.
 - A CI step that fails if any file under `api/seeds/local/` is tracked.
 
@@ -231,13 +249,16 @@ One GitHub issue, one branch `phase-1/<slice>` and one PR each, in order.
 | 9 | Which database do tests use? | Separate `journey_test` (recommended); throwaway container | **Separate `journey_test`** | Fast, and isolated from journal data; the fixture refuses any other database |
 | 10 | What happens to the plan file? (it was not at `docs/PLAN.md`) | Rename (recommended); copy; leave | **Rename to `docs/PLAN.md`** | One source of truth, at the path the prompts and planned `AGENTS.md` expect |
 | 11 | What goes in the first public push? | Plan + spec; spec only; redacted plan + spec; make it private | **Custom answer:** generalise the plan in place, keep the tracker as a generic feature, move personal seed data to gitignored `api/seeds/local/` (applied by `just seed-local`), then push plan + spec; grep and show the result before pushing | The user's instruction. Effect: agents in a fresh clone still get the full plan, while personal values stay local. Because git history is permanent, this was done before the first commit |
-| 12 | How far does the web image go? | Dev target only (recommended); dev + nginx stages | **Dev + nginx stages** | Proves production parity early, including the `/api` proxy; costs more build and CI time in this phase |
+| 12 | How far does the web image go? | Dev target only (recommended); dev + nginx stages | **Dev + nginx stages** | Proves production parity early, including the `/api` proxy; costs more build and CI time in this phase. The user then specified it: multi-stage Dockerfile, `nginx.conf` with `try_files` fallback and `/api` proxy, CI building the `prod` target, a Compose `prod` profile running nginx + api |
 | 13 | Grep is clean: publish the repo and open the issues? | Yes; yes, minus the author mention in the plan byline; not yet | **Yes, minus the author mention** | The grep over the files to be pushed found no personal terms. Publishing cannot be undone, so it was confirmed after the result was shown |
+| 14 | User instruction after publishing, not a question | n/a | **Phase 2 done criteria gain:** log in, refresh a deep route and log out through the nginx profile | No reason stated. Effect: cookies and SPA fallback are tested behind the real proxy before production. Added to PLAN.md |
 
 ### Decided without asking
 
 | Decision | Reasoning |
 | --- | --- |
+| `nginx.conf` is installed as a template with `API_UPSTREAM` | The API address differs between Compose and Azure; one file serves both |
+| The `prod` profile reuses the dev `api` service | Parity is needed where the proxy and static build differ; the final API image is still built in CI |
 | `/api/health` rather than the plan's `/health` | The frontend proxies only `/api/*`; one path works through Vite, nginx and directly |
 | Explicit `GRANT EXECUTE` per function, with PUBLIC's default revoked | Postgres grants EXECUTE to PUBLIC by default. Default grants to `journey_api` would also expose CLI-only functions such as the plan's `user_create` |
 | Alembic version table in `public` | Keeps schema `app` clean for the RLS catalog test |
