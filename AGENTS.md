@@ -8,10 +8,11 @@ Plan: docs/PLAN.md. Specs: docs/specs/. Read the spec of the issue you work on.
 The host has only Docker, just, git, gh and python3. Project tools run in the `dev` container.
 
 - `just up` | `just up-prod` | `just down` | `just check` | `just migrate` | `just migration "<name>"`
+- `just gen-client` after changing a route or Pydantic model; commit its output. `just check` fails while it is out of date
+- Route function names are unique: they name the client's functions
 - Single test: `DEV_UID=$(id -u) docker compose run --rm dev uv run --project api pytest api/tests/path.py::test_name`
 - Change API dependencies: edit `api/pyproject.toml`, then `DEV_UID=$(id -u) docker compose run --rm dev uv lock --project api`
 - Change web dependencies: edit `web/package.json`, then `DEV_UID=$(id -u) docker compose run --rm --no-deps dev pnpm --dir web install --no-frozen-lockfile`
-- Not there yet: `just gen-client` (slice 05)
 - Port 8000, 5432 or 5173 taken? `JOURNEY_API_PORT=8001 JOURNEY_DB_PORT=5433 JOURNEY_WEB_PORT=5174 just up`
 - Port 8080 taken? `JOURNEY_NGINX_PORT=8081 just up-prod`
 - After editing `api/bootstrap/`: `docker compose exec db bash /docker-entrypoint-initdb.d/00_roles.sh`

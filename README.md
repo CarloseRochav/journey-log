@@ -1,0 +1,41 @@
+# Journey Log
+
+A personal journal: daily entries, metrics you define yourself, and charts of them over time. Work in progress; so far there is the local stack and a page with the API's health.
+
+Python 3.13 (FastAPI, psycopg 3, Pydantic), Postgres 17, React and TanStack. All data access goes through Postgres functions. See the [plan](docs/PLAN.md) and the [specs](docs/specs/).
+
+## Prerequisites
+
+- Docker with Compose. On Windows: Docker Desktop with WSL integration enabled, and the repo in the WSL filesystem, not on `C:\`.
+- [just](https://just.systems), git and [gh](https://cli.github.com).
+
+Python, uv, Node and pnpm are not needed: project tools run in containers. To edit with types, open the folder in VS Code's dev container.
+
+## Quick start
+
+```sh
+git clone https://github.com/CarloseRochav/journey-log.git
+cd journey-log
+just up
+```
+
+`docker compose up` works too. No `.env` file is needed; [.env.example](.env.example) lists the optional overrides, such as ports that are already taken.
+
+| Address | What |
+| --- | --- |
+| <http://localhost:5173> | The app, through Vite |
+| <http://localhost:8000/docs> | The API's documentation |
+| <http://localhost:8080> | The built app behind nginx, after `just up-prod` |
+
+## Commands
+
+| Command | Does |
+| --- | --- |
+| `just up` / `just down` | Start / stop the stack; the data stays |
+| `just up-prod` | Start nginx and the API, without Vite |
+| `just check` | Every check, as in CI |
+| `just migrate` | Apply the migrations |
+| `just migration "<name>"` | Create a migration |
+| `just gen-client` | Regenerate `api/openapi.json` and `web/src/client` after an API change |
+
+Rules for changing the code are in [AGENTS.md](AGENTS.md).

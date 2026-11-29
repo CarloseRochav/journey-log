@@ -32,11 +32,25 @@ _migration name:
     next=$(printf '%04d' "$(expr "${last:-0}" + 1)"); \
     uv run --no-sync alembic revision --rev-id "$next" --message {{ quote(name) }}
 
+# Regenerate api/openapi.json and web/src/client from the API (no database needed)
+gen-client:
+    {{ if env("IN_DEV", "") == "1" { "just _gen-client" } else { "docker compose run --build --rm --no-deps -T dev just _gen-client" } }}
+
+_gen-client: (_generate "api/openapi.json" "web/src/client")
+
+# The schema and the client generated from it, to the given paths
+_generate schema client:
+    uv sync --locked --quiet --project api
+    pnpm --dir web install --frozen-lockfile --silent
+    uv run --no-sync --project api python -m journey_api.export_openapi {{ quote(schema) }}
+    schema=$(realpath {{ quote(schema) }}) && client=$(realpath -m {{ quote(client) }}) \
+        && cd web && pnpm exec openapi-ts --input "$schema" --output "$client" --silent --no-log-file
+
 # Every check, in the dev container (CI runs the same command)
 check:
     {{ if env("IN_DEV", "") == "1" { "just _check" } else { "docker compose run --build --rm -T dev just _check" } }}
 
-_check: _check-api _check-web
+_check: _check-api _check-client _check-web
 
 [working-directory: 'api']
 _check-api:
@@ -45,6 +59,21 @@ _check-api:
     uv run --no-sync ruff check .
     uv run --no-sync pyright
     uv run --no-sync pytest
+
+# Generates to a temporary folder: a check must not change the working tree
+_check-client:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    tmp=$(mktemp -d)
+    trap 'rm -rf "$tmp"' EXIT
+    just _generate "$tmp/openapi.json" "$tmp/client"
+    drift=0
+    diff -u api/openapi.json "$tmp/openapi.json" || drift=1
+    diff -ruN web/src/client "$tmp/client" || drift=1
+    if [ "$drift" = 1 ]; then
+        echo "The generated client is out of date. Run: just gen-client" >&2
+        exit 1
+    fi
 
 [working-directory: 'web']
 _check-web:
