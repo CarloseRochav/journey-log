@@ -40,6 +40,8 @@ services:
       --reload --reload-dir /app/src
     environment:
       JOURNEY_DATABASE_URL: postgresql://journey_api:${JOURNEY_API_PASSWORD:-dev}@db:5432/journey
+      # Some browsers drop Secure cookies on http://localhost
+      JOURNEY_COOKIE_SECURE: "false"
     ports:
       - "127.0.0.1:${JOURNEY_API_PORT:-8000}:8000"
     volumes:

@@ -79,7 +79,8 @@ The user is `{"email", "timezone"}`. The 401 bodies are typed and declared, beca
 - `current_user` gives its connection back before `get_conn` takes one. `get_conn` opens a transaction and sets `app.user_id` and `TimeZone` for it only.
 - `get_conn` is used as `Depends(get_conn, scope="function")`. With the default scope FastAPI commits after the response is sent, and a failed commit would look like success.
 - Protected routers depend on `current_user`. A test walks every route and expects 401 without a cookie, except for `get_health` and `login`.
-- Login input has length limits and rejects NUL, which Postgres text cannot hold.
+- `get_conn` fails when a handler caught a database error without a savepoint: Postgres would answer the commit with a rollback, and psycopg does not raise.
+- Login input has length limits and rejects NUL, which Postgres text cannot hold. A 422 does not repeat the input.
 
 ### CLI
 
@@ -189,4 +190,7 @@ The user approved the plan this spec is written from.
 | `Secure` on by default, off in Compose | Fails safe in production; Safari and some tools drop Secure cookies on `http://localhost` |
 | Logout needs a session | Plan: unauthenticated calls get 401, except health. The page treats that 401 as logged out |
 | A NUL or an oversized field is 422 | Otherwise a 500 from the driver |
+| A 422 carries only `type`, `loc` and `msg`, in every route | FastAPI's default repeats the input, so a rejected password, and answers 500 when that is half a surrogate pair |
+| `get_conn` fails after a swallowed database error | Otherwise the lost write is answered with success |
+| The cookie is an OpenAPI security scheme | The documentation shows which routes need it, and the generated client has no cookie argument |
 | curl in CI, the browser by hand | A browser test framework is a large dependency for one flow |

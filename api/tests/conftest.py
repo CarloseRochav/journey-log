@@ -8,12 +8,13 @@ from uuid import UUID, uuid4
 
 import psycopg
 import pytest
+from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from psycopg import sql
 from psycopg.types.json import Jsonb
 
 from database import TEST_DATABASE, require_test_database, run_bootstrap, upgrade_to_head
-from journey_api.main import app
+from journey_api import main
 
 
 @dataclass(frozen=True)
@@ -65,18 +66,32 @@ class Tenants:
             yield conn
 
 
-def create_user(owner: psycopg.Connection, email: str) -> Tenant:
-    payload = {"email": email, "password_hash": "not a hash", "timezone": "Etc/UTC"}
+def create_user(
+    owner: psycopg.Connection,
+    email: str,
+    password_hash: str = "not a hash",
+    timezone: str = "Etc/UTC",
+) -> Tenant:
+    payload = {"email": email, "password_hash": password_hash, "timezone": timezone}
     row = owner.execute("SELECT app.user_create(%s)", (Jsonb(payload),)).fetchone()
     assert row is not None
     return Tenant(id=row[0], email=email)
 
 
-def new_session(tenants: Tenants, tenant: Tenant) -> bytes:
-    token_hash = hashlib.sha256(secrets.token_bytes()).digest()
+def new_token(tenants: Tenants, tenant: Tenant) -> str:
+    """The cookie value of a new session."""
+    token = secrets.token_urlsafe(32)
     with tenants.as_user(tenant) as conn:
-        conn.execute("SELECT app.session_create(%s)", (token_hash,))
-    return token_hash
+        conn.execute("SELECT app.session_create(%s)", (sha256(token),))
+    return token
+
+
+def new_session(tenants: Tenants, tenant: Tenant) -> bytes:
+    return sha256(new_token(tenants, tenant))
+
+
+def sha256(token: str) -> bytes:
+    return hashlib.sha256(token.encode()).digest()
 
 
 def session_user(conn: psycopg.Connection, token_hash: bytes) -> tuple[object, ...] | None:
@@ -112,12 +127,16 @@ def tenants(migrated_db: TestDatabase, owner: psycopg.Connection) -> Iterator[Te
 
 
 @asynccontextmanager
-async def running_app() -> AsyncGenerator[AsyncClient]:
-    """A client for the app with its lifespan running; ASGITransport does not run it."""
-    transport = ASGITransport(app=app)
+async def running_app(app: FastAPI = main.app) -> AsyncGenerator[AsyncClient]:
+    """A client for the app with its lifespan running; ASGITransport does not run it.
+
+    An error in the app becomes the response a browser would get. https, because the
+    client does not send Secure cookies over http.
+    """
+    transport = ASGITransport(app=app, raise_app_exceptions=False)
     async with (
         app.router.lifespan_context(app),
-        AsyncClient(transport=transport, base_url="http://test") as client,
+        AsyncClient(transport=transport, base_url="https://test") as client,
     ):
         yield client
 
@@ -127,5 +146,6 @@ async def client(
     migrated_db: TestDatabase, monkeypatch: pytest.MonkeyPatch
 ) -> AsyncIterator[AsyncClient]:
     monkeypatch.setenv("JOURNEY_DATABASE_URL", migrated_db.api_url)
+    monkeypatch.delenv("JOURNEY_COOKIE_SECURE", raising=False)
     async with running_app() as client:
         yield client
