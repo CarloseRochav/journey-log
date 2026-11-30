@@ -38,7 +38,7 @@ src = ["src", "tests"]
 select = ["E", "F", "I", "UP", "B", "ASYNC", "S", "RUF"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101", "S105", "S603", "S607"]  # assert; made-up password; subprocess with a fixed command
+"tests/**" = ["S101", "S105", "S107", "S603", "S607"]  # assert; made-up passwords; subprocess with a fixed command
 
 [tool.pyright]
 include = ["src", "tests", "migrations"]

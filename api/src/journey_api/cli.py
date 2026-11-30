@@ -16,9 +16,8 @@ from psycopg.types.json import Jsonb
 from pydantic import ValidationError
 
 from journey_api.auth.passwords import hash_password, password_problem
+from journey_api.auth.schemas import EMAIL_MAX_LENGTH
 from journey_api.config import load_owner_settings
-
-EMAIL_MAX_LENGTH = 254
 
 
 class CommandError(Exception):

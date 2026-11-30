@@ -5,6 +5,30 @@ export type ClientOptions = {
 };
 
 /**
+ * Credentials
+ */
+export type Credentials = {
+    /**
+     * Email
+     */
+    email: string;
+    /**
+     * Password
+     */
+    password: string;
+};
+
+/**
+ * HTTPValidationError
+ */
+export type HttpValidationError = {
+    /**
+     * Detail
+     */
+    detail?: Array<ValidationError>;
+};
+
+/**
  * Health
  */
 export type Health = {
@@ -16,6 +40,68 @@ export type Health = {
      * Db
      */
     db: 'ok' | 'unavailable';
+};
+
+/**
+ * InvalidCredentials
+ */
+export type InvalidCredentials = {
+    /**
+     * Detail
+     */
+    detail: 'invalid_credentials';
+};
+
+/**
+ * NotAuthenticated
+ */
+export type NotAuthenticated = {
+    /**
+     * Detail
+     */
+    detail: 'not_authenticated';
+};
+
+/**
+ * UserOut
+ */
+export type UserOut = {
+    /**
+     * Email
+     */
+    email: string;
+    /**
+     * Timezone
+     */
+    timezone: string;
+};
+
+/**
+ * ValidationError
+ */
+export type ValidationError = {
+    /**
+     * Location
+     */
+    loc: Array<string | number>;
+    /**
+     * Message
+     */
+    msg: string;
+    /**
+     * Error Type
+     */
+    type: string;
+    /**
+     * Input
+     */
+    input?: unknown;
+    /**
+     * Context
+     */
+    ctx?: {
+        [key: string]: unknown;
+    };
 };
 
 export type GetHealthData = {
@@ -42,3 +128,82 @@ export type GetHealthResponses = {
 };
 
 export type GetHealthResponse = GetHealthResponses[keyof GetHealthResponses];
+
+export type LoginData = {
+    body: Credentials;
+    path?: never;
+    query?: never;
+    url: '/api/auth/login';
+};
+
+export type LoginErrors = {
+    /**
+     * Unknown email or wrong password
+     */
+    401: InvalidCredentials;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type LoginError = LoginErrors[keyof LoginErrors];
+
+export type LoginResponses = {
+    /**
+     * Successful Response
+     */
+    200: UserOut;
+};
+
+export type LoginResponse = LoginResponses[keyof LoginResponses];
+
+export type LogoutData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/auth/logout';
+};
+
+export type LogoutErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+};
+
+export type LogoutError = LogoutErrors[keyof LogoutErrors];
+
+export type LogoutResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type LogoutResponse = LogoutResponses[keyof LogoutResponses];
+
+export type GetMeData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/auth/me';
+};
+
+export type GetMeErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+};
+
+export type GetMeError = GetMeErrors[keyof GetMeErrors];
+
+export type GetMeResponses = {
+    /**
+     * Successful Response
+     */
+    200: UserOut;
+};
+
+export type GetMeResponse = GetMeResponses[keyof GetMeResponses];
