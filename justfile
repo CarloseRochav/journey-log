@@ -112,3 +112,4 @@ _check-web:
     pnpm exec prettier --check .
     pnpm exec tsc --noEmit
     pnpm exec eslint --max-warnings 0 .
+    pnpm exec vitest run
