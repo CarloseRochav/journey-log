@@ -91,7 +91,9 @@ The user is `{"email", "timezone"}`. The 401 bodies are typed and declared, beca
 - `/login` and `/status` (the health page) are public. The pathless layout `_authed` holds `/`, with the user's email and a log-out button.
 - The layout redirects to `/login` only on the typed 401. Any other failure shows an error with a retry, so an API that is down does not look like a logout.
 - After login the app goes to the path in the `redirect` search parameter, only if it is a path on this site.
-- Logout, and a 401 from any later call, clear the query cache.
+- Logout, and a 401 from any later call, clear the query cache. The session is also rechecked when the tab regains focus.
+- A page that the browser restores from its back/forward cache is hidden, then reloaded, so logout holds there too.
+- Login shows a 401 and a 422 as the same wrong email or password, and anything else as a failure to retry.
 
 ## Slices
 
@@ -193,4 +195,9 @@ The user approved the plan this spec is written from.
 | A 422 carries only `type`, `loc` and `msg`, in every route | FastAPI's default repeats the input, so a rejected password, and answers 500 when that is half a surrogate pair |
 | `get_conn` fails after a swallowed database error | Otherwise the lost write is answered with success |
 | The cookie is an OpenAPI security scheme | The documentation shows which routes need it, and the generated client has no cookie argument |
+| The redirect is checked again after normalizing | `/.//host` is a path on this site that normalizes to `//host` |
+| Calls time out after 15 s, health after 5 s | A proxy can hang for a minute when the API is gone; a cold start needs more than 5 s |
+| Recheck the session on focus | A logout in another tab is noticed without a click. A recheck that fails otherwise leaves the page alone |
+| Reload pages restored from the back/forward cache | The layout's check does not run for them. Without that cache they would be reloaded anyway |
+| The header links to `/status` | It needs no login, and is where to look when the API is down |
 | curl in CI, the browser by hand | A browser test framework is a large dependency for one flow |

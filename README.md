@@ -1,6 +1,6 @@
 # Journey Log
 
-A personal journal: daily entries, metrics you define yourself, and charts of them over time. Work in progress; so far there is the local stack and a page with the API's health.
+A personal journal: daily entries, metrics you define yourself, and charts of them over time. Work in progress; so far there are the local stack, login, and a page with the API's health.
 
 Python 3.13 (FastAPI, psycopg 3, Pydantic), Postgres 17, React and TanStack. All data access goes through Postgres functions. See the [plan](docs/PLAN.md) and the [specs](docs/specs/).
 
@@ -17,6 +17,7 @@ Python, uv, Node and pnpm are not needed: project tools run in containers. To ed
 git clone https://github.com/CarloseRochav/journey-log.git
 cd journey-log
 just up
+just create-user me@example.com   # to log in; asks for a password
 ```
 
 `docker compose up` works too. No `.env` file is needed; [.env.example](.env.example) lists the optional overrides, such as ports that are already taken.
@@ -24,6 +25,7 @@ just up
 | Address | What |
 | --- | --- |
 | <http://localhost:5173> | The app, through Vite |
+| <http://localhost:5173/status> | The API's health, without login |
 | <http://localhost:8000/docs> | The API's documentation |
 | <http://localhost:8080> | The built app behind nginx, after `just up-prod` |
 

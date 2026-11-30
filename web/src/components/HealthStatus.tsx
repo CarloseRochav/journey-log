@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import { getHealthOptions } from "../client/@tanstack/react-query.gen";
 import type { Health } from "../client/types.gen";
+import { fetchWithTimeout } from "../lib/api";
 
 type State = "loading" | "ok" | "degraded" | "unreachable";
 
@@ -25,22 +26,16 @@ interface View {
   db?: Health["db"];
 }
 
-// The API answers within about 2 s. A proxy can hang much longer when the API is gone,
-// and the page would keep showing the old status.
-const fetchWithTimeout: typeof fetch = (input, init) => {
-  const request = new Request(input, init);
-  const timeout = AbortSignal.timeout(5_000);
-  return fetch(request, { signal: AbortSignal.any([request.signal, timeout]) });
-};
+// The API answers within about 2 s; with a longer wait the page would keep showing the old
+// status.
+const fetchHealth = fetchWithTimeout(5_000);
 
 export function HealthStatus() {
   const query = useQuery({
-    ...getHealthOptions({ fetch: fetchWithTimeout }),
+    ...getHealthOptions({ fetch: fetchHealth }),
     refetchInterval: 10_000,
     // The next refetch is the retry; waiting for more would delay the bad news
     retry: false,
-    // By default an offline browser pauses the query, which would look like loading
-    networkMode: "always",
   });
 
   const current = toView(query);
