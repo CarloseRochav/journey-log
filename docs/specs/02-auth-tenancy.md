@@ -160,7 +160,7 @@ One GitHub issue, one branch and one PR each, in order. Each depends on the one 
 
 **Branch** `phase-2/05-acceptance` · **Depends on** 04
 
-- The CI job `acceptance` also starts `web-nginx`, creates a user and, through port 8080, logs in, calls `me`, loads a deep path, logs out and expects 401 with the old cookie. The steps from login on are in `.github/scripts/acceptance.sh`, which runs against any running stack.
+- The CI job `acceptance` also starts `web-nginx`, creates a user and, through port 8080, logs in, calls `me`, loads a deep path, logs out and expects 401 with the old cookie. The steps from login on are in `.github/scripts/acceptance.sh`, which also runs against a local stack.
 - A healthcheck for `web-nginx`.
 
 **Verify**

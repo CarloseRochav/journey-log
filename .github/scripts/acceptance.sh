@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The session flow through a running stack: acceptance.sh <base URL>
-# ACCEPTANCE_EMAIL and ACCEPTANCE_PASSWORD are an existing user's, without JSON special characters.
+# ACCEPTANCE_EMAIL and ACCEPTANCE_PASSWORD are those of a user in Etc/UTC: the email in lowercase,
+# neither with JSON special characters.
 set -euo pipefail
 
 base=${1:?usage: acceptance.sh <base URL>}
