@@ -5,6 +5,7 @@ import getpass
 import re
 import sys
 from collections.abc import Sequence
+from pathlib import Path
 
 import psycopg
 from psycopg.errors import (
@@ -15,6 +16,7 @@ from psycopg.errors import (
 from psycopg.types.json import Jsonb
 from pydantic import ValidationError
 
+from journey_api import seed_local
 from journey_api.auth.passwords import hash_password, password_problem
 from journey_api.auth.schemas import EMAIL_MAX_LENGTH
 from journey_api.config import load_owner_settings
@@ -98,6 +100,13 @@ def set_password(email: str) -> None:
     print(f"Changed the password of {email} and ended their sessions")
 
 
+def apply_seed(email: str, path: Path) -> None:
+    seed = seed_local.read(path)
+    with connect() as conn:
+        seed_local.apply(conn, email, seed)
+    print(f"Applied the seed file to {email}")
+
+
 def parse(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="journey")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -109,6 +118,11 @@ def parse(argv: Sequence[str] | None) -> argparse.Namespace:
     change = commands.add_parser("set-password", help="change a password and end the sessions")
     change.add_argument("email")
 
+    # No default path: a test or an agent must not read the personal file by accident
+    seed = commands.add_parser("seed-local", help="apply a personal seed file to a user")
+    seed.add_argument("email")
+    seed.add_argument("file", type=Path)
+
     return parser.parse_args(argv)
 
 
@@ -118,9 +132,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         check_email(args.email)
         if args.command == "create-user":
             create_user(args.email, args.timezone)
-        else:
+        elif args.command == "set-password":
             set_password(args.email)
-    except CommandError as error:
+        else:
+            apply_seed(args.email, args.file)
+    except (CommandError, seed_local.SeedError) as error:
         message = str(error)
     except (InvalidSchemaName, UndefinedFunction):
         message = "the database is not up to date; run: just migrate"
