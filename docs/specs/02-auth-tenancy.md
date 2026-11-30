@@ -83,7 +83,7 @@ The user is `{"email", "timezone"}`. The 401 bodies are typed and declared, beca
 
 ### CLI
 
-`journey create-user <email> --timezone <name>` (default `Etc/UTC`) and `journey set-password <email>`. Both ask for the password twice, or read it from stdin when that is not a terminal; it is never an argument. Minimum 12 characters. They run as `journey_owner` in the `migrate` service, through `just create-user` and `just set-password`.
+`journey create-user <email> --timezone <name>` (default `Etc/UTC`) and `journey set-password <email>`. Both ask for the password twice, or read it from stdin when that is not a terminal; it is never an argument. 12 to 1024 characters, without control characters or line breaks; login (slice 03) uses the same maximum. They run as `journey_owner` in the `migrate` service, through `just create-user` and `just set-password`. The recipes refuse a terminal as input when the output is not one: Compose would then echo the typed password.
 
 ### Web
 

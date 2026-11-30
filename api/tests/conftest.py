@@ -1,4 +1,6 @@
+import hashlib
 import os
+import secrets
 from collections.abc import AsyncGenerator, AsyncIterator, Generator, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
@@ -68,6 +70,25 @@ def create_user(owner: psycopg.Connection, email: str) -> Tenant:
     row = owner.execute("SELECT app.user_create(%s)", (Jsonb(payload),)).fetchone()
     assert row is not None
     return Tenant(id=row[0], email=email)
+
+
+def new_session(tenants: Tenants, tenant: Tenant) -> bytes:
+    token_hash = hashlib.sha256(secrets.token_bytes()).digest()
+    with tenants.as_user(tenant) as conn:
+        conn.execute("SELECT app.session_create(%s)", (token_hash,))
+    return token_hash
+
+
+def session_user(conn: psycopg.Connection, token_hash: bytes) -> tuple[object, ...] | None:
+    return conn.execute("SELECT * FROM app.session_get(%s)", (token_hash,)).fetchone()
+
+
+def password_hash(owner: psycopg.Connection, tenant: Tenant) -> str:
+    row = owner.execute(
+        "SELECT password_hash FROM app.user_get_by_email(%s)", (tenant.email,)
+    ).fetchone()
+    assert row is not None
+    return row[0]
 
 
 @pytest.fixture

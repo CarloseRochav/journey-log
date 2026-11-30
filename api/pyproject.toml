@@ -6,9 +6,13 @@ dependencies = [
     "alembic",
     "fastapi",
     "psycopg[binary,pool]",
+    "pwdlib[argon2]",
     "pydantic-settings",
     "uvicorn",
 ]
+
+[project.scripts]
+journey = "journey_api.cli:main"
 
 [dependency-groups]
 dev = [
@@ -34,7 +38,7 @@ src = ["src", "tests"]
 select = ["E", "F", "I", "UP", "B", "ASYNC", "S", "RUF"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101", "S603", "S607"]  # assert; subprocess with a fixed command
+"tests/**" = ["S101", "S105", "S603", "S607"]  # assert; made-up password; subprocess with a fixed command
 
 [tool.pyright]
 include = ["src", "tests", "migrations"]

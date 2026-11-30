@@ -1,4 +1,3 @@
-import hashlib
 import secrets
 from datetime import UTC, datetime, timedelta
 
@@ -13,20 +12,9 @@ from psycopg.errors import (
 )
 from psycopg.types.json import Jsonb
 
-from conftest import Tenant, Tenants
+from conftest import Tenants, new_session, password_hash, session_user
 
 LIFETIME = timedelta(days=30)
-
-
-def new_session(tenants: Tenants, tenant: Tenant) -> bytes:
-    token_hash = hashlib.sha256(secrets.token_bytes()).digest()
-    with tenants.as_user(tenant) as conn:
-        conn.execute("SELECT app.session_create(%s)", (token_hash,))
-    return token_hash
-
-
-def session_user(conn: psycopg.Connection, token_hash: bytes) -> tuple[object, ...] | None:
-    return conn.execute("SELECT * FROM app.session_get(%s)", (token_hash,)).fetchone()
 
 
 def age(owner: psycopg.Connection, token_hash: bytes, by: timedelta) -> None:
@@ -44,14 +32,6 @@ def times(owner: psycopg.Connection, token_hash: bytes) -> tuple[datetime, datet
         "SELECT last_seen_at, expires_at FROM app.sessions WHERE token_hash = %s", (token_hash,)
     ).fetchone()
     return None if row is None else (row[0], row[1])
-
-
-def password_hash(owner: psycopg.Connection, tenant: Tenant) -> str:
-    row = owner.execute(
-        "SELECT password_hash FROM app.user_get_by_email(%s)", (tenant.email,)
-    ).fetchone()
-    assert row is not None
-    return row[0]
 
 
 def test_email_is_unique_in_any_case(owner: psycopg.Connection, tenants: Tenants) -> None:

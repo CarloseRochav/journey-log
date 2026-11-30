@@ -35,7 +35,11 @@ just up
 | `just up-prod` | Start nginx and the API, without Vite |
 | `just check` | Every check, as in CI |
 | `just migrate` | Apply the migrations |
+| `just create-user <email> [--timezone <name>]` | Add a user; the time zone defaults to `Etc/UTC` |
+| `just set-password <email>` | Change a password and log that user out everywhere |
 | `just migration "<name>"` | Create a migration |
 | `just gen-client` | Regenerate `api/openapi.json` and `web/src/client` after an API change |
+
+There is no signup page: users are added with `just create-user`. Both user commands ask for the password, which needs at least 12 characters, or read it from stdin, as in `just create-user me@example.com < password.txt`.
 
 Rules for changing the code are in [AGENTS.md](AGENTS.md).
