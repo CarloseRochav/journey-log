@@ -1,0 +1,104 @@
+import { useForm } from "@tanstack/react-form";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useRef } from "react";
+
+import {
+  createTrackerMutation,
+  listTrackersQueryKey,
+} from "../../client/@tanstack/react-query.gen";
+import { TextField } from "../../components/formFields";
+import { useToday } from "../../lib/today";
+import { checkName, checkPastDate, trackerProblemOf } from "./trackerForm";
+
+export function AddTrackerForm() {
+  const today = useToday();
+  // isPending reaches the button too late for a double click
+  const saving = useRef(false);
+  const queryClient = useQueryClient();
+  const create = useMutation({
+    ...createTrackerMutation(),
+    onSuccess: async () => {
+      form.reset();
+      await queryClient.invalidateQueries({ queryKey: listTrackersQueryKey() });
+    },
+    onError: () => {
+      // The answer may have been lost, but not the tracker
+      void queryClient.invalidateQueries({ queryKey: listTrackersQueryKey() });
+    },
+    onSettled: () => {
+      saving.current = false;
+    },
+  });
+  const form = useForm({
+    defaultValues: { name: "", started_on: today },
+    onSubmit: ({ value }) => {
+      if (saving.current) return;
+      saving.current = true;
+      create.mutate({
+        body: { name: value.name.trim(), started_on: value.started_on },
+      });
+    },
+  });
+  const problem = trackerProblemOf(create.error);
+
+  return (
+    <form
+      aria-label="Add a tracker"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void form.handleSubmit();
+      }}
+      className="rounded-lg border border-stone-200 bg-white p-4"
+    >
+      {/* Disabled: what is typed while it saves would be lost */}
+      <fieldset
+        disabled={create.isPending}
+        className="flex min-w-0 flex-col gap-4 disabled:opacity-50"
+      >
+        <div className="grid gap-4 sm:grid-cols-2">
+          <form.Field
+            name="name"
+            validators={{ onSubmit: ({ value }) => checkName(value) }}
+          >
+            {(field) => (
+              <TextField
+                field={field}
+                label="Name"
+                error={problem?.place === "name" ? problem.message : undefined}
+                required
+              />
+            )}
+          </form.Field>
+          <form.Field
+            name="started_on"
+            validators={{
+              onSubmit: ({ value }) => checkPastDate(value, today),
+            }}
+          >
+            {(field) => (
+              <TextField
+                field={field}
+                label="Start date"
+                type="date"
+                hint="It counts as day 1."
+                error={problem?.place === "date" ? problem.message : undefined}
+                required
+              />
+            )}
+          </form.Field>
+        </div>
+        {problem?.place === "form" && (
+          <p role="alert" className="text-red-700">
+            {problem.message}
+          </p>
+        )}
+        <button
+          type="submit"
+          className="self-start rounded bg-stone-900 px-4 py-2 text-white"
+        >
+          {create.isPending ? "Adding…" : "Add tracker"}
+        </button>
+      </fieldset>
+    </form>
+  );
+}

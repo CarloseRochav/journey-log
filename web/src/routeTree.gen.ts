@@ -17,6 +17,8 @@ import { Route as AuthedEntriesIndexRouteImport } from './routes/_authed/entries
 import { Route as AuthedEntriesEntryIdRouteImport } from './routes/_authed/entries/$entryId'
 import { Route as AuthedEntriesNewRouteImport } from './routes/_authed/entries/new'
 import { Route as AuthedSettingsMetricsRouteImport } from './routes/_authed/settings/metrics'
+import { Route as AuthedTrackersIndexRouteImport } from './routes/_authed/trackers/index'
+import { Route as AuthedTrackersTrackerIdRouteImport } from './routes/_authed/trackers/$trackerId'
 
 const AuthedRoute = AuthedRouteImport.update({
   id: '/_authed',
@@ -57,6 +59,16 @@ const AuthedSettingsMetricsRoute = AuthedSettingsMetricsRouteImport.update({
   path: '/settings/metrics',
   getParentRoute: () => AuthedRoute,
 } as any)
+const AuthedTrackersIndexRoute = AuthedTrackersIndexRouteImport.update({
+  id: '/trackers/',
+  path: '/trackers/',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedTrackersTrackerIdRoute = AuthedTrackersTrackerIdRouteImport.update({
+  id: '/trackers/$trackerId',
+  path: '/trackers/$trackerId',
+  getParentRoute: () => AuthedRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AuthedIndexRoute
@@ -65,7 +77,9 @@ export interface FileRoutesByFullPath {
   '/entries/$entryId': typeof AuthedEntriesEntryIdRoute
   '/entries/new': typeof AuthedEntriesNewRoute
   '/settings/metrics': typeof AuthedSettingsMetricsRoute
+  '/trackers/$trackerId': typeof AuthedTrackersTrackerIdRoute
   '/entries/': typeof AuthedEntriesIndexRoute
+  '/trackers/': typeof AuthedTrackersIndexRoute
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
@@ -74,7 +88,9 @@ export interface FileRoutesByTo {
   '/entries/$entryId': typeof AuthedEntriesEntryIdRoute
   '/entries/new': typeof AuthedEntriesNewRoute
   '/settings/metrics': typeof AuthedSettingsMetricsRoute
+  '/trackers/$trackerId': typeof AuthedTrackersTrackerIdRoute
   '/entries': typeof AuthedEntriesIndexRoute
+  '/trackers': typeof AuthedTrackersIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -85,7 +101,9 @@ export interface FileRoutesById {
   '/_authed/entries/$entryId': typeof AuthedEntriesEntryIdRoute
   '/_authed/entries/new': typeof AuthedEntriesNewRoute
   '/_authed/settings/metrics': typeof AuthedSettingsMetricsRoute
+  '/_authed/trackers/$trackerId': typeof AuthedTrackersTrackerIdRoute
   '/_authed/entries/': typeof AuthedEntriesIndexRoute
+  '/_authed/trackers/': typeof AuthedTrackersIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -96,7 +114,9 @@ export interface FileRouteTypes {
     | '/entries/$entryId'
     | '/entries/new'
     | '/settings/metrics'
+    | '/trackers/$trackerId'
     | '/entries/'
+    | '/trackers/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/login'
@@ -105,7 +125,9 @@ export interface FileRouteTypes {
     | '/entries/$entryId'
     | '/entries/new'
     | '/settings/metrics'
+    | '/trackers/$trackerId'
     | '/entries'
+    | '/trackers'
   id:
     | '__root__'
     | '/_authed'
@@ -115,7 +137,9 @@ export interface FileRouteTypes {
     | '/_authed/entries/$entryId'
     | '/_authed/entries/new'
     | '/_authed/settings/metrics'
+    | '/_authed/trackers/$trackerId'
     | '/_authed/entries/'
+    | '/_authed/trackers/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -182,6 +206,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedSettingsMetricsRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/trackers/': {
+      id: '/_authed/trackers/'
+      path: '/trackers'
+      fullPath: '/trackers/'
+      preLoaderRoute: typeof AuthedTrackersIndexRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/trackers/$trackerId': {
+      id: '/_authed/trackers/$trackerId'
+      path: '/trackers/$trackerId'
+      fullPath: '/trackers/$trackerId'
+      preLoaderRoute: typeof AuthedTrackersTrackerIdRouteImport
+      parentRoute: typeof AuthedRoute
+    }
   }
 }
 
@@ -190,7 +228,9 @@ interface AuthedRouteChildren {
   AuthedEntriesEntryIdRoute: typeof AuthedEntriesEntryIdRoute
   AuthedEntriesNewRoute: typeof AuthedEntriesNewRoute
   AuthedSettingsMetricsRoute: typeof AuthedSettingsMetricsRoute
+  AuthedTrackersTrackerIdRoute: typeof AuthedTrackersTrackerIdRoute
   AuthedEntriesIndexRoute: typeof AuthedEntriesIndexRoute
+  AuthedTrackersIndexRoute: typeof AuthedTrackersIndexRoute
 }
 
 const AuthedRouteChildren: AuthedRouteChildren = {
@@ -198,7 +238,9 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedEntriesEntryIdRoute: AuthedEntriesEntryIdRoute,
   AuthedEntriesNewRoute: AuthedEntriesNewRoute,
   AuthedSettingsMetricsRoute: AuthedSettingsMetricsRoute,
+  AuthedTrackersTrackerIdRoute: AuthedTrackersTrackerIdRoute,
   AuthedEntriesIndexRoute: AuthedEntriesIndexRoute,
+  AuthedTrackersIndexRoute: AuthedTrackersIndexRoute,
 }
 
 const AuthedRouteWithChildren =

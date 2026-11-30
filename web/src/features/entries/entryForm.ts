@@ -2,6 +2,7 @@ import type {
   CreateEntryError,
   EntryIn,
   EntryOut,
+  LogEntryError,
   MetricOut,
   UpdateEntryError,
 } from "../../client/types.gen";
@@ -114,7 +115,7 @@ interface Problem {
 
 /** What to show for a failed save. The error is whatever arrived. */
 export function problemOf(
-  error: Partial<CreateEntryError | UpdateEntryError> | null,
+  error: Partial<CreateEntryError | UpdateEntryError | LogEntryError> | null,
 ): Problem | undefined {
   // main.tsx is on the way to the login page
   if (!error || isNotAuthenticated(error)) return undefined;
