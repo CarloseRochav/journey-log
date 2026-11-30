@@ -5,6 +5,16 @@ export type ClientOptions = {
 };
 
 /**
+ * ArchivedIn
+ */
+export type ArchivedIn = {
+    /**
+     * Archived
+     */
+    archived: boolean;
+};
+
+/**
  * Credentials
  */
 export type Credentials = {
@@ -16,6 +26,130 @@ export type Credentials = {
      * Password
      */
     password: string;
+};
+
+/**
+ * EntryExists
+ */
+export type EntryExists = {
+    /**
+     * Detail
+     */
+    detail: 'entry_exists';
+};
+
+/**
+ * EntryIn
+ *
+ * The whole entry but its values: an absent title, body or tags becomes empty.
+ */
+export type EntryIn = {
+    /**
+     * Entry Date
+     */
+    entry_date: string;
+    /**
+     * Title
+     */
+    title?: string;
+    /**
+     * Body
+     */
+    body?: string;
+    /**
+     * Tags
+     */
+    tags?: Array<string>;
+    /**
+     * Metrics
+     */
+    metrics?: {
+        [key: string]: number | null;
+    };
+};
+
+/**
+ * EntryOut
+ */
+export type EntryOut = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Entry Date
+     */
+    entry_date: string;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Tags
+     */
+    tags: Array<string>;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Body
+     */
+    body: string;
+    /**
+     * Metrics
+     */
+    metrics: {
+        [key: string]: number;
+    };
+};
+
+/**
+ * EntryPage
+ */
+export type EntryPage = {
+    /**
+     * Items
+     */
+    items: Array<EntrySummary>;
+    /**
+     * Next Cursor
+     */
+    next_cursor: string | null;
+};
+
+/**
+ * EntrySummary
+ */
+export type EntrySummary = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Entry Date
+     */
+    entry_date: string;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Tags
+     */
+    tags: Array<string>;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Updated At
+     */
+    updated_at: string;
 };
 
 /**
@@ -53,6 +187,184 @@ export type InvalidCredentials = {
 };
 
 /**
+ * InvalidField
+ */
+export type InvalidField = {
+    /**
+     * Type
+     */
+    type: string;
+    /**
+     * Loc
+     */
+    loc: Array<string | number>;
+    /**
+     * Msg
+     */
+    msg: string;
+};
+
+/**
+ * InvalidMetric
+ */
+export type InvalidMetric = {
+    /**
+     * Detail
+     */
+    detail: 'invalid_metric';
+};
+
+/**
+ * InvalidRequest
+ */
+export type InvalidRequest = {
+    /**
+     * Detail
+     */
+    detail: Array<InvalidField>;
+};
+
+/**
+ * InvalidValues
+ */
+export type InvalidValues = {
+    /**
+     * Detail
+     */
+    detail: 'unknown_metric' | 'invalid_value' | 'metric_archived';
+};
+
+/**
+ * KeyExists
+ */
+export type KeyExists = {
+    /**
+     * Detail
+     */
+    detail: 'key_exists';
+};
+
+/**
+ * LogIn
+ */
+export type LogIn = {
+    /**
+     * Entry Date
+     */
+    entry_date: string;
+    /**
+     * Metrics
+     */
+    metrics: {
+        [key: string]: number | null;
+    };
+};
+
+/**
+ * MetricChanges
+ *
+ * An absent field keeps its value. Null clears unit, min and max; others refuse it.
+ */
+export type MetricChanges = {
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Unit
+     */
+    unit?: string | null;
+    /**
+     * Min
+     */
+    min?: number | null;
+    /**
+     * Max
+     */
+    max?: number | null;
+    /**
+     * Default Agg
+     */
+    default_agg?: 'sum' | 'avg' | 'min' | 'max' | 'count' | null;
+};
+
+/**
+ * MetricIn
+ */
+export type MetricIn = {
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Unit
+     */
+    unit?: string;
+    /**
+     * Kind
+     */
+    kind: 'number' | 'integer' | 'boolean' | 'scale' | 'duration';
+    /**
+     * Min
+     */
+    min?: number | null;
+    /**
+     * Max
+     */
+    max?: number | null;
+    /**
+     * Default Agg
+     */
+    default_agg: 'sum' | 'avg' | 'min' | 'max' | 'count';
+};
+
+/**
+ * MetricOut
+ */
+export type MetricOut = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Unit
+     */
+    unit: string;
+    /**
+     * Kind
+     */
+    kind: 'number' | 'integer' | 'boolean' | 'scale' | 'duration';
+    /**
+     * Min
+     */
+    min: number | null;
+    /**
+     * Max
+     */
+    max: number | null;
+    /**
+     * Default Agg
+     */
+    default_agg: 'sum' | 'avg' | 'min' | 'max' | 'count';
+    /**
+     * Archived
+     */
+    archived: boolean;
+};
+
+/**
  * NotAuthenticated
  */
 export type NotAuthenticated = {
@@ -60,6 +372,16 @@ export type NotAuthenticated = {
      * Detail
      */
     detail: 'not_authenticated';
+};
+
+/**
+ * NotFound
+ */
+export type NotFound = {
+    /**
+     * Detail
+     */
+    detail: 'not_found';
 };
 
 /**
@@ -102,6 +424,16 @@ export type ValidationError = {
     ctx?: {
         [key: string]: unknown;
     };
+};
+
+/**
+ * ValuesOutOfRange
+ */
+export type ValuesOutOfRange = {
+    /**
+     * Detail
+     */
+    detail: 'values_out_of_range';
 };
 
 export type GetHealthData = {
@@ -207,3 +539,419 @@ export type GetMeResponses = {
 };
 
 export type GetMeResponse = GetMeResponses[keyof GetMeResponses];
+
+export type ListMetricsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Include Archived
+         */
+        include_archived?: boolean;
+    };
+    url: '/api/metrics';
+};
+
+export type ListMetricsErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListMetricsError = ListMetricsErrors[keyof ListMetricsErrors];
+
+export type ListMetricsResponses = {
+    /**
+     * Response List Metrics
+     *
+     * Successful Response
+     */
+    200: Array<MetricOut>;
+};
+
+export type ListMetricsResponse = ListMetricsResponses[keyof ListMetricsResponses];
+
+export type DefineMetricData = {
+    body: MetricIn;
+    path?: never;
+    query?: never;
+    url: '/api/metrics';
+};
+
+export type DefineMetricErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+    /**
+     * Conflict
+     */
+    409: KeyExists;
+    /**
+     * Response 422 Define Metric
+     *
+     * Unprocessable Content
+     */
+    422: InvalidRequest | InvalidMetric;
+};
+
+export type DefineMetricError = DefineMetricErrors[keyof DefineMetricErrors];
+
+export type DefineMetricResponses = {
+    /**
+     * Successful Response
+     */
+    201: MetricOut;
+};
+
+export type DefineMetricResponse = DefineMetricResponses[keyof DefineMetricResponses];
+
+export type UpdateMetricData = {
+    body: MetricChanges;
+    path: {
+        /**
+         * Metric Id
+         */
+        metric_id: string;
+    };
+    query?: never;
+    url: '/api/metrics/{metric_id}';
+};
+
+export type UpdateMetricErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+    /**
+     * Not Found
+     */
+    404: NotFound;
+    /**
+     * Conflict
+     */
+    409: ValuesOutOfRange;
+    /**
+     * Response 422 Update Metric
+     *
+     * Unprocessable Content
+     */
+    422: InvalidRequest | InvalidMetric;
+};
+
+export type UpdateMetricError = UpdateMetricErrors[keyof UpdateMetricErrors];
+
+export type UpdateMetricResponses = {
+    /**
+     * Successful Response
+     */
+    200: MetricOut;
+};
+
+export type UpdateMetricResponse = UpdateMetricResponses[keyof UpdateMetricResponses];
+
+export type ArchiveMetricData = {
+    body: ArchivedIn;
+    path: {
+        /**
+         * Metric Id
+         */
+        metric_id: string;
+    };
+    query?: never;
+    url: '/api/metrics/{metric_id}/archived';
+};
+
+export type ArchiveMetricErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+    /**
+     * Not Found
+     */
+    404: NotFound;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ArchiveMetricError = ArchiveMetricErrors[keyof ArchiveMetricErrors];
+
+export type ArchiveMetricResponses = {
+    /**
+     * Successful Response
+     */
+    200: MetricOut;
+};
+
+export type ArchiveMetricResponse = ArchiveMetricResponses[keyof ArchiveMetricResponses];
+
+export type ListEntriesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * From
+         */
+        from?: string | null;
+        /**
+         * To
+         */
+        to?: string | null;
+        /**
+         * Tag
+         */
+        tag?: string | null;
+        /**
+         * Cursor
+         */
+        cursor?: string | null;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/entries';
+};
+
+export type ListEntriesErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListEntriesError = ListEntriesErrors[keyof ListEntriesErrors];
+
+export type ListEntriesResponses = {
+    /**
+     * Successful Response
+     */
+    200: EntryPage;
+};
+
+export type ListEntriesResponse = ListEntriesResponses[keyof ListEntriesResponses];
+
+export type CreateEntryData = {
+    body: EntryIn;
+    path?: never;
+    query?: never;
+    url: '/api/entries';
+};
+
+export type CreateEntryErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+    /**
+     * Conflict
+     */
+    409: EntryExists;
+    /**
+     * Response 422 Create Entry
+     *
+     * Unprocessable Content
+     */
+    422: InvalidRequest | InvalidValues;
+};
+
+export type CreateEntryError = CreateEntryErrors[keyof CreateEntryErrors];
+
+export type CreateEntryResponses = {
+    /**
+     * Successful Response
+     */
+    201: EntryOut;
+};
+
+export type CreateEntryResponse = CreateEntryResponses[keyof CreateEntryResponses];
+
+export type LogEntryData = {
+    body: LogIn;
+    path?: never;
+    query?: never;
+    url: '/api/entries/log';
+};
+
+export type LogEntryErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+    /**
+     * Response 422 Log Entry
+     *
+     * Unprocessable Content
+     */
+    422: InvalidRequest | InvalidValues;
+};
+
+export type LogEntryError = LogEntryErrors[keyof LogEntryErrors];
+
+export type LogEntryResponses = {
+    /**
+     * Successful Response
+     */
+    200: EntryOut;
+};
+
+export type LogEntryResponse = LogEntryResponses[keyof LogEntryResponses];
+
+export type DeleteEntryData = {
+    body?: never;
+    path: {
+        /**
+         * Entry Id
+         */
+        entry_id: string;
+    };
+    query?: never;
+    url: '/api/entries/{entry_id}';
+};
+
+export type DeleteEntryErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+    /**
+     * Not Found
+     */
+    404: NotFound;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DeleteEntryError = DeleteEntryErrors[keyof DeleteEntryErrors];
+
+export type DeleteEntryResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteEntryResponse = DeleteEntryResponses[keyof DeleteEntryResponses];
+
+export type GetEntryData = {
+    body?: never;
+    path: {
+        /**
+         * Entry Id
+         */
+        entry_id: string;
+    };
+    query?: never;
+    url: '/api/entries/{entry_id}';
+};
+
+export type GetEntryErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+    /**
+     * Not Found
+     */
+    404: NotFound;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetEntryError = GetEntryErrors[keyof GetEntryErrors];
+
+export type GetEntryResponses = {
+    /**
+     * Successful Response
+     */
+    200: EntryOut;
+};
+
+export type GetEntryResponse = GetEntryResponses[keyof GetEntryResponses];
+
+export type UpdateEntryData = {
+    body: EntryIn;
+    path: {
+        /**
+         * Entry Id
+         */
+        entry_id: string;
+    };
+    query?: never;
+    url: '/api/entries/{entry_id}';
+};
+
+export type UpdateEntryErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+    /**
+     * Not Found
+     */
+    404: NotFound;
+    /**
+     * Conflict
+     */
+    409: EntryExists;
+    /**
+     * Response 422 Update Entry
+     *
+     * Unprocessable Content
+     */
+    422: InvalidRequest | InvalidValues;
+};
+
+export type UpdateEntryError = UpdateEntryErrors[keyof UpdateEntryErrors];
+
+export type UpdateEntryResponses = {
+    /**
+     * Successful Response
+     */
+    200: EntryOut;
+};
+
+export type UpdateEntryResponse = UpdateEntryResponses[keyof UpdateEntryResponses];
+
+export type ListTagsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/tags';
+};
+
+export type ListTagsErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+};
+
+export type ListTagsError = ListTagsErrors[keyof ListTagsErrors];
+
+export type ListTagsResponses = {
+    /**
+     * Response List Tags
+     *
+     * Successful Response
+     */
+    200: Array<string>;
+};
+
+export type ListTagsResponse = ListTagsResponses[keyof ListTagsResponses];

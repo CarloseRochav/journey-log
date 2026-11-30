@@ -1,13 +1,11 @@
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, StringConstraints
 
 from journey_api.auth.passwords import PASSWORD_MAX_LENGTH
+from journey_api.schemas import NO_NUL
 
 EMAIL_MAX_LENGTH = 254
-
-# Postgres text cannot hold NUL
-NO_NUL = r"^[^\x00]*$"
 
 
 class Credentials(BaseModel):
@@ -27,3 +25,10 @@ class InvalidCredentials(BaseModel):
 
 class NotAuthenticated(BaseModel):
     detail: Literal["not_authenticated"]
+
+
+# How a router that depends on current_user declares its 401
+NOT_AUTHENTICATED: dict[str, Any] = {
+    "model": NotAuthenticated,
+    "description": "There is no session, or it has ended",
+}

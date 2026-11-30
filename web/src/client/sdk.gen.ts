@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { GetHealthData, GetHealthErrors, GetHealthResponses, GetMeData, GetMeErrors, GetMeResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutErrors, LogoutResponses } from './types.gen';
+import type { ArchiveMetricData, ArchiveMetricErrors, ArchiveMetricResponses, CreateEntryData, CreateEntryErrors, CreateEntryResponses, DefineMetricData, DefineMetricErrors, DefineMetricResponses, DeleteEntryData, DeleteEntryErrors, DeleteEntryResponses, GetEntryData, GetEntryErrors, GetEntryResponses, GetHealthData, GetHealthErrors, GetHealthResponses, GetMeData, GetMeErrors, GetMeResponses, ListEntriesData, ListEntriesErrors, ListEntriesResponses, ListMetricsData, ListMetricsErrors, ListMetricsResponses, ListTagsData, ListTagsErrors, ListTagsResponses, LogEntryData, LogEntryErrors, LogEntryResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutErrors, LogoutResponses, UpdateEntryData, UpdateEntryErrors, UpdateEntryResponses, UpdateMetricData, UpdateMetricErrors, UpdateMetricResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -58,5 +58,172 @@ export const getMe = <ThrowOnError extends boolean = false>(options?: Options<Ge
             type: 'apiKey'
         }],
     url: '/api/auth/me',
+    ...options
+});
+
+/**
+ * List Metrics
+ */
+export const listMetrics = <ThrowOnError extends boolean = false>(options?: Options<ListMetricsData, ThrowOnError>): RequestResult<ListMetricsResponses, ListMetricsErrors, ThrowOnError> => (options?.client ?? client).get<ListMetricsResponses, ListMetricsErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'journey_session',
+            type: 'apiKey'
+        }],
+    url: '/api/metrics',
+    ...options
+});
+
+/**
+ * Define Metric
+ */
+export const defineMetric = <ThrowOnError extends boolean = false>(options: Options<DefineMetricData, ThrowOnError>): RequestResult<DefineMetricResponses, DefineMetricErrors, ThrowOnError> => (options.client ?? client).post<DefineMetricResponses, DefineMetricErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'journey_session',
+            type: 'apiKey'
+        }],
+    url: '/api/metrics',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Update Metric
+ */
+export const updateMetric = <ThrowOnError extends boolean = false>(options: Options<UpdateMetricData, ThrowOnError>): RequestResult<UpdateMetricResponses, UpdateMetricErrors, ThrowOnError> => (options.client ?? client).patch<UpdateMetricResponses, UpdateMetricErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'journey_session',
+            type: 'apiKey'
+        }],
+    url: '/api/metrics/{metric_id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Archive Metric
+ */
+export const archiveMetric = <ThrowOnError extends boolean = false>(options: Options<ArchiveMetricData, ThrowOnError>): RequestResult<ArchiveMetricResponses, ArchiveMetricErrors, ThrowOnError> => (options.client ?? client).put<ArchiveMetricResponses, ArchiveMetricErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'journey_session',
+            type: 'apiKey'
+        }],
+    url: '/api/metrics/{metric_id}/archived',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * List Entries
+ */
+export const listEntries = <ThrowOnError extends boolean = false>(options?: Options<ListEntriesData, ThrowOnError>): RequestResult<ListEntriesResponses, ListEntriesErrors, ThrowOnError> => (options?.client ?? client).get<ListEntriesResponses, ListEntriesErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'journey_session',
+            type: 'apiKey'
+        }],
+    url: '/api/entries',
+    ...options
+});
+
+/**
+ * Create Entry
+ */
+export const createEntry = <ThrowOnError extends boolean = false>(options: Options<CreateEntryData, ThrowOnError>): RequestResult<CreateEntryResponses, CreateEntryErrors, ThrowOnError> => (options.client ?? client).post<CreateEntryResponses, CreateEntryErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'journey_session',
+            type: 'apiKey'
+        }],
+    url: '/api/entries',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Log Entry
+ */
+export const logEntry = <ThrowOnError extends boolean = false>(options: Options<LogEntryData, ThrowOnError>): RequestResult<LogEntryResponses, LogEntryErrors, ThrowOnError> => (options.client ?? client).post<LogEntryResponses, LogEntryErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'journey_session',
+            type: 'apiKey'
+        }],
+    url: '/api/entries/log',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete Entry
+ */
+export const deleteEntry = <ThrowOnError extends boolean = false>(options: Options<DeleteEntryData, ThrowOnError>): RequestResult<DeleteEntryResponses, DeleteEntryErrors, ThrowOnError> => (options.client ?? client).delete<DeleteEntryResponses, DeleteEntryErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'journey_session',
+            type: 'apiKey'
+        }],
+    url: '/api/entries/{entry_id}',
+    ...options
+});
+
+/**
+ * Get Entry
+ */
+export const getEntry = <ThrowOnError extends boolean = false>(options: Options<GetEntryData, ThrowOnError>): RequestResult<GetEntryResponses, GetEntryErrors, ThrowOnError> => (options.client ?? client).get<GetEntryResponses, GetEntryErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'journey_session',
+            type: 'apiKey'
+        }],
+    url: '/api/entries/{entry_id}',
+    ...options
+});
+
+/**
+ * Update Entry
+ */
+export const updateEntry = <ThrowOnError extends boolean = false>(options: Options<UpdateEntryData, ThrowOnError>): RequestResult<UpdateEntryResponses, UpdateEntryErrors, ThrowOnError> => (options.client ?? client).put<UpdateEntryResponses, UpdateEntryErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'journey_session',
+            type: 'apiKey'
+        }],
+    url: '/api/entries/{entry_id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * List Tags
+ */
+export const listTags = <ThrowOnError extends boolean = false>(options?: Options<ListTagsData, ThrowOnError>): RequestResult<ListTagsResponses, ListTagsErrors, ThrowOnError> => (options?.client ?? client).get<ListTagsResponses, ListTagsErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'journey_session',
+            type: 'apiKey'
+        }],
+    url: '/api/tags',
     ...options
 });

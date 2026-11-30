@@ -1,8 +1,10 @@
-from typing import Annotated
+from typing import Annotated, LiteralString
 
 from fastapi import Depends, Request
 from psycopg import AsyncConnection
+from psycopg.rows import class_row
 from psycopg_pool import AsyncConnectionPool
+from pydantic import BaseModel
 
 type Pool = AsyncConnectionPool[AsyncConnection]
 
@@ -32,3 +34,26 @@ def get_pool(request: Request) -> Pool:
 
 
 PoolDep = Annotated[Pool, Depends(get_pool)]
+
+
+async def fetch_all[Row: BaseModel](
+    conn: AsyncConnection, model: type[Row], query: LiteralString, *args: object
+) -> list[Row]:
+    async with conn.cursor(row_factory=class_row(model)) as cursor:
+        await cursor.execute(query, args)
+        return await cursor.fetchall()
+
+
+async def fetch_optional[Row: BaseModel](
+    conn: AsyncConnection, model: type[Row], query: LiteralString, *args: object
+) -> Row | None:
+    rows = await fetch_all(conn, model, query, *args)
+    return rows[0] if rows else None
+
+
+async def fetch_one[Row: BaseModel](
+    conn: AsyncConnection, model: type[Row], query: LiteralString, *args: object
+) -> Row:
+    """For functions that return a row or raise."""
+    (row,) = await fetch_all(conn, model, query, *args)
+    return row
