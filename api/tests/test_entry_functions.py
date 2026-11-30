@@ -493,7 +493,8 @@ def test_migration_replaces_metric_update(database_at_0004: TestDatabase) -> Non
         # What a database that has had 0004 for a while holds: no check of stored values
         owner.execute(
             """
-            CREATE OR REPLACE FUNCTION app.metric_update(p_id uuid, p_payload jsonb)
+            DROP FUNCTION app.metric_update(uuid, jsonb);
+            CREATE FUNCTION app.metric_update(p_id uuid, p_payload jsonb)
             RETURNS TABLE (
               id uuid, key text, name text, unit text, kind text,
               min numeric, max numeric, default_agg text, archived boolean

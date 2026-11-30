@@ -203,8 +203,27 @@ def test_define_returns_the_metric(tenants: Tenants) -> None:
     with tenants.as_user(tenants.a) as conn:
         metric = define(conn)
 
-        assert {**metric, "id": None} == {**WATER, "id": None, "archived": False}
+        assert {**metric, "id": None} == {
+            **WATER,
+            "id": None,
+            "archived": False,
+            "show_on_dashboard": True,
+        }
         assert listed(conn, archived=False)["water"] == metric
+
+
+def test_show_on_dashboard_can_be_set_and_toggled(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        metric = define(conn, show_on_dashboard=False)
+        assert metric["show_on_dashboard"] is False
+        assert listed(conn)["water"]["show_on_dashboard"] is False
+
+        (updated,) = update(conn, metric["id"], name="Drinking water")
+        assert updated["show_on_dashboard"] is False
+
+        (shown,) = update(conn, metric["id"], show_on_dashboard=True)
+        assert shown["show_on_dashboard"] is True
+        assert archive(conn, metric["id"], True)[0]["show_on_dashboard"] is True
 
 
 def test_unit_and_range_are_optional(tenants: Tenants) -> None:
@@ -267,6 +286,8 @@ INVALID_EDITS: list[dict[str, object]] = [
     {"min": "1e999999"},
     {"min": "low"},
     {"max": True},
+    {"show_on_dashboard": None},
+    {"show_on_dashboard": "maybe"},
 ]
 
 

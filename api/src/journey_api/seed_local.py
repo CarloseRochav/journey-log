@@ -28,6 +28,7 @@ REASONS = {
     "invalid_metric": "not a valid metric: a blank name, or a min above max",
     "kind_changed": "the kind of a metric cannot change",
     "lapse_before_start": "a lapse is logged before this start date",
+    "unknown_metric": "unknown metric",
     "values_out_of_range": "stored values are outside this range",
 }
 UNKNOWN_TIME_ZONE = "22023"  # invalid_parameter_value
@@ -64,6 +65,7 @@ class TrackerSeed(RequestModel):
     # Strict: neither a number nor a date with a time
     started_on: Annotated[date, Field(strict=True)]
     active: abstinence.Active = True
+    craving_metric_key: metrics.Key | None = None
 
 
 class MetricSeed(RequestModel):
@@ -74,6 +76,7 @@ class MetricSeed(RequestModel):
     min: Number | None = None
     max: Number | None = None
     default_agg: metrics.Aggregation
+    show_on_dashboard: Annotated[bool, Field(strict=True)] = True
 
 
 def tracker_name(tracker: TrackerSeed) -> str:
@@ -150,12 +153,13 @@ def apply(conn: psycopg.Connection, email: str, seed: Seed) -> None:
     """All of it or nothing, in one transaction."""
     with errors_at("seed file"), conn.transaction():
         apply_user(conn, email, seed.user)
-        for number, tracker in enumerate(seed.abstinence_trackers):
-            with errors_at(place(("abstinence_trackers", number))):
-                conn.execute("SELECT app.tracker_upsert(%s)", (payload(tracker),))
+        # Metrics first so a tracker's craving_metric_key can name one defined in the same file
         for number, metric in enumerate(seed.metrics):
             with errors_at(place(("metrics", number))):
                 conn.execute("SELECT app.metric_upsert(%s)", (payload(metric),))
+        for number, tracker in enumerate(seed.abstinence_trackers):
+            with errors_at(place(("abstinence_trackers", number))):
+                conn.execute("SELECT app.tracker_upsert(%s)", (payload(tracker),))
 
 
 def apply_user(conn: psycopg.Connection, email: str, user: UserSeed) -> None:

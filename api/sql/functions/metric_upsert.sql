@@ -2,10 +2,12 @@
 -- the key in words. For an existing one, kind must not differ, and an absent key keeps its value.
 -- JL409 kind_changed, values_out_of_range, key_exists (defined at the same time),
 -- JL422 invalid_metric. CLI only, as the owner: no grant.
-CREATE OR REPLACE FUNCTION app.metric_upsert(p_payload jsonb)
+DROP FUNCTION IF EXISTS app.metric_upsert(jsonb);
+
+CREATE FUNCTION app.metric_upsert(p_payload jsonb)
 RETURNS TABLE (
   id uuid, key text, name text, unit text, kind text,
-  min numeric, max numeric, default_agg text, archived boolean
+  min numeric, max numeric, default_agg text, archived boolean, show_on_dashboard boolean
 )
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER
 SET search_path = app, pg_temp
