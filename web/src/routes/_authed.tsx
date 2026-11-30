@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   createFileRoute,
+  Link,
   Outlet,
   redirect,
   useRouter,
@@ -62,6 +63,9 @@ function AuthedLayout() {
             Could not log out. Try again.
           </p>
         )}
+        <Link to="/settings/metrics" className="mr-auto underline">
+          Metrics
+        </Link>
         <span className="break-all text-stone-600">{user.email}</span>
         <button
           type="button"
