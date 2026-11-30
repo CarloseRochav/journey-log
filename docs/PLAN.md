@@ -90,10 +90,11 @@ Metrics are rows, not columns: you define a metric once, then log numeric values
 | `sessions` | id, user\_id, token\_hash, expires\_at, last\_seen\_at | Login sessions; logout = delete row |
 | `entries` | id, user\_id, entry\_date (`date`, one entry per user and date), title, body (markdown), created\_at, updated\_at | The journal itself |
 | `tags`, `entry_tags` | name / (entry\_id, tag\_id) | Free grouping: work, health, study |
-| `metric_definitions` | id, user\_id, key, name, unit, kind (`number`, `integer`, `boolean`, `scale`, `duration`), min, max, default\_agg, archived | What you track |
+| `metric_definitions` | id, user\_id, key, name, unit, kind (`number`, `integer`, `boolean`, `scale`, `duration`), min, max, default\_agg, archived, show\_on\_dashboard | What you track |
 | `entry_metrics` | (entry\_id, metric\_id), value `numeric` | One value per metric per entry; boolean = 0/1, duration = minutes |
-| `kpis` | id, metric\_id, period (`day`/`week`/`month`), agg (`sum`/`avg`/`min`/`max`/`count`), target, direction (`higher_is_better`/`lower_is_better`) | Goals on top of metrics |
-| `dashboards`, `dashboard_widgets` | widget type, metric/kpi id, config `jsonb`, position | Saved layouts (phase 4) |
+| `kpis` | id, user\_id, metric\_id, name, period (`day`/`week`/`month`), agg (`sum`/`avg`/`min`/`max`/`count`), target, direction (`higher_is_better`/`lower_is_better`) | Goals on top of metrics |
+
+**Later:** `dashboards` and `dashboard_widgets` (saved layouts with widget type, metric/kpi id, config `jsonb`, and position). Phase 4 builds a single dashboard from a typed widget list in code using the same config shape, so saved layouts can slot in later without rewriting widgets.
 
 ### Starter metrics (seeded in phase 3)
 
@@ -115,7 +116,7 @@ Track abstinence with a start date plus lapse events, not a daily yes/no: an unl
 
 | Table | Key columns | Purpose |
 | --- | --- | --- |
-| `abstinence_trackers` | id, user\_id, name (e.g. `Sugar`), started\_on `date`, active | One row per thing you are abstaining from; reusable later for anything else |
+| `abstinence_trackers` | id, user\_id, name (e.g. `Sugar`), started\_on `date`, active, craving\_metric\_id | One row per thing you are abstaining from; reusable later for anything else |
 | `abstinence_lapses` | id, user\_id, tracker\_id, lapse\_on `date`, note, voided\_at, void\_reason | Logged only if a use happens. A mistake is voided, not deleted, and can be un-voided; only Undo, within 60 s of logging, deletes |
 
 A tracker can be paired with a daily craving metric: scale 0–5 (0 = none), default aggregation avg. Over weeks it shows whether cravings fade, which the day count alone cannot. It is defined per user, not part of the shared starter set.
@@ -166,7 +167,8 @@ This is the most sensitive data in the app: it gets the same per-user isolation 
 | Metrics | `metric_define(jsonb)`, `metric_update(id, jsonb)`, `metric_archive(id, archived)`, `metrics_list(include_archived)`, `entry_metrics_set(entry_id, jsonb)`, `metrics_seed` (called by `user_create`) |
 | Abstinence | `tracker_create(jsonb)`, `tracker_update(id, jsonb)`, `trackers_list()`, `lapse_create(tracker_id, jsonb)`, `lapse_update(id, jsonb)`, `lapse_void(id, reason)`, `lapse_unvoid(id)`, `lapse_undo(id)`, `lapses_list(tracker_id, voided)`, `abstinence_status(tracker_id)` |
 | Personal seed (CLI only) | `metric_upsert(jsonb)`, `tracker_upsert(jsonb)`, `user_set_timezone(name)` |
-| Analytics | `metric_series(metric_id, bucket, from, to, agg)`, `metric_summary(metric_id, from, to)`, `metric_streak(metric_id)`, `kpi_status(kpi_id, at)`, `period_compare(metric_id, bucket)` |
+| KPIs | `kpi_create(jsonb)`, `kpi_update(id, jsonb)`, `kpi_delete(id)`, `kpis_list()` |
+| Analytics | `metric_series(metric_id, bucket, from, to, agg)`, `metric_summary(metric_id, from, to)`, `metric_streak(metric_id, min_value)`, `kpi_status(kpi_id, at)`, `period_compare(metric_id, bucket, at, agg)` |
 
 No function takes a user ID: each reads the tenant from `app.current_user_id()`, which the API sets per transaction (see Multi-user isolation below). Write functions take one `jsonb` payload so Python passes a dumped Pydantic model and adding a field does not change the signature.
 
