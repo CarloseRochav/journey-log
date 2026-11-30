@@ -1,15 +1,16 @@
 from collections.abc import Iterator
 from decimal import Decimal
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 import psycopg
 import pytest
 from psycopg.errors import InsufficientPrivilege, RaiseException, UndefinedFunction, UniqueViolation
-from psycopg.rows import DictRow, dict_row
+from psycopg.rows import DictRow
 from psycopg.types.json import Jsonb
 
 from conftest import Tenant, Tenants, TestDatabase, create_user, raises_code
 from database import rebuild_database, upgrade, upgrade_to_head
+from metrics import WATER, archive, define, query, set_user, update
 
 # key: name, unit, kind, min, max, default_agg
 STARTERS = {
@@ -22,21 +23,6 @@ STARTERS = {
     "deep_work_minutes": ("Deep work minutes", "minutes", "duration", None, None, "sum"),
 }
 
-WATER: dict[str, object] = {
-    "key": "water",
-    "name": "Water",
-    "unit": "glasses",
-    "kind": "integer",
-    "min": 0,
-    "max": 20,
-    "default_agg": "sum",
-}
-
-
-def query(conn: psycopg.Connection, statement: bytes, *args: object) -> list[DictRow]:
-    with conn.cursor(row_factory=dict_row) as cursor:
-        return cursor.execute(statement, args).fetchall()
-
 
 def listed(conn: psycopg.Connection, archived: bool | None = True) -> dict[str, DictRow]:
     """The metrics of the current user, by key."""
@@ -46,26 +32,9 @@ def listed(conn: psycopg.Connection, archived: bool | None = True) -> dict[str, 
     return by_key
 
 
-def define(conn: psycopg.Connection, **changes: object) -> DictRow:
-    (row,) = query(conn, b"SELECT * FROM app.metric_define(%s)", Jsonb({**WATER, **changes}))
-    return row
-
-
-def update(conn: psycopg.Connection, metric: UUID, **payload: object) -> list[DictRow]:
-    return query(conn, b"SELECT * FROM app.metric_update(%s, %s)", metric, Jsonb(payload))
-
-
-def archive(conn: psycopg.Connection, metric: UUID, archived: bool) -> list[DictRow]:
-    return query(conn, b"SELECT * FROM app.metric_archive(%s, %s)", metric, archived)
-
-
 def definitions(rows: dict[str, DictRow]) -> dict[str, tuple[object, ...]]:
     columns = ("name", "unit", "kind", "min", "max", "default_agg")
     return {key: tuple(row[column] for column in columns) for key, row in rows.items()}
-
-
-def set_user(conn: psycopg.Connection, user: UUID) -> None:
-    conn.execute("SELECT set_config('app.user_id', %s, true)", (str(user),))
 
 
 # --- Starter metrics ---

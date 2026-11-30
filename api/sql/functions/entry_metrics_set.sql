@@ -1,0 +1,50 @@
+-- Payload: metric id -> value. A number sets, null removes, an absent metric is untouched.
+-- No row for an unknown entry. JL422 unknown_metric, metric_archived, invalid_value.
+CREATE OR REPLACE FUNCTION app.entry_metrics_set(p_entry_id uuid, p_payload jsonb)
+RETURNS TABLE (
+  id uuid, entry_date date, title text, body text, tags text[], metrics jsonb,
+  created_at timestamptz, updated_at timestamptz
+)
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+SET search_path = app, pg_temp
+AS $$
+#variable_conflict use_column
+DECLARE
+  v_key text;
+  v_value jsonb;
+  v_metric_id uuid;
+BEGIN
+  -- Locks the entry too: no value can go between the archived check and the upsert
+  UPDATE app.entries e SET updated_at = now() WHERE e.id = p_entry_id;
+  IF NOT FOUND THEN
+    RETURN;
+  END IF;
+
+  FOR v_key, v_value IN SELECT p.key, p.value FROM jsonb_each(p_payload) p LOOP
+    IF NOT pg_input_is_valid(v_key, 'uuid') THEN
+      RAISE EXCEPTION 'unknown_metric' USING ERRCODE = 'JL422';
+    END IF;
+    v_metric_id := v_key::uuid;
+    IF NOT EXISTS (SELECT FROM app.metric_definitions m WHERE m.id = v_metric_id) THEN
+      RAISE EXCEPTION 'unknown_metric' USING ERRCODE = 'JL422';
+    END IF;
+
+    CASE jsonb_typeof(v_value)
+      WHEN 'null' THEN
+        DELETE FROM app.entry_metrics em
+        WHERE em.entry_id = p_entry_id AND em.metric_id = v_metric_id;
+      WHEN 'number' THEN
+        INSERT INTO app.entry_metrics (entry_id, metric_id, value)
+        VALUES (p_entry_id, v_metric_id, v_value::numeric)
+        ON CONFLICT (user_id, entry_id, metric_id) DO UPDATE SET value = EXCLUDED.value;
+      ELSE
+        -- Strings too: 'NaN' is one
+        RAISE EXCEPTION 'invalid_value' USING ERRCODE = 'JL422';
+    END CASE;
+  END LOOP;
+
+  RETURN QUERY SELECT * FROM app.entry_get(p_entry_id);
+END
+$$;
+
+GRANT EXECUTE ON FUNCTION app.entry_metrics_set(uuid, jsonb) TO journey_api;

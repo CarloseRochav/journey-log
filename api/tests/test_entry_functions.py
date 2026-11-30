@@ -1,0 +1,902 @@
+import time
+from collections.abc import Callable, Iterator, Mapping
+from concurrent.futures import Future, ThreadPoolExecutor
+from datetime import date, timedelta
+from decimal import Decimal
+from uuid import UUID, uuid4
+
+import psycopg
+import pytest
+from psycopg.errors import CheckViolation, ForeignKeyViolation, InsufficientPrivilege
+from psycopg.rows import DictRow
+from psycopg.types.json import Jsonb
+
+from conftest import Tenant, Tenants, TestDatabase, create_user, raises_code
+from database import rebuild_database, upgrade, upgrade_to_head
+from metrics import archive, define, query, set_user, update
+
+DAY = date(2026, 3, 1)
+TABLES = ["entries", "tags", "entry_tags", "entry_metrics"]
+
+
+def create(conn: psycopg.Connection, day: date = DAY, **payload: object) -> DictRow:
+    payload = {"entry_date": day.isoformat(), **payload}
+    (row,) = query(conn, b"SELECT * FROM app.entry_create(%s)", Jsonb(payload))
+    return row
+
+
+def replace(
+    conn: psycopg.Connection, entry: UUID, day: date = DAY, **payload: object
+) -> list[DictRow]:
+    payload = {"entry_date": day.isoformat(), **payload}
+    return query(conn, b"SELECT * FROM app.entry_update(%s, %s)", entry, Jsonb(payload))
+
+
+def get(conn: psycopg.Connection, entry: UUID) -> list[DictRow]:
+    return query(conn, b"SELECT * FROM app.entry_get(%s)", entry)
+
+
+def delete(conn: psycopg.Connection, entry: UUID) -> bool:
+    (row,) = query(conn, b"SELECT app.entry_delete(%s) AS deleted", entry)
+    return row["deleted"]
+
+
+def set_values(
+    conn: psycopg.Connection, entry: UUID, values: Mapping[UUID, object]
+) -> list[DictRow]:
+    payload = {str(metric): value for metric, value in values.items()}
+    return query(conn, b"SELECT * FROM app.entry_metrics_set(%s, %s)", entry, Jsonb(payload))
+
+
+def log(conn: psycopg.Connection, values: Mapping[UUID, object], day: date = DAY) -> DictRow:
+    metrics = {str(metric): value for metric, value in values.items()}
+    payload = {"entry_date": day.isoformat(), "metrics": metrics}
+    (row,) = query(conn, b"SELECT * FROM app.entry_log(%s)", Jsonb(payload))
+    return row
+
+
+def listed(
+    conn: psycopg.Connection,
+    start: date | None = None,
+    end: date | None = None,
+    tag: str | None = None,
+    cursor: date | None = None,
+    limit: int | None = None,
+) -> list[DictRow]:
+    return query(
+        conn,
+        b"SELECT * FROM app.entries_list(%s, %s, %s, %s, %s)",
+        start,
+        end,
+        tag,
+        cursor,
+        limit,
+    )
+
+
+def tags(conn: psycopg.Connection) -> list[str]:
+    return [row["name"] for row in query(conn, b"SELECT * FROM app.tags_list()")]
+
+
+def new_metric(conn: psycopg.Connection, kind: str = "number", **changes: object) -> UUID:
+    """Without a range, unless the changes give one."""
+    key = f"m{uuid4().hex}"
+    return define(conn, **{"key": key, "kind": kind, "min": None, "max": None, **changes})["id"]
+
+
+def on(table: str, statement: str) -> bytes:
+    return statement.replace("__table__", table).encode()
+
+
+def values(conn: psycopg.Connection, entry: UUID) -> dict[UUID, object]:
+    (row,) = get(conn, entry)
+    return {UUID(metric): value for metric, value in row["metrics"].items()}
+
+
+@pytest.fixture
+def transaction(migrated_db: TestDatabase, tenants: Tenants) -> Iterator[psycopg.Connection]:
+    """The owner on a new connection, in a transaction that is rolled back.
+
+    After tenants, so it ends first: deleting them would wait for its locks.
+    """
+    with psycopg.connect(migrated_db.owner_url) as conn:
+        yield conn
+        conn.rollback()
+
+
+# --- Entries ---
+
+
+def test_create_returns_the_entry(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        entry = create(conn, title="Day", body="One\n\nTwo", tags=["work", "health"])
+
+        assert {**entry, "id": None, "created_at": None, "updated_at": None} == {
+            "id": None,
+            "entry_date": DAY,
+            "title": "Day",
+            "body": "One\n\nTwo",
+            "tags": ["health", "work"],
+            "metrics": {},
+            "created_at": None,
+            "updated_at": None,
+        }
+        assert entry["created_at"] == entry["updated_at"]
+        assert get(conn, entry["id"]) == [entry]
+
+
+@pytest.mark.parametrize("payload", [{}, {"title": None, "body": None, "tags": None}])
+def test_title_body_and_tags_are_optional(tenants: Tenants, payload: dict[str, None]) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        entry = create(conn, DAY, **payload)
+
+    assert (entry["title"], entry["body"], entry["tags"]) == ("", "", [])
+
+
+def test_second_entry_on_a_date_is_refused(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        entry = create(conn, title="First")
+        with raises_code("JL409", "entry_exists"), conn.transaction():
+            create(conn, title="Second")
+
+        assert get(conn, entry["id"]) == [entry]
+        assert len(listed(conn)) == 1
+
+
+def test_entry_cannot_move_to_a_taken_date(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        create(conn)
+        entry = create(conn, DAY + timedelta(1), title="Second", tags=["work"])
+        with raises_code("JL409", "entry_exists"), conn.transaction():
+            replace(conn, entry["id"], DAY)
+
+        assert get(conn, entry["id"]) == [entry]
+
+
+def test_date_is_free_for_another_user(tenants: Tenants) -> None:
+    for tenant in (tenants.a, tenants.b):
+        with tenants.as_user(tenant) as conn:
+            create(conn)
+            assert len(listed(conn)) == 1
+
+
+def test_infinite_date_is_rejected(tenants: Tenants) -> None:
+    for day in ("infinity", "-infinity"):
+        with tenants.as_user(tenants.a) as conn, pytest.raises(CheckViolation):
+            query(conn, b"SELECT * FROM app.entry_create(%s)", Jsonb({"entry_date": day}))
+
+
+def test_update_replaces_all_but_values(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        metric = new_metric(conn)
+        entry = create(conn, title="Old", body="Old", tags=["old", "kept"])
+        other = create(conn, DAY - timedelta(1), title="Other", tags=["old"])
+        set_values(conn, entry["id"], {metric: 1.5})
+        conn.commit()
+        set_user(conn, tenants.a.id)
+
+        (moved,) = replace(
+            conn, entry["id"], DAY + timedelta(1), title="New", body="New", tags=["kept", "new"]
+        )
+
+        assert moved == {
+            **entry,
+            "entry_date": DAY + timedelta(1),
+            "title": "New",
+            "body": "New",
+            "tags": ["kept", "new"],
+            "metrics": {str(metric): 1.5},
+            "updated_at": moved["updated_at"],
+        }
+        assert moved["updated_at"] > entry["updated_at"]
+        assert get(conn, entry["id"]) == [moved]
+
+        (emptied,) = replace(conn, entry["id"])
+        assert (emptied["title"], emptied["body"], emptied["tags"]) == ("", "", [])
+        assert get(conn, other["id"]) == [other]
+
+
+def test_values_count_as_an_update(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        metric = new_metric(conn)
+        entry = create(conn)
+    with tenants.as_user(tenants.a) as conn:
+        (after,) = set_values(conn, entry["id"], {metric: 1})
+
+    assert after["created_at"] == entry["created_at"]
+    assert after["updated_at"] > entry["updated_at"]
+
+
+def test_unknown_entry(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        metric = new_metric(conn)
+        assert get(conn, uuid4()) == []
+        assert replace(conn, uuid4(), title="X", tags=["lost"]) == []
+        assert set_values(conn, uuid4(), {metric: 1}) == []
+        assert delete(conn, uuid4()) is False
+        assert query(conn, b"SELECT * FROM app.entries_list(NULL, NULL, NULL, NULL, NULL)") == []
+
+
+def test_delete_takes_links_and_values_only(
+    tenants: Tenants, superuser: psycopg.Connection
+) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        metric = new_metric(conn)
+        entry = create(conn, tags=["shared", "lonely"])
+        other = create(conn, DAY + timedelta(1), tags=["shared"])
+        set_values(conn, entry["id"], {metric: 1})
+        set_values(conn, other["id"], {metric: 2})
+        (other,) = get(conn, other["id"])
+
+        assert delete(conn, entry["id"]) is True
+        assert delete(conn, entry["id"]) is False
+
+        assert get(conn, entry["id"]) == []
+        assert get(conn, other["id"]) == [other]
+        assert values(conn, other["id"]) == {metric: 2}
+        assert tags(conn) == ["shared"]
+        metrics = query(conn, b"SELECT id FROM app.metrics_list(false)")
+        assert metric in [row["id"] for row in metrics]
+
+    for table in (b"entry_tags", b"entry_metrics"):
+        rows = query(superuser, b"SELECT entry_id FROM app." + table)
+        assert entry["id"] not in [row["entry_id"] for row in rows]
+    names = query(superuser, b"SELECT name FROM app.tags WHERE user_id = %s", tenants.a.id)
+    assert {row["name"] for row in names} == {"shared", "lonely"}
+
+
+def test_everything_goes_with_its_user(
+    owner: psycopg.Connection, superuser: psycopg.Connection, tenants: Tenants
+) -> None:
+    gone = create_user(owner, f"entries-{uuid4()}@example.com")
+    for tenant in (gone, tenants.a):
+        with tenants.as_user(tenant) as conn:
+            entry = create(conn, tags=["work"])
+            set_values(conn, entry["id"], {new_metric(conn): 1})
+
+    owner.execute("DELETE FROM app.users WHERE id = %s", (gone.id,))
+
+    for table in TABLES:
+        count = on(table, "SELECT count(*) AS n FROM app.__table__ WHERE user_id = %s")
+        assert query(superuser, count, gone.id) == [{"n": 0}]
+        assert query(superuser, count, tenants.a.id) == [{"n": 1}]
+
+
+# --- Tags ---
+
+
+def test_tags_are_trimmed_lowercased_and_distinct(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        entry = create(conn, tags=[" Work ", "work", "\tDeep  Work\n", "", "  ", None, "ÉTUDE"])
+
+        assert entry["tags"] == ["deep  work", "étude", "work"]
+        assert sorted(tags(conn)) == sorted(entry["tags"])
+
+
+@pytest.mark.parametrize("name", ["", " ", " a", "a ", "a\n", "A"])
+def test_table_rejects_other_tags(
+    transaction: psycopg.Connection, tenants: Tenants, name: str
+) -> None:
+    set_user(transaction, tenants.a.id)
+
+    with pytest.raises(CheckViolation):
+        transaction.execute("INSERT INTO app.tags (name) VALUES (%s)", (name,))
+
+
+def test_tags_list_has_used_tags_by_name(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        assert tags(conn) == []
+        entry = create(conn, tags=["b", "c"])
+        create(conn, DAY + timedelta(1), tags=["a", "b"])
+        assert tags(conn) == ["a", "b", "c"]
+
+        replace(conn, entry["id"])
+        assert tags(conn) == ["a", "b"]
+
+        # A tag that was left unused comes back
+        replace(conn, entry["id"], tags=["c"])
+        assert tags(conn) == ["a", "b", "c"]
+
+
+# --- Values ---
+
+
+@pytest.mark.parametrize(
+    ("kind", "low", "high", "accepted", "rejected"),
+    [
+        ("number", 0, 14, [0, 7.25, 14], [-0.01, 14.01]),
+        ("number", None, None, [-1e9, 0, 0.1, 1e9], []),
+        ("number", 1, None, [1, 1e9], [0.99]),
+        ("number", None, 1, [-1e9, 1], [1.01]),
+        ("integer", -2, 2, [-2, 0, 2, 2.0], [-3, 3, 0.5]),
+        ("integer", None, None, [-100, 100], [0.5, -0.5]),
+        ("scale", 1, 5, [1, 3, 5], [0, 6, 2.5]),
+        ("scale", None, None, [-1, 9], [2.5]),
+        ("boolean", 0, 1, [0, 1], [-1, 2, 0.5]),
+        ("boolean", None, None, [0, 1], [-1, 2, 0.5]),
+        ("duration", None, None, [0, 90], [-1, 1.5]),
+        ("duration", 10, 20, [10, 20], [9, 21, 10.5]),
+        ("duration", -5, None, [0], [-1]),
+    ],
+)
+def test_kinds_and_ranges(
+    tenants: Tenants,
+    kind: str,
+    low: int | None,
+    high: int | None,
+    accepted: list[float],
+    rejected: list[object],
+) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        entry = create(conn)["id"]
+        metric = new_metric(conn, kind, min=low, max=high)
+        for value in accepted:
+            set_values(conn, entry, {metric: value})
+            assert values(conn, entry) == {metric: value}
+
+        # Of any kind, what is not a number
+        never: list[object] = ["NaN", "Infinity", "-Infinity", "1", "", True, False, [1], {}]
+        for value in [*rejected, *never]:
+            with raises_code("JL422", "invalid_value"), conn.transaction():
+                set_values(conn, entry, {metric: value})
+            with raises_code("JL422", "invalid_value"), conn.transaction():
+                log(conn, {metric: value}, DAY + timedelta(1))
+
+        assert values(conn, entry) == {metric: accepted[-1]}
+        # A failed log leaves no entry
+        assert len(listed(conn)) == 1
+
+
+@pytest.mark.parametrize("kind", ["number", "integer", "scale", "duration", "boolean"])
+@pytest.mark.parametrize("value", ["NaN", "Infinity", "-Infinity"])
+def test_table_rejects_nan_and_infinity(
+    transaction: psycopg.Connection, tenants: Tenants, kind: str, value: str
+) -> None:
+    set_user(transaction, tenants.a.id)
+    metric = new_metric(transaction, kind)
+    entry = create(transaction)["id"]
+
+    with pytest.raises(psycopg.DatabaseError) as error:
+        transaction.execute(
+            "INSERT INTO app.entry_metrics (entry_id, metric_id, value) VALUES (%s, %s, %s)",
+            (entry, metric, Decimal(value)),
+        )
+    assert error.value.sqlstate in ("23514", "JL422")
+    if kind == "number":
+        assert isinstance(error.value, CheckViolation)
+
+
+def test_trigger_checks_a_direct_update(transaction: psycopg.Connection, tenants: Tenants) -> None:
+    set_user(transaction, tenants.a.id)
+    metric = new_metric(transaction, "scale", min=1, max=5)
+    set_values(transaction, create(transaction)["id"], {metric: 3})
+
+    with raises_code("JL422", "invalid_value"):
+        transaction.execute("UPDATE app.entry_metrics SET value = 6")
+
+
+def test_set_changes_only_what_it_is_given(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        one, two, three = (new_metric(conn) for _ in range(3))
+        entry = create(conn, title="Day", body="Text", tags=["work"])
+        set_values(conn, entry["id"], {one: 1, two: 2})
+        other = log(conn, {two: 2}, DAY + timedelta(1))["id"]
+
+        (after,) = set_values(conn, entry["id"], {two: None, three: 3, one: 1.5})
+
+        assert after == {**entry, "metrics": {str(one): 1.5, str(three): 3}}
+        assert set_values(conn, entry["id"], {}) == [after]
+        # Removing what is not there
+        assert set_values(conn, entry["id"], {two: None}) == [after]
+        assert values(conn, other) == {two: 2}
+
+
+def test_one_wrong_value_saves_none(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        good, bad = new_metric(conn), new_metric(conn, "boolean")
+        entry = create(conn)["id"]
+        for payload in ({good: 1, bad: 2}, {bad: 2, good: 1}):
+            with raises_code("JL422", "invalid_value"), conn.transaction():
+                set_values(conn, entry, payload)
+
+        assert values(conn, entry) == {}
+
+
+def test_archived_metric_keeps_stored_values(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        metric = new_metric(conn, "integer", min=0, max=5)
+        entry, other = create(conn)["id"], create(conn, DAY + timedelta(1))["id"]
+        set_values(conn, entry, {metric: 1})
+        archive(conn, metric, True)
+
+        with raises_code("JL422", "metric_archived"), conn.transaction():
+            set_values(conn, other, {metric: 1})
+        with raises_code("JL422", "metric_archived"), conn.transaction():
+            log(conn, {metric: 1}, DAY + timedelta(2))
+
+        set_values(conn, entry, {metric: 2})
+        assert values(conn, entry) == {metric: 2}
+        log(conn, {metric: 3})
+        assert values(conn, entry) == {metric: 3}
+        with raises_code("JL422", "invalid_value"), conn.transaction():
+            set_values(conn, entry, {metric: 6})
+
+        set_values(conn, entry, {metric: None})
+        assert values(conn, entry) == {}
+        with raises_code("JL422", "metric_archived"), conn.transaction():
+            set_values(conn, entry, {metric: 2})
+
+        archive(conn, metric, False)
+        set_values(conn, entry, {metric: 2})
+        assert values(conn, entry) == {metric: 2}
+
+
+# --- Quick log ---
+
+
+def test_log_creates_the_entry(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        metric = new_metric(conn)
+        entry = log(conn, {metric: 2})
+
+        assert (entry["entry_date"], entry["title"], entry["body"]) == (DAY, "", "")
+        assert (entry["tags"], entry["metrics"]) == ([], {str(metric): 2})
+        assert get(conn, entry["id"]) == [entry]
+
+
+def test_log_twice_keeps_text_tags_and_other_values(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        one, two, three = (new_metric(conn) for _ in range(3))
+        first = log(conn, {one: 1, two: 2, three: 3})
+        replace(conn, first["id"], title="Day", body="Text", tags=["work"])
+
+        second = log(conn, {one: 10, three: None})
+
+        assert second == {
+            **first,
+            "title": "Day",
+            "body": "Text",
+            "tags": ["work"],
+            "metrics": {str(one): 10, str(two): 2},
+        }
+        assert len(listed(conn)) == 1
+
+
+# --- Ranges and stored values ---
+
+
+def test_range_that_excludes_a_stored_value_is_refused(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        metric = new_metric(conn, min=0, max=10)
+        for day, value in enumerate([2, 5, 8]):
+            log(conn, {metric: value}, DAY + timedelta(day))
+        before = query(conn, b"SELECT * FROM app.metrics_list(true)")
+
+        for changes in ({"min": 3}, {"max": 7}, {"min": 2.01}, {"max": 7.99, "name": "X"}):
+            with raises_code("JL409", "values_out_of_range"), conn.transaction():
+                update(conn, metric, **changes)
+        assert query(conn, b"SELECT * FROM app.metrics_list(true)") == before
+
+        (row,) = update(conn, metric, min=2, max=8)
+        assert (row["min"], row["max"]) == (2, 8)
+        (row,) = update(conn, metric, min=None, max=None)
+        assert (row["min"], row["max"]) == (None, None)
+
+
+def test_range_ignores_removed_and_other_values(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        metric, other = new_metric(conn), new_metric(conn)
+        entry = log(conn, {metric: 100, other: 100})["id"]
+        set_values(conn, entry, {metric: None})
+
+        assert len(update(conn, metric, max=1)) == 1
+
+
+@pytest.fixture
+def database_at_0004(migrated_db: TestDatabase) -> Iterator[TestDatabase]:
+    """Rebuilt from zero up to 0004. The other tests get a complete database back."""
+    rebuild_database(migrated_db.superuser_url)
+    upgrade(migrated_db.owner_url, "0004")
+    yield migrated_db
+    rebuild_database(migrated_db.superuser_url)
+    upgrade_to_head(migrated_db.owner_url)
+
+
+def test_migration_replaces_metric_update(database_at_0004: TestDatabase) -> None:
+    db = database_at_0004
+    with psycopg.connect(db.owner_url, autocommit=True) as owner:
+        tenant = create_user(owner, "a@example.com")
+        # What a database that has had 0004 for a while holds: no check of stored values
+        owner.execute(
+            """
+            CREATE OR REPLACE FUNCTION app.metric_update(p_id uuid, p_payload jsonb)
+            RETURNS TABLE (
+              id uuid, key text, name text, unit text, kind text,
+              min numeric, max numeric, default_agg text, archived boolean
+            )
+            LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = app, pg_temp
+            AS $$
+              UPDATE app.metric_definitions m SET max = (p_payload->>'max')::numeric
+              WHERE m.id = p_id
+              RETURNING m.id, m.key, m.name, m.unit, m.kind, m.min, m.max, m.default_agg,
+                m.archived
+            $$
+            """
+        )
+
+    upgrade_to_head(db.owner_url)
+
+    with Tenants(tenant, tenant, db.api_url).as_user(tenant) as conn:
+        metric = new_metric(conn)
+        log(conn, {metric: 5})
+        with raises_code("JL409", "values_out_of_range"):
+            update(conn, metric, max=4)
+
+
+# --- At the same time ---
+
+
+def wait_until_blocked(superuser: psycopg.Connection, conn: psycopg.Connection) -> None:
+    for _ in range(1000):
+        (row,) = query(
+            superuser, b"SELECT pg_blocking_pids(%s) <> '{}' AS blocked", conn.info.backend_pid
+        )
+        if row["blocked"]:
+            return
+        time.sleep(0.01)
+    pytest.fail("The second transaction did not wait for the first")
+
+
+def race(
+    superuser: psycopg.Connection,
+    tenants: Tenants,
+    first: Callable[[psycopg.Connection], object],
+    second: Callable[[psycopg.Connection], object],
+) -> Future[object]:
+    """The second starts while the first is uncommitted, and must wait for it."""
+    with ThreadPoolExecutor() as pool, tenants.as_user(tenants.a) as two:
+        with tenants.as_user(tenants.a) as one:
+            first(one)
+            future = pool.submit(second, two)
+            wait_until_blocked(superuser, two)
+        future.exception(timeout=30)
+        return future
+
+
+def test_range_waits_for_a_value(tenants: Tenants, superuser: psycopg.Connection) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        metric, entry = new_metric(conn), create(conn)["id"]
+
+    result = race(
+        superuser,
+        tenants,
+        lambda conn: set_values(conn, entry, {metric: 5}),
+        lambda conn: update(conn, metric, max=4),
+    )
+
+    with raises_code("JL409", "values_out_of_range"):
+        result.result()
+
+
+def test_value_waits_for_a_range(tenants: Tenants, superuser: psycopg.Connection) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        metric, entry = new_metric(conn), create(conn)["id"]
+
+    result = race(
+        superuser,
+        tenants,
+        lambda conn: update(conn, metric, max=4),
+        lambda conn: set_values(conn, entry, {metric: 5}),
+    )
+
+    with raises_code("JL422", "invalid_value"):
+        result.result()
+
+
+def test_value_waits_for_archiving(tenants: Tenants, superuser: psycopg.Connection) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        metric, entry = new_metric(conn), create(conn)["id"]
+
+    result = race(
+        superuser,
+        tenants,
+        lambda conn: archive(conn, metric, True),
+        lambda conn: set_values(conn, entry, {metric: 5}),
+    )
+
+    with raises_code("JL422", "metric_archived"):
+        result.result()
+
+
+def test_change_waits_for_removal(tenants: Tenants, superuser: psycopg.Connection) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        metric, entry = new_metric(conn), create(conn)["id"]
+        set_values(conn, entry, {metric: 5})
+        archive(conn, metric, True)
+
+    result = race(
+        superuser,
+        tenants,
+        lambda conn: set_values(conn, entry, {metric: None}),
+        lambda conn: set_values(conn, entry, {metric: 6}),
+    )
+
+    with raises_code("JL422", "metric_archived"):
+        result.result()
+
+
+def test_log_waits_for_the_entry(tenants: Tenants, superuser: psycopg.Connection) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        one, two = new_metric(conn), new_metric(conn)
+
+    race(
+        superuser,
+        tenants,
+        lambda conn: log(conn, {one: 1}),
+        lambda conn: log(conn, {two: 2}),
+    ).result()
+
+    with tenants.as_user(tenants.a) as conn:
+        (entry,) = listed(conn)
+        assert values(conn, entry["id"]) == {one: 1, two: 2}
+
+
+def test_new_tag_is_shared(tenants: Tenants, superuser: psycopg.Connection) -> None:
+    race(
+        superuser,
+        tenants,
+        lambda conn: create(conn, tags=["work"]),
+        lambda conn: create(conn, DAY + timedelta(1), tags=["work"]),
+    ).result()
+
+    with tenants.as_user(tenants.a) as conn:
+        assert [row["tags"] for row in listed(conn)] == [["work"], ["work"]]
+
+
+# --- Listing ---
+
+
+def test_list_has_tags_but_no_body_or_values(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        entry = create(conn, title="Day", body="Text", tags=["b", "a"])
+        bare = create(conn, DAY - timedelta(1))
+        columns = ("id", "entry_date", "title", "tags", "created_at", "updated_at")
+
+        assert listed(conn) == [
+            {column: row[column] for column in columns} for row in (entry, bare)
+        ]
+
+
+@pytest.fixture
+def ten_days(tenants: Tenants) -> Tenants:
+    """Ten entries, with gaps; every other one tagged, also with another tag."""
+    for tenant in (tenants.a, tenants.b):
+        with tenants.as_user(tenant) as conn:
+            for number in (3, 1, 4, 0, 5, 9, 2, 6, 8, 7):
+                create(
+                    conn,
+                    DAY + timedelta(number * 3),
+                    title=str(number),
+                    tags=["even", "also"] if number % 2 == 0 else ["odd"],
+                )
+    return tenants
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "tag", "expected"),
+    [
+        (None, None, None, "9876543210"),
+        (None, None, "even", "86420"),
+        (None, None, " Even ", "86420"),
+        (None, None, "none", ""),
+        (None, None, "", ""),
+        (3, 6, None, "6543"),
+        (3, None, None, "9876543"),
+        (None, 6, None, "6543210"),
+        (3, 6, "even", "64"),
+        (3, 3, None, "3"),
+        (6, 3, None, ""),
+    ],
+)
+@pytest.mark.parametrize("limit", [1, 2, 5, 10, 100])
+def test_paging_returns_each_once(
+    ten_days: Tenants,
+    start: int | None,
+    end: int | None,
+    tag: str | None,
+    expected: str,
+    limit: int,
+) -> None:
+    first = None if start is None else DAY + timedelta(start * 3)
+    last = None if end is None else DAY + timedelta(end * 3)
+    found: list[str] = []
+    cursor: date | None = None
+    with ten_days.as_user(ten_days.a) as conn:
+        while page := listed(conn, first, last, tag, cursor, limit):
+            assert len(page) <= limit
+            assert len(found) < 10, "a page repeats"
+            found += [row["title"] for row in page]
+            cursor = page[-1]["entry_date"]
+
+    assert found == list(expected)
+
+
+# --- Isolation ---
+
+
+@pytest.fixture
+def day_of_a(tenants: Tenants) -> DictRow:
+    """An entry of A with a tag and a value, with the metric's id."""
+    with tenants.as_user(tenants.a) as conn:
+        metric = new_metric(conn)
+        entry = create(conn, title="Private", tags=["private"])["id"]
+        set_values(conn, entry, {metric: 5})
+        return {**get(conn, entry)[0], "metric": metric}
+
+
+def test_entry_of_another_user_is_out_of_reach(tenants: Tenants, day_of_a: DictRow) -> None:
+    entry = day_of_a["id"]
+    with tenants.as_user(tenants.b) as conn:
+        assert get(conn, entry) == []
+        assert listed(conn) == []
+        assert listed(conn, tag="private") == []
+        assert tags(conn) == []
+        assert replace(conn, entry, title="Stolen") == []
+        assert set_values(conn, entry, {new_metric(conn): 1}) == []
+        assert set_values(conn, entry, {day_of_a["metric"]: 1}) == []
+        assert delete(conn, entry) is False
+        # The same date and tag make B's own
+        own = log(conn, {})
+        assert own["id"] != entry
+        replace(conn, own["id"], tags=["private"])
+        assert delete(conn, own["id"]) is True
+
+    with tenants.as_user(tenants.a) as conn:
+        assert get(conn, entry) == [{k: v for k, v in day_of_a.items() if k != "metric"}]
+
+
+def test_metric_of_another_user_is_unknown(tenants: Tenants, day_of_a: DictRow) -> None:
+    with tenants.as_user(tenants.b) as conn:
+        entry = create(conn)["id"]
+        for metric in (day_of_a["metric"], uuid4()):
+            for value in (1, None, "x"):
+                with raises_code("JL422", "unknown_metric"), conn.transaction():
+                    set_values(conn, entry, {metric: value})
+                with raises_code("JL422", "unknown_metric"), conn.transaction():
+                    log(conn, {metric: value})
+                with raises_code("JL422", "unknown_metric"), conn.transaction():
+                    log(conn, {metric: value}, DAY + timedelta(1))
+        with raises_code("JL422", "unknown_metric"), conn.transaction():
+            query(conn, b"SELECT * FROM app.entry_metrics_set(%s, %s)", entry, Jsonb({"mood": 1}))
+
+        assert values(conn, entry) == {}
+        assert len(listed(conn)) == 1
+
+
+def test_range_ignores_values_of_another_user(tenants: Tenants, day_of_a: DictRow) -> None:
+    with tenants.as_user(tenants.b) as conn:
+        assert update(conn, day_of_a["metric"], max=1) == []
+        assert len(update(conn, new_metric(conn), max=1)) == 1
+
+
+@pytest.mark.parametrize("table", TABLES)
+def test_rows_of_another_user_are_hidden_from_the_owner(
+    transaction: psycopg.Connection,
+    superuser: psycopg.Connection,
+    tenants: Tenants,
+    day_of_a: DictRow,
+    table: str,
+) -> None:
+    rows = on(table, "SELECT * FROM app.__table__ WHERE user_id = %s")
+    before = query(superuser, rows, tenants.a.id)
+    assert len(before) == 1
+
+    set_user(transaction, tenants.b.id)
+    for statement in (
+        "SELECT FROM app.__table__",
+        "UPDATE app.__table__ SET user_id = user_id",
+        "DELETE FROM app.__table__",
+    ):
+        assert transaction.execute(on(table, statement)).rowcount == 0
+    transaction.commit()
+
+    assert query(superuser, rows, tenants.a.id) == before
+
+
+INSERTS = {
+    "entries": "INSERT INTO app.entries (user_id, entry_date) VALUES (%(a)s, '2026-03-09')",
+    "tags": "INSERT INTO app.tags (user_id, name) VALUES (%(a)s, 'stolen')",
+    "entry_tags": (
+        "INSERT INTO app.entry_tags (user_id, entry_id, tag_id)"
+        " VALUES (%(a)s, %(entry_a)s, %(tag_a)s)"
+    ),
+    "entry_metrics": (
+        "INSERT INTO app.entry_metrics (user_id, entry_id, metric_id, value)"
+        " VALUES (%(a)s, %(entry_a)s, %(metric_a)s, 1)"
+    ),
+}
+
+REFERENCES = [
+    "INSERT INTO app.entry_tags (entry_id, tag_id) VALUES (%(entry_a)s, %(tag_b)s)",
+    "INSERT INTO app.entry_tags (entry_id, tag_id) VALUES (%(entry_b)s, %(tag_a)s)",
+    "INSERT INTO app.entry_metrics (entry_id, metric_id, value)"
+    " VALUES (%(entry_a)s, %(metric_b)s, 1)",
+    "INSERT INTO app.entry_metrics (entry_id, metric_id, value)"
+    " VALUES (%(entry_b)s, %(metric_a)s, 1)",
+]
+
+
+@pytest.fixture
+def ids(tenants: Tenants, superuser: psycopg.Connection, day_of_a: DictRow) -> dict[str, UUID]:
+    with tenants.as_user(tenants.b) as conn:
+        metric = new_metric(conn)
+        entry = create(conn, tags=["own"])["id"]
+
+    def tag(tenant: Tenant) -> UUID:
+        (row,) = query(superuser, b"SELECT id FROM app.tags WHERE user_id = %s", tenant.id)
+        return row["id"]
+
+    return {
+        "a": tenants.a.id,
+        "entry_a": day_of_a["id"],
+        "metric_a": day_of_a["metric"],
+        "tag_a": tag(tenants.a),
+        "entry_b": entry,
+        "metric_b": metric,
+        "tag_b": tag(tenants.b),
+    }
+
+
+@pytest.mark.parametrize("table", TABLES)
+def test_rows_cannot_be_inserted_for_another_user(
+    transaction: psycopg.Connection, tenants: Tenants, ids: dict[str, UUID], table: str
+) -> None:
+    # The trigger would not find the metric
+    transaction.execute("ALTER TABLE app.entry_metrics DISABLE TRIGGER entry_metrics_check")
+    set_user(transaction, tenants.b.id)
+
+    with pytest.raises(InsufficientPrivilege, match="row-level security"):
+        transaction.execute(INSERTS[table].encode(), ids)
+
+
+@pytest.mark.parametrize("statement", REFERENCES)
+def test_rows_of_another_user_cannot_be_referenced(
+    transaction: psycopg.Connection, tenants: Tenants, ids: dict[str, UUID], statement: str
+) -> None:
+    # The trigger would not find the metric
+    transaction.execute("ALTER TABLE app.entry_metrics DISABLE TRIGGER entry_metrics_check")
+    set_user(transaction, tenants.b.id)
+
+    with pytest.raises(ForeignKeyViolation):
+        transaction.execute(statement.encode(), ids)
+
+
+def test_trigger_does_not_find_a_metric_of_another_user(
+    transaction: psycopg.Connection, tenants: Tenants, ids: dict[str, UUID]
+) -> None:
+    set_user(transaction, tenants.b.id)
+
+    with raises_code("JL422", "unknown_metric"):
+        transaction.execute(REFERENCES[-1].encode(), ids)
+
+
+def test_helper_cannot_link_to_an_entry_of_another_user(
+    transaction: psycopg.Connection, tenants: Tenants, ids: dict[str, UUID]
+) -> None:
+    set_user(transaction, tenants.b.id)
+
+    with pytest.raises(ForeignKeyViolation):
+        transaction.execute("SELECT app.entry_tags_set(%s, %s)", (ids["entry_a"], Jsonb(["own"])))
+
+
+def test_without_a_user_there_are_no_entries(api: psycopg.Connection, day_of_a: DictRow) -> None:
+    assert get(api, day_of_a["id"]) == []
+    assert listed(api) == []
+    assert tags(api) == []
+    assert replace(api, day_of_a["id"]) == []
+    assert set_values(api, day_of_a["id"], {day_of_a["metric"]: 1}) == []
+    assert delete(api, day_of_a["id"]) is False
+    with pytest.raises(InsufficientPrivilege, match="row-level security"):
+        create(api)
+    with pytest.raises(InsufficientPrivilege, match="row-level security"):
+        log(api, {})

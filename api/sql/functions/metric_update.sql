@@ -1,7 +1,8 @@
 -- Payload: any of name, unit, min, max, default_agg. An absent key keeps its value; null
 -- clears unit, min and max. Key and kind never change: stored values would change meaning.
--- No row for an unknown metric. JL422 invalid_metric.
--- PL/pgSQL, so that what it uses is resolved when it runs.
+-- No row for an unknown metric. JL422 invalid_metric, JL409 values_out_of_range.
+-- Migration 0004 applies this file before app.entry_metrics exists: keep it PL/pgSQL, which
+-- resolves the table when it runs.
 CREATE OR REPLACE FUNCTION app.metric_update(p_id uuid, p_payload jsonb)
 RETURNS TABLE (
   id uuid, key text, name text, unit text, kind text,
@@ -24,6 +25,16 @@ BEGIN
     END
   WHERE m.id = p_id
   RETURNING m.id, m.key, m.name, m.unit, m.kind, m.min, m.max, m.default_agg, m.archived;
+
+  -- A new statement after the update, which waits for values being written: their trigger
+  -- reads the definition FOR SHARE. So it sees them, and later ones see the new range.
+  IF EXISTS (
+    SELECT FROM app.entry_metrics em
+    JOIN app.metric_definitions m ON m.user_id = em.user_id AND m.id = em.metric_id
+    WHERE em.metric_id = p_id AND (em.value < m.min OR em.value > m.max)
+  ) THEN
+    RAISE EXCEPTION 'values_out_of_range' USING ERRCODE = 'JL409';
+  END IF;
 EXCEPTION
   -- The last two: a min or max that is not a number, or too large for numeric
   WHEN check_violation OR not_null_violation
