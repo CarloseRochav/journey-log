@@ -6,6 +6,7 @@ timezone = "UTC"
 [[abstinence_trackers]]
 name = "Caffeine"
 started_on = 2026-01-01
+craving_metric_key = "caffeine_craving"
 
 [[metrics]]
 key = "caffeine_craving"
@@ -13,3 +14,4 @@ kind = "scale"
 min = 0
 max = 5
 default_agg = "avg"
+show_on_dashboard = true

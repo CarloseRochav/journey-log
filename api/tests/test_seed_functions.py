@@ -66,8 +66,16 @@ def as_a(transaction: psycopg.Connection, tenants: Tenants) -> psycopg.Connectio
 def test_new_metric(as_a: psycopg.Connection) -> None:
     row = metric_upsert(as_a, **WATER)
 
-    assert row == {**WATER, "id": row["id"], "archived": False}
+    assert row == {**WATER, "id": row["id"], "archived": False, "show_on_dashboard": True}
     assert row in metrics(as_a)
+
+
+def test_metric_upsert_show_on_dashboard(as_a: psycopg.Connection) -> None:
+    row = metric_upsert(as_a, **WATER, show_on_dashboard=False)
+    assert row["show_on_dashboard"] is False
+    # Absent key preserves value on rerun
+    assert metric_upsert(as_a, key="water")["show_on_dashboard"] is False
+    assert metric_upsert(as_a, key="water", show_on_dashboard=True)["show_on_dashboard"] is True
 
 
 @pytest.mark.parametrize(
@@ -135,8 +143,36 @@ def test_metric_needs_a_key(as_a: psycopg.Connection, payload: object) -> None:
 def test_new_tracker(as_a: psycopg.Connection) -> None:
     row = tracker_upsert(as_a, name="Caffeine", started_on="2026-03-01")
 
-    assert row == {"id": row["id"], "name": "Caffeine", "started_on": START, "active": True}
+    assert row == {
+        "id": row["id"],
+        "name": "Caffeine",
+        "started_on": START,
+        "active": True,
+        "craving_metric_id": None,
+    }
     assert trackers(as_a) == [row]
+
+
+def test_tracker_upsert_craving_metric_key(as_a: psycopg.Connection, tenants: Tenants) -> None:
+    with tenants.as_user(tenants.b) as conn:
+        define(conn, key="only_b")
+
+    craving = metric_upsert(
+        as_a, key="caffeine_craving", kind="scale", min=0, max=5, default_agg="avg"
+    )
+    row = tracker_upsert(
+        as_a, name="Caffeine", started_on="2026-03-01", craving_metric_key="caffeine_craving"
+    )
+    assert row["craving_metric_id"] == craving["id"]
+    # Absent key keeps the link; explicit null clears it
+    assert tracker_upsert(as_a, name="Caffeine")["craving_metric_id"] == craving["id"]
+    assert (
+        tracker_upsert(as_a, name="Caffeine", craving_metric_key=None)["craving_metric_id"] is None
+    )
+
+    for missing in ("no_such_metric", "only_b"):
+        with raises_code("JL422", "unknown_metric"), as_a.transaction():
+            tracker_upsert(as_a, name="Other", started_on="2026-03-01", craving_metric_key=missing)
 
 
 def test_tracker_again_keeps_its_row_and_absent_keys(as_a: psycopg.Connection) -> None:

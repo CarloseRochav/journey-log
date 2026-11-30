@@ -98,7 +98,13 @@ def test_create_and_list(tenants: Tenants) -> None:
         b = create(conn, name="Sugar")
         a = create(conn, name="Caffeine", active=False)
 
-        assert b == {"id": b["id"], "name": "Sugar", "started_on": START, "active": True}
+        assert b == {
+            "id": b["id"],
+            "name": "Sugar",
+            "started_on": START,
+            "active": True,
+            "craving_metric_id": None,
+        }
         assert a["active"] is False
         assert trackers(conn) == [a, b]
 
@@ -112,9 +118,47 @@ def test_update_changes_what_it_is_given(tenants: Tenants) -> None:
         assert update(conn, i, name=None, started_on=None, active=None) == [tracker]
         assert update(conn, i, active=False) == [{**tracker, "active": False}]
         assert update(conn, i, name="Sweets") == [{**tracker, "name": "Sweets", "active": False}]
-        changed = {"name": "Sugar", "started_on": date(2026, 2, 1), "active": True}
-        assert update(conn, i, **changed) == [{"id": i, **changed}]
+        changed = {
+            "name": "Sugar",
+            "started_on": date(2026, 2, 1),
+            "active": True,
+            "craving_metric_id": None,
+        }
+        assert update(conn, i, name="Sugar", started_on=date(2026, 2, 1), active=True) == [
+            {"id": i, **changed}
+        ]
         assert trackers(conn) == [{"id": i, **changed}]
+
+
+def test_craving_metric_link(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.b) as conn:
+        (foreign_metric,) = query(conn, b"SELECT id FROM app.metrics_list(false) LIMIT 1")
+        foreign_id = str(foreign_metric["id"])
+
+    with tenants.as_user(tenants.a) as conn:
+        own = query(conn, b"SELECT id FROM app.metrics_list(false) LIMIT 2")
+        first_id, second_id = own[0]["id"], own[1]["id"]
+
+        tracker = create(conn, name="Caffeine", craving_metric_id=str(first_id))
+        assert tracker["craving_metric_id"] == first_id
+
+        # Absent key keeps the link; explicit null clears it
+        assert update(conn, tracker["id"], name="Coffee") == [
+            {**tracker, "name": "Coffee", "craving_metric_id": first_id}
+        ]
+        assert update(conn, tracker["id"], craving_metric_id=str(second_id)) == [
+            {**tracker, "name": "Coffee", "craving_metric_id": second_id}
+        ]
+        assert update(conn, tracker["id"], craving_metric_id=None) == [
+            {**tracker, "name": "Coffee", "craving_metric_id": None}
+        ]
+
+        # Unknown, non-UUID, and foreign metric IDs are all rejected with unknown_metric
+        for bad in (str(uuid4()), "not-a-uuid", foreign_id):
+            with raises_code("JL422", "unknown_metric"), conn.transaction():
+                create(conn, name=f"bad-{uuid4().hex}", craving_metric_id=bad)
+            with raises_code("JL422", "unknown_metric"), conn.transaction():
+                update(conn, tracker["id"], craving_metric_id=bad)
 
 
 def test_name_is_taken_only_within_one_user(tenants: Tenants) -> None:

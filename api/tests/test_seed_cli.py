@@ -119,6 +119,8 @@ def test_example(tenants: Tenants, capsys: pytest.CaptureFixture[str]) -> None:
             "avg",
         )
         assert (metric["min"], metric["max"]) == (0, 5)
+        assert metric["show_on_dashboard"] is True
+        assert tracker["craving_metric_id"] == metric["id"]
     assert first[0][0] == [{"timezone": "UTC"}]
     assert first[1] == of_b
 
@@ -164,6 +166,7 @@ def test_every_key(tenants: Tenants, write: Write) -> None:
     name = " Sugar "
     started_on = 2026-03-01
     active = false
+    craving_metric_key = "water"
 
     [[metrics]]
     key = "water"
@@ -173,16 +176,30 @@ def test_every_key(tenants: Tenants, write: Write) -> None:
     min = 0.5
     max = 20
     default_agg = "sum"
+    show_on_dashboard = false
     """
     assert seed(tenants, write(content)) == 0
 
     with tenants.as_user(tenants.a) as conn:
-        (tracker,) = query(conn, b"SELECT name, active FROM app.trackers_list()")
-        assert tracker == {"name": "Sugar", "active": False}
+        (tracker,) = query(conn, b"SELECT name, active, craving_metric_id FROM app.trackers_list()")
         metrics = query(conn, b"SELECT * FROM app.metrics_list(false)")
         (metric,) = [m for m in metrics if m["key"] == "water"]
+        assert tracker == {"name": "Sugar", "active": False, "craving_metric_id": metric["id"]}
         assert (metric["name"], metric["unit"]) == ("Wasser für mich", "glasses")
         assert (float(metric["min"]), metric["max"]) == (0.5, 20)
+        assert metric["show_on_dashboard"] is False
+
+
+def test_unknown_craving_metric_key_is_refused(
+    tenants: Tenants, write: Write, capsys: pytest.CaptureFixture[str]
+) -> None:
+    content = f"""
+    [[abstinence_trackers]]
+    name = "{MARK}"
+    started_on = 2026-03-01
+    craving_metric_key = "{KEY}"
+    """
+    assert_refused(capsys, tenants, write(content), "abstinence_trackers #1: unknown metric")
 
 
 def test_new_start_keeps_the_lapses(
