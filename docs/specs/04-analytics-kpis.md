@@ -48,7 +48,7 @@ Expected errors continue to use `JL409` and `JL422` with a code as the message. 
 
 | SQLSTATE | New codes |
 | --- | --- |
-| `JL422` | `invalid_kpi` (bad period, agg, direction or non-finite target), `invalid_range` (`from > to` or span > 5 years), `invalid_bucket` (unsupported bucket for the function), `unknown_metric` (also for `craving_metric_id` / `craving_metric_key` and `kpi_create`), `metric_archived` (on `kpi_create`) |
+| `JL422` | `invalid_kpi` (bad period, agg, direction or non-finite target), `invalid_range` (`from > to` or span > 5 years), `invalid_bucket` (unsupported bucket for the function), `invalid_agg` (unsupported `agg` of `metric_series` or `period_compare`), `unknown_metric` (also for `craving_metric_id` / `craving_metric_key` and `kpi_create`), `metric_archived` (on `kpi_create`) |
 
 ### Functions
 
@@ -242,6 +242,9 @@ The user approved the plan this spec is written from.
 | `seed-local` upserts metrics before trackers | Allows `craving_metric_key` to reference a craving metric defined in the same `personal.toml` |
 | `metric_streak` counts today or yesterday as an active streak | Prevents a streak from appearing broken at `0` every morning before the user logs today's entry |
 | `kpi_status.met` is `NULL` when `samples = 0` | Lets the UI distinguish "no data yet in this period" from "goal missed" |
+| `invalid_agg` for an unsupported `agg` (added in slice 03) | Without it a typo would silently return nulls or an average |
+| `metric_streak` leaves out days after today (added in slice 03) | An entry dated tomorrow, logged ahead or before a move west, would otherwise turn an active streak into `0` |
+| Averages are rounded to 2 places everywhere; `met`, `progress`, `delta` and `pct_change` use the rounded value (added in slice 03) | A card never contradicts the number it shows |
 | 5-year max span on `metric_series` | Prevents accidental or malicious huge `generate_series` queries |
 | ISO Monday-start weeks | Matches Postgres `date_trunc('week', …)` and `PLAN.md`'s SQL example |
 | Hard-delete KPIs (`kpi_delete`) | KPIs are configuration with no historical child rows; archiving would add unnecessary state |
