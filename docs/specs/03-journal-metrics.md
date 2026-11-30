@@ -308,3 +308,5 @@ The user approved the plan this spec is written from.
 | Today comes from the stored time zone | The browser's can differ, and the database uses the stored one |
 | Seed errors never show values | The file holds the most sensitive data in the app |
 | UI checked by hand | `web/` has no test runner; the phase 4 markdown issue adds one |
+| Acceptance checks `me` as the second user, and both IDs as the first user after the 404s | A 404 then means isolation, not a missing session or a missing row |
+| Acceptance accepts one more day after midnight UTC | The day is logged and the count read in separate requests |

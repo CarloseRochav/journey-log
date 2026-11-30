@@ -40,6 +40,7 @@ jobs:
     env:
       # Exist only in this runner's database
       ACCEPTANCE_EMAIL: acceptance@example.com
+      ACCEPTANCE_OTHER_EMAIL: other@example.com
       ACCEPTANCE_PASSWORD: only-for-this-runner
     steps:
       - uses: actions/checkout@v7
@@ -56,12 +57,14 @@ jobs:
           echo "$body"
           jq --exit-status '. == {"status": "ok", "db": "ok"}' <<< "$body"
 
-      - name: Create a user
+      - name: Create two users
         run: |
-          docker compose run --rm -T migrate journey create-user "$ACCEPTANCE_EMAIL" \
-            <<< "$ACCEPTANCE_PASSWORD"
+          for email in "$ACCEPTANCE_EMAIL" "$ACCEPTANCE_OTHER_EMAIL"; do
+            docker compose run --rm -T migrate journey create-user "$email" \
+              <<< "$ACCEPTANCE_PASSWORD"
+          done
 
-      - name: Session through nginx
+      - name: Session and journal through nginx
         run: bash .github/scripts/acceptance.sh http://localhost:8080
 
       - name: Logs
