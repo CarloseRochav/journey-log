@@ -3,8 +3,8 @@
 import { type InfiniteData, infiniteQueryOptions, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { archiveMetric, createEntry, defineMetric, deleteEntry, getEntry, getHealth, getMe, listEntries, listMetrics, listTags, logEntry, login, logout, type Options, updateEntry, updateMetric } from '../sdk.gen';
-import type { ArchiveMetricData, ArchiveMetricError, ArchiveMetricResponse, CreateEntryData, CreateEntryError, CreateEntryResponse, DefineMetricData, DefineMetricError, DefineMetricResponse, DeleteEntryData, DeleteEntryError, DeleteEntryResponse, GetEntryData, GetEntryError, GetEntryResponse, GetHealthData, GetHealthError, GetHealthResponse, GetMeData, GetMeError, GetMeResponse, ListEntriesData, ListEntriesError, ListEntriesResponse, ListMetricsData, ListMetricsError, ListMetricsResponse, ListTagsData, ListTagsError, ListTagsResponse, LogEntryData, LogEntryError, LogEntryResponse, LoginData, LoginError, LoginResponse, LogoutData, LogoutError, LogoutResponse, UpdateEntryData, UpdateEntryError, UpdateEntryResponse, UpdateMetricData, UpdateMetricError, UpdateMetricResponse } from '../types.gen';
+import { archiveMetric, createEntry, createLapse, createTracker, defineMetric, deleteEntry, getEntry, getHealth, getMe, getTrackerStatus, listEntries, listLapses, listMetrics, listTags, listTrackers, logEntry, login, logout, type Options, undoLapse, unvoidLapse, updateEntry, updateLapse, updateMetric, updateTracker, voidLapse } from '../sdk.gen';
+import type { ArchiveMetricData, ArchiveMetricError, ArchiveMetricResponse, CreateEntryData, CreateEntryError, CreateEntryResponse, CreateLapseData, CreateLapseError, CreateLapseResponse, CreateTrackerData, CreateTrackerError, CreateTrackerResponse, DefineMetricData, DefineMetricError, DefineMetricResponse, DeleteEntryData, DeleteEntryError, DeleteEntryResponse, GetEntryData, GetEntryError, GetEntryResponse, GetHealthData, GetHealthError, GetHealthResponse, GetMeData, GetMeError, GetMeResponse, GetTrackerStatusData, GetTrackerStatusError, GetTrackerStatusResponse, ListEntriesData, ListEntriesError, ListEntriesResponse, ListLapsesData, ListLapsesError, ListLapsesResponse, ListMetricsData, ListMetricsError, ListMetricsResponse, ListTagsData, ListTagsError, ListTagsResponse, ListTrackersData, ListTrackersError, ListTrackersResponse, LogEntryData, LogEntryError, LogEntryResponse, LoginData, LoginError, LoginResponse, LogoutData, LogoutError, LogoutResponse, UndoLapseData, UndoLapseError, UndoLapseResponse, UnvoidLapseData, UnvoidLapseError, UnvoidLapseResponse, UpdateEntryData, UpdateEntryError, UpdateEntryResponse, UpdateLapseData, UpdateLapseError, UpdateLapseResponse, UpdateMetricData, UpdateMetricError, UpdateMetricResponse, UpdateTrackerData, UpdateTrackerError, UpdateTrackerResponse, VoidLapseData, VoidLapseError, VoidLapseResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -358,3 +358,176 @@ export const listTagsOptions = (options?: Options<ListTagsData>) => queryOptions
     },
     queryKey: listTagsQueryKey(options)
 });
+
+export const listTrackersQueryKey = (options?: Options<ListTrackersData>) => createQueryKey('listTrackers', options);
+
+/**
+ * List Trackers
+ */
+export const listTrackersOptions = (options?: Options<ListTrackersData>) => queryOptions<ListTrackersResponse, ListTrackersError, ListTrackersResponse, ReturnType<typeof listTrackersQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await listTrackers({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: listTrackersQueryKey(options)
+});
+
+/**
+ * Create Tracker
+ */
+export const createTrackerMutation = (options?: Partial<Options<CreateTrackerData>>): UseMutationOptions<CreateTrackerResponse, CreateTrackerError, Options<CreateTrackerData>> => {
+    const mutationOptions: UseMutationOptions<CreateTrackerResponse, CreateTrackerError, Options<CreateTrackerData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await createTracker({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Update Tracker
+ */
+export const updateTrackerMutation = (options?: Partial<Options<UpdateTrackerData>>): UseMutationOptions<UpdateTrackerResponse, UpdateTrackerError, Options<UpdateTrackerData>> => {
+    const mutationOptions: UseMutationOptions<UpdateTrackerResponse, UpdateTrackerError, Options<UpdateTrackerData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await updateTracker({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const getTrackerStatusQueryKey = (options: Options<GetTrackerStatusData>) => createQueryKey('getTrackerStatus', options);
+
+/**
+ * Get Tracker Status
+ */
+export const getTrackerStatusOptions = (options: Options<GetTrackerStatusData>) => queryOptions<GetTrackerStatusResponse, GetTrackerStatusError, GetTrackerStatusResponse, ReturnType<typeof getTrackerStatusQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getTrackerStatus({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getTrackerStatusQueryKey(options)
+});
+
+export const listLapsesQueryKey = (options: Options<ListLapsesData>) => createQueryKey('listLapses', options);
+
+/**
+ * List Lapses
+ */
+export const listLapsesOptions = (options: Options<ListLapsesData>) => queryOptions<ListLapsesResponse, ListLapsesError, ListLapsesResponse, ReturnType<typeof listLapsesQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await listLapses({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: listLapsesQueryKey(options)
+});
+
+/**
+ * Create Lapse
+ */
+export const createLapseMutation = (options?: Partial<Options<CreateLapseData>>): UseMutationOptions<CreateLapseResponse, CreateLapseError, Options<CreateLapseData>> => {
+    const mutationOptions: UseMutationOptions<CreateLapseResponse, CreateLapseError, Options<CreateLapseData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await createLapse({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Update Lapse
+ */
+export const updateLapseMutation = (options?: Partial<Options<UpdateLapseData>>): UseMutationOptions<UpdateLapseResponse, UpdateLapseError, Options<UpdateLapseData>> => {
+    const mutationOptions: UseMutationOptions<UpdateLapseResponse, UpdateLapseError, Options<UpdateLapseData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await updateLapse({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Void Lapse
+ */
+export const voidLapseMutation = (options?: Partial<Options<VoidLapseData>>): UseMutationOptions<VoidLapseResponse, VoidLapseError, Options<VoidLapseData>> => {
+    const mutationOptions: UseMutationOptions<VoidLapseResponse, VoidLapseError, Options<VoidLapseData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await voidLapse({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Unvoid Lapse
+ */
+export const unvoidLapseMutation = (options?: Partial<Options<UnvoidLapseData>>): UseMutationOptions<UnvoidLapseResponse, UnvoidLapseError, Options<UnvoidLapseData>> => {
+    const mutationOptions: UseMutationOptions<UnvoidLapseResponse, UnvoidLapseError, Options<UnvoidLapseData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await unvoidLapse({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Undo Lapse
+ */
+export const undoLapseMutation = (options?: Partial<Options<UndoLapseData>>): UseMutationOptions<UndoLapseResponse, UndoLapseError, Options<UndoLapseData>> => {
+    const mutationOptions: UseMutationOptions<UndoLapseResponse, UndoLapseError, Options<UndoLapseData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await undoLapse({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};

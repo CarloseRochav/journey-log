@@ -76,6 +76,7 @@ def test_catalog_has_no_violations(owner: psycopg.Connection) -> None:
 
 def test_api_can_execute_only_these_functions(owner: psycopg.Connection) -> None:
     assert catalog.functions_open_to_api(owner) == {
+        "app.abstinence_status(uuid)",
         "app.entries_list(date,date,text,date,integer)",
         "app.entry_create(jsonb)",
         "app.entry_delete(uuid)",
@@ -84,6 +85,12 @@ def test_api_can_execute_only_these_functions(owner: psycopg.Connection) -> None
         "app.entry_metrics_set(uuid,jsonb)",
         "app.entry_update(uuid,jsonb)",
         "app.health_check()",
+        "app.lapse_create(uuid,jsonb)",
+        "app.lapse_undo(uuid)",
+        "app.lapse_unvoid(uuid)",
+        "app.lapse_update(uuid,jsonb)",
+        "app.lapse_void(uuid,text)",
+        "app.lapses_list(uuid,boolean)",
         "app.metric_archive(uuid,boolean)",
         "app.metric_define(jsonb)",
         "app.metric_update(uuid,jsonb)",
@@ -92,6 +99,9 @@ def test_api_can_execute_only_these_functions(owner: psycopg.Connection) -> None
         "app.session_delete(bytea)",
         "app.session_get(bytea)",
         "app.tags_list()",
+        "app.tracker_create(jsonb)",
+        "app.tracker_update(uuid,jsonb)",
+        "app.trackers_list()",
         "app.user_get_by_email(text)",
     }
 

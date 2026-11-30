@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { ArchiveMetricData, ArchiveMetricErrors, ArchiveMetricResponses, CreateEntryData, CreateEntryErrors, CreateEntryResponses, DefineMetricData, DefineMetricErrors, DefineMetricResponses, DeleteEntryData, DeleteEntryErrors, DeleteEntryResponses, GetEntryData, GetEntryErrors, GetEntryResponses, GetHealthData, GetHealthErrors, GetHealthResponses, GetMeData, GetMeErrors, GetMeResponses, ListEntriesData, ListEntriesErrors, ListEntriesResponses, ListMetricsData, ListMetricsErrors, ListMetricsResponses, ListTagsData, ListTagsErrors, ListTagsResponses, LogEntryData, LogEntryErrors, LogEntryResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutErrors, LogoutResponses, UpdateEntryData, UpdateEntryErrors, UpdateEntryResponses, UpdateMetricData, UpdateMetricErrors, UpdateMetricResponses } from './types.gen';
+import type { ArchiveMetricData, ArchiveMetricErrors, ArchiveMetricResponses, CreateEntryData, CreateEntryErrors, CreateEntryResponses, CreateLapseData, CreateLapseErrors, CreateLapseResponses, CreateTrackerData, CreateTrackerErrors, CreateTrackerResponses, DefineMetricData, DefineMetricErrors, DefineMetricResponses, DeleteEntryData, DeleteEntryErrors, DeleteEntryResponses, GetEntryData, GetEntryErrors, GetEntryResponses, GetHealthData, GetHealthErrors, GetHealthResponses, GetMeData, GetMeErrors, GetMeResponses, GetTrackerStatusData, GetTrackerStatusErrors, GetTrackerStatusResponses, ListEntriesData, ListEntriesErrors, ListEntriesResponses, ListLapsesData, ListLapsesErrors, ListLapsesResponses, ListMetricsData, ListMetricsErrors, ListMetricsResponses, ListTagsData, ListTagsErrors, ListTagsResponses, ListTrackersData, ListTrackersErrors, ListTrackersResponses, LogEntryData, LogEntryErrors, LogEntryResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutErrors, LogoutResponses, UndoLapseData, UndoLapseErrors, UndoLapseResponses, UnvoidLapseData, UnvoidLapseErrors, UnvoidLapseResponses, UpdateEntryData, UpdateEntryErrors, UpdateEntryResponses, UpdateLapseData, UpdateLapseErrors, UpdateLapseResponses, UpdateMetricData, UpdateMetricErrors, UpdateMetricResponses, UpdateTrackerData, UpdateTrackerErrors, UpdateTrackerResponses, VoidLapseData, VoidLapseErrors, VoidLapseResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -225,5 +225,155 @@ export const listTags = <ThrowOnError extends boolean = false>(options?: Options
             type: 'apiKey'
         }],
     url: '/api/tags',
+    ...options
+});
+
+/**
+ * List Trackers
+ */
+export const listTrackers = <ThrowOnError extends boolean = false>(options?: Options<ListTrackersData, ThrowOnError>): RequestResult<ListTrackersResponses, ListTrackersErrors, ThrowOnError> => (options?.client ?? client).get<ListTrackersResponses, ListTrackersErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'journey_session',
+            type: 'apiKey'
+        }],
+    url: '/api/abstinence/trackers',
+    ...options
+});
+
+/**
+ * Create Tracker
+ */
+export const createTracker = <ThrowOnError extends boolean = false>(options: Options<CreateTrackerData, ThrowOnError>): RequestResult<CreateTrackerResponses, CreateTrackerErrors, ThrowOnError> => (options.client ?? client).post<CreateTrackerResponses, CreateTrackerErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'journey_session',
+            type: 'apiKey'
+        }],
+    url: '/api/abstinence/trackers',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Update Tracker
+ */
+export const updateTracker = <ThrowOnError extends boolean = false>(options: Options<UpdateTrackerData, ThrowOnError>): RequestResult<UpdateTrackerResponses, UpdateTrackerErrors, ThrowOnError> => (options.client ?? client).patch<UpdateTrackerResponses, UpdateTrackerErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'journey_session',
+            type: 'apiKey'
+        }],
+    url: '/api/abstinence/trackers/{tracker_id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Get Tracker Status
+ */
+export const getTrackerStatus = <ThrowOnError extends boolean = false>(options: Options<GetTrackerStatusData, ThrowOnError>): RequestResult<GetTrackerStatusResponses, GetTrackerStatusErrors, ThrowOnError> => (options.client ?? client).get<GetTrackerStatusResponses, GetTrackerStatusErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'journey_session',
+            type: 'apiKey'
+        }],
+    url: '/api/abstinence/trackers/{tracker_id}/status',
+    ...options
+});
+
+/**
+ * List Lapses
+ */
+export const listLapses = <ThrowOnError extends boolean = false>(options: Options<ListLapsesData, ThrowOnError>): RequestResult<ListLapsesResponses, ListLapsesErrors, ThrowOnError> => (options.client ?? client).get<ListLapsesResponses, ListLapsesErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'journey_session',
+            type: 'apiKey'
+        }],
+    url: '/api/abstinence/trackers/{tracker_id}/lapses',
+    ...options
+});
+
+/**
+ * Create Lapse
+ */
+export const createLapse = <ThrowOnError extends boolean = false>(options: Options<CreateLapseData, ThrowOnError>): RequestResult<CreateLapseResponses, CreateLapseErrors, ThrowOnError> => (options.client ?? client).post<CreateLapseResponses, CreateLapseErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'journey_session',
+            type: 'apiKey'
+        }],
+    url: '/api/abstinence/trackers/{tracker_id}/lapses',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Update Lapse
+ */
+export const updateLapse = <ThrowOnError extends boolean = false>(options: Options<UpdateLapseData, ThrowOnError>): RequestResult<UpdateLapseResponses, UpdateLapseErrors, ThrowOnError> => (options.client ?? client).patch<UpdateLapseResponses, UpdateLapseErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'journey_session',
+            type: 'apiKey'
+        }],
+    url: '/api/abstinence/lapses/{lapse_id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Void Lapse
+ */
+export const voidLapse = <ThrowOnError extends boolean = false>(options: Options<VoidLapseData, ThrowOnError>): RequestResult<VoidLapseResponses, VoidLapseErrors, ThrowOnError> => (options.client ?? client).post<VoidLapseResponses, VoidLapseErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'journey_session',
+            type: 'apiKey'
+        }],
+    url: '/api/abstinence/lapses/{lapse_id}/void',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Unvoid Lapse
+ */
+export const unvoidLapse = <ThrowOnError extends boolean = false>(options: Options<UnvoidLapseData, ThrowOnError>): RequestResult<UnvoidLapseResponses, UnvoidLapseErrors, ThrowOnError> => (options.client ?? client).post<UnvoidLapseResponses, UnvoidLapseErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'journey_session',
+            type: 'apiKey'
+        }],
+    url: '/api/abstinence/lapses/{lapse_id}/unvoid',
+    ...options
+});
+
+/**
+ * Undo Lapse
+ */
+export const undoLapse = <ThrowOnError extends boolean = false>(options: Options<UndoLapseData, ThrowOnError>): RequestResult<UndoLapseResponses, UndoLapseErrors, ThrowOnError> => (options.client ?? client).post<UndoLapseResponses, UndoLapseErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'journey_session',
+            type: 'apiKey'
+        }],
+    url: '/api/abstinence/lapses/{lapse_id}/undo',
     ...options
 });

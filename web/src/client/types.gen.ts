@@ -29,6 +29,16 @@ export type Credentials = {
 };
 
 /**
+ * DateInFuture
+ */
+export type DateInFuture = {
+    /**
+     * Detail
+     */
+    detail: 'date_in_future';
+};
+
+/**
  * EntryExists
  */
 export type EntryExists = {
@@ -245,6 +255,80 @@ export type KeyExists = {
 };
 
 /**
+ * LapseBeforeStart
+ */
+export type LapseBeforeStart = {
+    /**
+     * Detail
+     */
+    detail: 'lapse_before_start';
+};
+
+/**
+ * LapseChanges
+ *
+ * An absent field, or null, keeps its value. An empty note clears it.
+ */
+export type LapseChanges = {
+    /**
+     * Lapse On
+     */
+    lapse_on?: string | null;
+    /**
+     * Note
+     */
+    note?: string | null;
+};
+
+/**
+ * LapseIn
+ */
+export type LapseIn = {
+    /**
+     * Lapse On
+     */
+    lapse_on: string;
+    /**
+     * Note
+     */
+    note?: string;
+};
+
+/**
+ * LapseOut
+ */
+export type LapseOut = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Tracker Id
+     */
+    tracker_id: string;
+    /**
+     * Lapse On
+     */
+    lapse_on: string;
+    /**
+     * Note
+     */
+    note: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Voided At
+     */
+    voided_at: string | null;
+    /**
+     * Void Reason
+     */
+    void_reason: string | null;
+};
+
+/**
  * LogIn
  */
 export type LogIn = {
@@ -385,6 +469,112 @@ export type NotFound = {
 };
 
 /**
+ * StatusOut
+ */
+export type StatusOut = {
+    /**
+     * Started On
+     */
+    started_on: string;
+    /**
+     * Current Days
+     */
+    current_days: number;
+    /**
+     * Longest Days
+     */
+    longest_days: number;
+    /**
+     * Lapses
+     */
+    lapses: number;
+    /**
+     * Last Lapse On
+     */
+    last_lapse_on: string | null;
+};
+
+/**
+ * TrackerChanges
+ *
+ * An absent field, or null, keeps its value.
+ */
+export type TrackerChanges = {
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Started On
+     */
+    started_on?: string | null;
+    /**
+     * Active
+     */
+    active?: boolean | null;
+};
+
+/**
+ * TrackerExists
+ */
+export type TrackerExists = {
+    /**
+     * Detail
+     */
+    detail: 'tracker_exists';
+};
+
+/**
+ * TrackerIn
+ */
+export type TrackerIn = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Started On
+     */
+    started_on: string;
+    /**
+     * Active
+     */
+    active?: boolean;
+};
+
+/**
+ * TrackerOut
+ */
+export type TrackerOut = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Started On
+     */
+    started_on: string;
+    /**
+     * Active
+     */
+    active: boolean;
+};
+
+/**
+ * UndoExpired
+ */
+export type UndoExpired = {
+    /**
+     * Detail
+     */
+    detail: 'undo_expired';
+};
+
+/**
  * UserOut
  */
 export type UserOut = {
@@ -434,6 +624,16 @@ export type ValuesOutOfRange = {
      * Detail
      */
     detail: 'values_out_of_range';
+};
+
+/**
+ * VoidIn
+ */
+export type VoidIn = {
+    /**
+     * Reason
+     */
+    reason?: string | null;
 };
 
 export type GetHealthData = {
@@ -955,3 +1155,406 @@ export type ListTagsResponses = {
 };
 
 export type ListTagsResponse = ListTagsResponses[keyof ListTagsResponses];
+
+export type ListTrackersData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/abstinence/trackers';
+};
+
+export type ListTrackersErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+};
+
+export type ListTrackersError = ListTrackersErrors[keyof ListTrackersErrors];
+
+export type ListTrackersResponses = {
+    /**
+     * Response List Trackers
+     *
+     * Successful Response
+     */
+    200: Array<TrackerOut>;
+};
+
+export type ListTrackersResponse = ListTrackersResponses[keyof ListTrackersResponses];
+
+export type CreateTrackerData = {
+    body: TrackerIn;
+    path?: never;
+    query?: never;
+    url: '/api/abstinence/trackers';
+};
+
+export type CreateTrackerErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+    /**
+     * Conflict
+     */
+    409: TrackerExists;
+    /**
+     * Response 422 Create Tracker
+     *
+     * Unprocessable Content
+     */
+    422: InvalidRequest | DateInFuture;
+};
+
+export type CreateTrackerError = CreateTrackerErrors[keyof CreateTrackerErrors];
+
+export type CreateTrackerResponses = {
+    /**
+     * Successful Response
+     */
+    201: TrackerOut;
+};
+
+export type CreateTrackerResponse = CreateTrackerResponses[keyof CreateTrackerResponses];
+
+export type UpdateTrackerData = {
+    body: TrackerChanges;
+    path: {
+        /**
+         * Tracker Id
+         */
+        tracker_id: string;
+    };
+    query?: never;
+    url: '/api/abstinence/trackers/{tracker_id}';
+};
+
+export type UpdateTrackerErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+    /**
+     * Not Found
+     */
+    404: NotFound;
+    /**
+     * Response 409 Update Tracker
+     *
+     * Conflict
+     */
+    409: TrackerExists | LapseBeforeStart;
+    /**
+     * Response 422 Update Tracker
+     *
+     * Unprocessable Content
+     */
+    422: InvalidRequest | DateInFuture;
+};
+
+export type UpdateTrackerError = UpdateTrackerErrors[keyof UpdateTrackerErrors];
+
+export type UpdateTrackerResponses = {
+    /**
+     * Successful Response
+     */
+    200: TrackerOut;
+};
+
+export type UpdateTrackerResponse = UpdateTrackerResponses[keyof UpdateTrackerResponses];
+
+export type GetTrackerStatusData = {
+    body?: never;
+    path: {
+        /**
+         * Tracker Id
+         */
+        tracker_id: string;
+    };
+    query?: never;
+    url: '/api/abstinence/trackers/{tracker_id}/status';
+};
+
+export type GetTrackerStatusErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+    /**
+     * Not Found
+     */
+    404: NotFound;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetTrackerStatusError = GetTrackerStatusErrors[keyof GetTrackerStatusErrors];
+
+export type GetTrackerStatusResponses = {
+    /**
+     * Successful Response
+     */
+    200: StatusOut;
+};
+
+export type GetTrackerStatusResponse = GetTrackerStatusResponses[keyof GetTrackerStatusResponses];
+
+export type ListLapsesData = {
+    body?: never;
+    path: {
+        /**
+         * Tracker Id
+         */
+        tracker_id: string;
+    };
+    query?: {
+        /**
+         * Voided
+         */
+        voided?: boolean;
+    };
+    url: '/api/abstinence/trackers/{tracker_id}/lapses';
+};
+
+export type ListLapsesErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+    /**
+     * Not Found
+     */
+    404: NotFound;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListLapsesError = ListLapsesErrors[keyof ListLapsesErrors];
+
+export type ListLapsesResponses = {
+    /**
+     * Response List Lapses
+     *
+     * Successful Response
+     */
+    200: Array<LapseOut>;
+};
+
+export type ListLapsesResponse = ListLapsesResponses[keyof ListLapsesResponses];
+
+export type CreateLapseData = {
+    body: LapseIn;
+    path: {
+        /**
+         * Tracker Id
+         */
+        tracker_id: string;
+    };
+    query?: never;
+    url: '/api/abstinence/trackers/{tracker_id}/lapses';
+};
+
+export type CreateLapseErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+    /**
+     * Not Found
+     */
+    404: NotFound;
+    /**
+     * Conflict
+     */
+    409: LapseBeforeStart;
+    /**
+     * Response 422 Create Lapse
+     *
+     * Unprocessable Content
+     */
+    422: InvalidRequest | DateInFuture;
+};
+
+export type CreateLapseError = CreateLapseErrors[keyof CreateLapseErrors];
+
+export type CreateLapseResponses = {
+    /**
+     * Successful Response
+     */
+    201: LapseOut;
+};
+
+export type CreateLapseResponse = CreateLapseResponses[keyof CreateLapseResponses];
+
+export type UpdateLapseData = {
+    body: LapseChanges;
+    path: {
+        /**
+         * Lapse Id
+         */
+        lapse_id: string;
+    };
+    query?: never;
+    url: '/api/abstinence/lapses/{lapse_id}';
+};
+
+export type UpdateLapseErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+    /**
+     * Not Found
+     */
+    404: NotFound;
+    /**
+     * Conflict
+     */
+    409: LapseBeforeStart;
+    /**
+     * Response 422 Update Lapse
+     *
+     * Unprocessable Content
+     */
+    422: InvalidRequest | DateInFuture;
+};
+
+export type UpdateLapseError = UpdateLapseErrors[keyof UpdateLapseErrors];
+
+export type UpdateLapseResponses = {
+    /**
+     * Successful Response
+     */
+    200: LapseOut;
+};
+
+export type UpdateLapseResponse = UpdateLapseResponses[keyof UpdateLapseResponses];
+
+export type VoidLapseData = {
+    body: VoidIn;
+    path: {
+        /**
+         * Lapse Id
+         */
+        lapse_id: string;
+    };
+    query?: never;
+    url: '/api/abstinence/lapses/{lapse_id}/void';
+};
+
+export type VoidLapseErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+    /**
+     * Not Found
+     */
+    404: NotFound;
+    /**
+     * Unprocessable Content
+     */
+    422: InvalidRequest;
+};
+
+export type VoidLapseError = VoidLapseErrors[keyof VoidLapseErrors];
+
+export type VoidLapseResponses = {
+    /**
+     * Successful Response
+     */
+    200: LapseOut;
+};
+
+export type VoidLapseResponse = VoidLapseResponses[keyof VoidLapseResponses];
+
+export type UnvoidLapseData = {
+    body?: never;
+    path: {
+        /**
+         * Lapse Id
+         */
+        lapse_id: string;
+    };
+    query?: never;
+    url: '/api/abstinence/lapses/{lapse_id}/unvoid';
+};
+
+export type UnvoidLapseErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+    /**
+     * Not Found
+     */
+    404: NotFound;
+    /**
+     * Conflict
+     */
+    409: LapseBeforeStart;
+    /**
+     * Response 422 Unvoid Lapse
+     *
+     * Unprocessable Content
+     */
+    422: InvalidRequest | DateInFuture;
+};
+
+export type UnvoidLapseError = UnvoidLapseErrors[keyof UnvoidLapseErrors];
+
+export type UnvoidLapseResponses = {
+    /**
+     * Successful Response
+     */
+    200: LapseOut;
+};
+
+export type UnvoidLapseResponse = UnvoidLapseResponses[keyof UnvoidLapseResponses];
+
+export type UndoLapseData = {
+    body?: never;
+    path: {
+        /**
+         * Lapse Id
+         */
+        lapse_id: string;
+    };
+    query?: never;
+    url: '/api/abstinence/lapses/{lapse_id}/undo';
+};
+
+export type UndoLapseErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+    /**
+     * Not Found
+     */
+    404: NotFound;
+    /**
+     * Conflict
+     */
+    409: UndoExpired;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UndoLapseError = UndoLapseErrors[keyof UndoLapseErrors];
+
+export type UndoLapseResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type UndoLapseResponse = UndoLapseResponses[keyof UndoLapseResponses];

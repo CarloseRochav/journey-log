@@ -142,6 +142,17 @@ def tenants(migrated_db: TestDatabase, owner: psycopg.Connection) -> Iterator[Te
     owner.execute("DELETE FROM app.users WHERE id = ANY(%s)", ([a.id, b.id],))
 
 
+@pytest.fixture
+def transaction(migrated_db: TestDatabase, tenants: Tenants) -> Iterator[psycopg.Connection]:
+    """The owner on a new connection, in a transaction that is rolled back.
+
+    After tenants, so it ends first: deleting them would wait for its locks.
+    """
+    with psycopg.connect(migrated_db.owner_url) as conn:
+        yield conn
+        conn.rollback()
+
+
 @asynccontextmanager
 async def running_app(app: FastAPI = main.app) -> AsyncGenerator[AsyncClient]:
     """A client for the app with its lifespan running; ASGITransport does not run it.

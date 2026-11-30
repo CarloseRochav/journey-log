@@ -9,6 +9,9 @@ from conftest import Session
 from journey_api.main import app
 from metrics import WATER
 
+TRACKERS = "/api/abstinence/trackers"
+TRACKER = {"name": "Private", "started_on": "2026-03-01"}
+
 # Route name -> a valid body
 BODIES: dict[str, object] = {
     "update_metric": {"name": "Taken over"},
@@ -16,6 +19,14 @@ BODIES: dict[str, object] = {
     "get_entry": None,
     "update_entry": {"entry_date": "2026-04-01", "title": "Taken over", "tags": ["taken"]},
     "delete_entry": None,
+    "update_tracker": {"name": "Taken over"},
+    "get_tracker_status": None,
+    "list_lapses": None,
+    "create_lapse": {"lapse_on": "2026-03-02"},
+    "update_lapse": {"note": "Taken over"},
+    "void_lapse": {"reason": "Taken over"},
+    "unvoid_lapse": None,
+    "undo_lapse": None,
 }
 
 
@@ -23,7 +34,15 @@ async def test_ids_of_another_user_do_not_exist(a: Session, b: Session) -> None:
     metric = (await a.send("POST", "/api/metrics", WATER)).json()
     body = {"entry_date": "2026-03-01", "title": "Day", "metrics": {metric["id"]: 1}}
     entry = (await a.send("POST", "/api/entries", body)).json()
-    ids = {"/api/metrics/": metric["id"], "/api/entries/": entry["id"]}
+    tracker = (await a.send("POST", TRACKERS, TRACKER)).json()
+    lapses = f"{TRACKERS}/{tracker['id']}/lapses"
+    lapse = (await a.send("POST", lapses, {"lapse_on": "2026-03-01"})).json()
+    ids = {
+        "/api/metrics/": metric["id"],
+        "/api/entries/": entry["id"],
+        f"{TRACKERS}/": tracker["id"],
+        "/api/abstinence/lapses/": lapse["id"],
+    }
     walked: set[str] = set()
 
     for route in iter_route_contexts(app.routes):
@@ -47,6 +66,8 @@ async def test_ids_of_another_user_do_not_exist(a: Session, b: Session) -> None:
     assert walked == set(BODIES)
     assert metric in (await a.send("GET", "/api/metrics")).json()
     assert (await a.send("GET", f"/api/entries/{entry['id']}")).json() == entry
+    assert (await a.send("GET", TRACKERS)).json() == [tracker]
+    assert (await a.send("GET", lapses)).json() == [lapse]
 
 
 async def test_unknown_entry_comes_before_its_values(a: Session, b: Session) -> None:
@@ -62,6 +83,7 @@ async def test_lists_have_only_own_rows(a: Session, b: Session) -> None:
     await a.send("POST", "/api/metrics", WATER)
     body = {"entry_date": "2026-03-01", "tags": ["secret"]}
     assert (await a.send("POST", "/api/entries", body)).status_code == 201
+    assert (await a.send("POST", TRACKERS, TRACKER)).status_code == 201
 
     metrics = (await b.send("GET", "/api/metrics?include_archived=true")).json()
     assert "water" not in {metric["key"] for metric in metrics}
@@ -69,6 +91,7 @@ async def test_lists_have_only_own_rows(a: Session, b: Session) -> None:
         page = (await b.send("GET", f"/api/entries{query}")).json()
         assert page == {"items": [], "next_cursor": None}
     assert (await b.send("GET", "/api/tags")).json() == []
+    assert (await b.send("GET", TRACKERS)).json() == []
 
 
 async def test_log_does_not_find_the_entry_of_another_user(a: Session, b: Session) -> None:

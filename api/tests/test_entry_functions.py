@@ -1,6 +1,4 @@
-import time
-from collections.abc import Callable, Iterator, Mapping
-from concurrent.futures import Future, ThreadPoolExecutor
+from collections.abc import Iterator, Mapping
 from datetime import date, timedelta
 from decimal import Decimal
 from uuid import UUID, uuid4
@@ -11,9 +9,10 @@ from psycopg.errors import CheckViolation, ForeignKeyViolation, InsufficientPriv
 from psycopg.rows import DictRow
 from psycopg.types.json import Jsonb
 
+from concurrency import race
 from conftest import Tenant, Tenants, TestDatabase, create_user, raises_code
 from database import rebuild_database, upgrade, upgrade_to_head
-from metrics import archive, define, query, set_user, update
+from metrics import archive, define, on, query, set_user, update
 
 DAY = date(2026, 3, 1)
 TABLES = ["entries", "tags", "entry_tags", "entry_metrics"]
@@ -84,24 +83,9 @@ def new_metric(conn: psycopg.Connection, kind: str = "number", **changes: object
     return define(conn, **{"key": key, "kind": kind, "min": None, "max": None, **changes})["id"]
 
 
-def on(table: str, statement: str) -> bytes:
-    return statement.replace("__table__", table).encode()
-
-
 def values(conn: psycopg.Connection, entry: UUID) -> dict[UUID, object]:
     (row,) = get(conn, entry)
     return {UUID(metric): value for metric, value in row["metrics"].items()}
-
-
-@pytest.fixture
-def transaction(migrated_db: TestDatabase, tenants: Tenants) -> Iterator[psycopg.Connection]:
-    """The owner on a new connection, in a transaction that is rolled back.
-
-    After tenants, so it ends first: deleting them would wait for its locks.
-    """
-    with psycopg.connect(migrated_db.owner_url) as conn:
-        yield conn
-        conn.rollback()
 
 
 # --- Entries ---
@@ -534,33 +518,6 @@ def test_migration_replaces_metric_update(database_at_0004: TestDatabase) -> Non
 
 
 # --- At the same time ---
-
-
-def wait_until_blocked(superuser: psycopg.Connection, conn: psycopg.Connection) -> None:
-    for _ in range(1000):
-        (row,) = query(
-            superuser, b"SELECT pg_blocking_pids(%s) <> '{}' AS blocked", conn.info.backend_pid
-        )
-        if row["blocked"]:
-            return
-        time.sleep(0.01)
-    pytest.fail("The second transaction did not wait for the first")
-
-
-def race(
-    superuser: psycopg.Connection,
-    tenants: Tenants,
-    first: Callable[[psycopg.Connection], object],
-    second: Callable[[psycopg.Connection], object],
-) -> Future[object]:
-    """The second starts while the first is uncommitted, and must wait for it."""
-    with ThreadPoolExecutor() as pool, tenants.as_user(tenants.a) as two:
-        with tenants.as_user(tenants.a) as one:
-            first(one)
-            future = pool.submit(second, two)
-            wait_until_blocked(superuser, two)
-        future.exception(timeout=30)
-        return future
 
 
 def test_range_waits_for_a_value(tenants: Tenants, superuser: psycopg.Connection) -> None:
