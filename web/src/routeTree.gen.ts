@@ -13,6 +13,7 @@ import { Route as AuthedRouteImport } from './routes/_authed'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as StatusRouteImport } from './routes/status'
 import { Route as AuthedIndexRouteImport } from './routes/_authed/index'
+import { Route as AuthedSettingsMetricsRouteImport } from './routes/_authed/settings/metrics'
 
 const AuthedRoute = AuthedRouteImport.update({
   id: '/_authed',
@@ -33,16 +34,23 @@ const AuthedIndexRoute = AuthedIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AuthedRoute,
 } as any)
+const AuthedSettingsMetricsRoute = AuthedSettingsMetricsRouteImport.update({
+  id: '/settings/metrics',
+  path: '/settings/metrics',
+  getParentRoute: () => AuthedRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AuthedIndexRoute
   '/login': typeof LoginRoute
   '/status': typeof StatusRoute
+  '/settings/metrics': typeof AuthedSettingsMetricsRoute
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/status': typeof StatusRoute
   '/': typeof AuthedIndexRoute
+  '/settings/metrics': typeof AuthedSettingsMetricsRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -50,13 +58,20 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/status': typeof StatusRoute
   '/_authed/': typeof AuthedIndexRoute
+  '/_authed/settings/metrics': typeof AuthedSettingsMetricsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/login' | '/status'
+  fullPaths: '/' | '/login' | '/status' | '/settings/metrics'
   fileRoutesByTo: FileRoutesByTo
-  to: '/login' | '/status' | '/'
-  id: '__root__' | '/_authed' | '/login' | '/status' | '/_authed/'
+  to: '/login' | '/status' | '/' | '/settings/metrics'
+  id:
+    | '__root__'
+    | '/_authed'
+    | '/login'
+    | '/status'
+    | '/_authed/'
+    | '/_authed/settings/metrics'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -95,15 +110,24 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedIndexRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/settings/metrics': {
+      id: '/_authed/settings/metrics'
+      path: '/settings/metrics'
+      fullPath: '/settings/metrics'
+      preLoaderRoute: typeof AuthedSettingsMetricsRouteImport
+      parentRoute: typeof AuthedRoute
+    }
   }
 }
 
 interface AuthedRouteChildren {
   AuthedIndexRoute: typeof AuthedIndexRoute
+  AuthedSettingsMetricsRoute: typeof AuthedSettingsMetricsRoute
 }
 
 const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedIndexRoute: AuthedIndexRoute,
+  AuthedSettingsMetricsRoute: AuthedSettingsMetricsRoute,
 }
 
 const AuthedRouteWithChildren =

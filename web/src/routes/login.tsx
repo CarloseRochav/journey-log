@@ -6,6 +6,7 @@ import { loginMutation } from "../client/@tanstack/react-query.gen";
 import type { LoginError } from "../client/types.gen";
 import { meOptions } from "../lib/me";
 import { safeRedirect } from "../lib/redirect";
+import { announceLogin } from "../lib/session";
 
 interface LoginSearch {
   redirect?: string;
@@ -28,6 +29,7 @@ function Login() {
       // Another user may have been logged in
       queryClient.clear();
       queryClient.setQueryData(meOptions.queryKey, user);
+      announceLogin();
       router.history.replace(safeRedirect(redirect, window.location.origin));
     },
   });
