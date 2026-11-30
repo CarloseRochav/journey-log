@@ -37,6 +37,16 @@ create-user *args:
 set-password *args:
     @just _journey set-password "$@"
 
+# Apply api/seeds/local/personal.toml to a user: <email>
+[no-exit-message]
+[positional-arguments]
+seed-local email:
+    @if [ ! -f api/seeds/local/personal.toml ]; then \
+    echo "seed-local: no api/seeds/local/personal.toml; see api/seeds/personal.example.toml" >&2; exit 1; fi; \
+    docker compose run --build --quiet-build --rm -T --user "$(id -u):$(id -g)" \
+        --volume "$PWD/api/seeds/local:/seeds:ro" migrate \
+        journey seed-local "$1" /seeds/personal.toml
+
 # Compose decides on a terminal from stdout alone, but the password comes from stdin. Without
 # -T a piped password fails; without the refusal a typed one is echoed.
 [no-exit-message]

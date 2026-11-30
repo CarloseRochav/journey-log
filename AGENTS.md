@@ -9,6 +9,7 @@ The host has only Docker, just, git, gh and python3. Project tools run in the `d
 
 - `just up` | `just up-prod` | `just down` | `just check` | `just migrate` | `just migration "<name>"`
 - `just create-user <email> [--timezone <name>]` | `just set-password <email>`: password typed, or on stdin
+- `just seed-local <email>` applies the personal seed file. Only its owner runs it, never an agent
 - `just gen-client` after changing a route or Pydantic model; commit its output. `just check` fails while it is out of date
 - Route function names are unique: they name the client's functions
 - Single test: `DEV_UID=$(id -u) docker compose run --rm dev uv run --project api pytest api/tests/path.py::test_name`

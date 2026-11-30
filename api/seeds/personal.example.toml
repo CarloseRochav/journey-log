@@ -1,0 +1,15 @@
+# Personal seed data. Copy to local/personal.toml, which is GITIGNORED: never commit that one.
+# Apply with: just seed-local <email>
+[user]
+timezone = "UTC"
+
+[[abstinence_trackers]]
+name = "Caffeine"
+started_on = 2026-01-01
+
+[[metrics]]
+key = "caffeine_craving"
+kind = "scale"
+min = 0
+max = 5
+default_agg = "avg"
