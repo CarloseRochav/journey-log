@@ -104,6 +104,8 @@ function Actions({ entryId, onEdit }: ActionsProps) {
         queryKey: listEntriesQueryKey(),
         type: "inactive",
       });
+      // A list on screen, when this page has been left while it was deleted
+      void queryClient.invalidateQueries({ queryKey: listEntriesQueryKey() });
       void queryClient.invalidateQueries({ queryKey: listTagsQueryKey() });
       // When this page has been left while it was deleted
       queryClient.removeQueries({ queryKey: entryKey, type: "inactive" });

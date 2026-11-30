@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Navigate } from "@tanstack/react-router";
 import { useState } from "react";
 
 import {
@@ -25,6 +26,17 @@ export function EntryPage({ entryId }: { entryId: string }) {
 
   // Not while editing: an entry deleted elsewhere must not take the typed text with it
   if (!editing && entry.isError && isMissing(entry.error)) return <NotFound />;
+
+  // The API also takes an uppercase ID, but saving caches the entry under its own
+  if (entry.data && entry.data.id !== entryId) {
+    return (
+      <Navigate
+        to="/entries/$entryId"
+        params={{ entryId: entry.data.id }}
+        replace
+      />
+    );
+  }
 
   // Before the error: a failed refetch keeps the old data
   if (entry.data && metrics.data) {
