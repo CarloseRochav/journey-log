@@ -77,6 +77,10 @@ def test_catalog_has_no_violations(owner: psycopg.Connection) -> None:
 def test_api_can_execute_only_these_functions(owner: psycopg.Connection) -> None:
     assert catalog.functions_open_to_api(owner) == {
         "app.health_check()",
+        "app.metric_archive(uuid,boolean)",
+        "app.metric_define(jsonb)",
+        "app.metric_update(uuid,jsonb)",
+        "app.metrics_list(boolean)",
         "app.session_create(bytea)",
         "app.session_delete(bytea)",
         "app.session_get(bytea)",
