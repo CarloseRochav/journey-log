@@ -25,6 +25,27 @@ migrate:
 migration name:
     {{ if env("IN_DEV", "") == "1" { "just _migration" } else { "docker compose run --build --rm --no-deps -T dev just _migration" } }} {{ quote(name) }}
 
+# Add a user: <email> [--timezone <name>]; asks for the password, or reads it from stdin
+[no-exit-message]
+[positional-arguments]
+create-user *args:
+    @just _journey create-user "$@"
+
+# Change a user's password and end their sessions: <email>
+[no-exit-message]
+[positional-arguments]
+set-password *args:
+    @just _journey set-password "$@"
+
+# Compose decides on a terminal from stdout alone, but the password comes from stdin. Without
+# -T a piped password fails; without the refusal a typed one is echoed.
+[no-exit-message]
+[positional-arguments]
+_journey *args:
+    @if [ ! -t 0 ]; then tty=-T; elif [ -t 1 ]; then tty=; \
+    else echo "journey: the output must be a terminal to type a password" >&2; exit 1; fi; \
+    docker compose run --build --quiet-build --rm $tty migrate journey "$@"
+
 [working-directory: 'api']
 _migration name:
     uv sync --locked --quiet
