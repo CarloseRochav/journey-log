@@ -5,7 +5,7 @@ import {
   defineMetricMutation,
   listMetricsQueryKey,
 } from "../../client/@tanstack/react-query.gen";
-import { SelectField, TextField } from "./fields";
+import { SelectField, TextField } from "../../components/formFields";
 import {
   AGGREGATIONS,
   checkKey,

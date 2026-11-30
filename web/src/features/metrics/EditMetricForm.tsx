@@ -7,7 +7,7 @@ import {
   updateMetricMutation,
 } from "../../client/@tanstack/react-query.gen";
 import type { MetricOut } from "../../client/types.gen";
-import { SelectField, TextField } from "./fields";
+import { SelectField, TextField } from "../../components/formFields";
 import {
   AGGREGATIONS,
   checkLimit,

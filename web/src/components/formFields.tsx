@@ -1,7 +1,7 @@
-import { type ControlProps, Field } from "../../components/Field";
+import { type ControlProps, Field } from "./Field";
 
 /** The part of a TanStack Form field that the controls use. */
-interface FieldState<T> {
+export interface FieldState<T> {
   state: { value: T; meta: { errors: (string | undefined)[] } };
   handleChange: (value: T) => void;
   handleBlur: () => void;
@@ -13,7 +13,7 @@ interface TextProps {
   hint?: string;
   /** An error of the API, shown when the form has none */
   error?: string | undefined;
-  type?: "text" | "number";
+  type?: "text" | "number" | "date";
   required?: boolean;
 }
 
@@ -36,6 +36,8 @@ export function TextField({
           {...control}
           type={type}
           step={type === "number" ? "any" : undefined}
+          // Without it, Chromium's date input takes years of six digits
+          max={type === "date" ? "9999-12-31" : undefined}
           required={required}
           autoComplete="off"
           value={field.state.value}
@@ -44,6 +46,40 @@ export function TextField({
             field.handleChange(event.target.value);
           }}
         />
+      )}
+    </Field>
+  );
+}
+
+interface TextAreaProps {
+  field: FieldState<string>;
+  label: string;
+}
+
+/** Grows with its text: the hidden copy below it gives the height. */
+export function TextAreaField({ field, label }: TextAreaProps) {
+  const text = field.state.value;
+  return (
+    <Field label={label} error={field.state.meta.errors.find(Boolean)}>
+      {({ className, ...control }: ControlProps) => (
+        <div className="grid grid-cols-1">
+          <div
+            aria-hidden
+            className={`${className} invisible col-start-1 row-start-1 min-h-40 wrap-break-word whitespace-pre-wrap`}
+          >
+            {/* Without the space a last, empty line has no height */}
+            {`${text} `}
+          </div>
+          <textarea
+            {...control}
+            className={`${className} col-start-1 row-start-1 resize-none overflow-hidden wrap-break-word whitespace-pre-wrap`}
+            value={text}
+            onBlur={field.handleBlur}
+            onChange={(event) => {
+              field.handleChange(event.target.value);
+            }}
+          />
+        </div>
       )}
     </Field>
   );

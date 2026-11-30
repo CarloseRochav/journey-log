@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { listMetricsOptions } from "../../client/@tanstack/react-query.gen";
 import type { MetricOut } from "../../client/types.gen";
+import { LoadError, Loading } from "../../components/LoadError";
 import { AddMetricForm } from "./AddMetricForm";
 import { MetricRow } from "./MetricRow";
 
@@ -17,22 +18,14 @@ export function MetricsPage() {
       {metrics.data ? (
         <Lists metrics={metrics.data} />
       ) : metrics.isError ? (
-        <div role="alert" className="mt-4">
-          <p>The metrics could not be loaded.</p>
-          <button
-            type="button"
-            onClick={() => {
-              void metrics.refetch();
-            }}
-            className="mt-4 rounded bg-stone-900 px-4 py-2 text-white"
-          >
-            Retry
-          </button>
-        </div>
+        <LoadError
+          message="The metrics could not be loaded."
+          onRetry={() => {
+            void metrics.refetch();
+          }}
+        />
       ) : (
-        <p role="status" className="mt-4 text-stone-600">
-          Loading…
-        </p>
+        <Loading />
       )}
     </>
   );
