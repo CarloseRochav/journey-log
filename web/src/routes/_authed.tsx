@@ -8,6 +8,7 @@ import {
 } from "@tanstack/react-router";
 
 import { logoutMutation } from "../client/@tanstack/react-query.gen";
+import { UndoToasts } from "../features/trackers/UndoToasts";
 import { isNotAuthenticated } from "../lib/api";
 import { meOptions } from "../lib/me";
 
@@ -64,8 +65,14 @@ function AuthedLayout() {
           </p>
         )}
         <nav className="mr-auto flex gap-3">
+          <Link to="/" className="underline">
+            Today
+          </Link>
           <Link to="/entries" className="underline">
             Entries
+          </Link>
+          <Link to="/trackers" className="underline">
+            Trackers
           </Link>
           <Link to="/settings/metrics" className="underline">
             Metrics
@@ -83,7 +90,9 @@ function AuthedLayout() {
           Log out
         </button>
       </div>
-      <Outlet />
+      <UndoToasts>
+        <Outlet />
+      </UndoToasts>
     </>
   );
 }

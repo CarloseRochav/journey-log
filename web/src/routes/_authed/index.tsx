@@ -1,9 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-export const Route = createFileRoute("/_authed/")({
-  component: Home,
-});
+import { TodayPage } from "../../features/today/TodayPage";
 
-function Home() {
-  return <h1 className="text-2xl font-semibold">Journey Log</h1>;
-}
+export const Route = createFileRoute("/_authed/")({
+  component: TodayPage,
+});
