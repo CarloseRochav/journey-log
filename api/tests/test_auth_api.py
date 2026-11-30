@@ -9,9 +9,11 @@ from fastapi.routing import APIRoute, iter_route_contexts
 from httpx import AsyncClient, Response
 
 from conftest import (
+    COOKIE,
     Tenant,
     Tenants,
     TestDatabase,
+    as_cookie,
     create_user,
     new_token,
     running_app,
@@ -24,7 +26,6 @@ from journey_api.auth.schemas import EMAIL_MAX_LENGTH
 from journey_api.main import app
 
 PASSWORD = "Correct hörse battery"
-COOKIE = "journey_session"
 INVALID = {"detail": "invalid_credentials"}
 NOT_AUTHENTICATED = {"detail": "not_authenticated"}
 PUBLIC = {"get_health", "login"}
@@ -45,10 +46,6 @@ def user(owner: psycopg.Connection, stored_hash: str) -> Iterator[Tenant]:
 
 async def log_in(client: AsyncClient, email: str, password: str = PASSWORD) -> Response:
     return await client.post("/api/auth/login", json={"email": email, "password": password})
-
-
-def as_cookie(token: str) -> dict[str, str]:
-    return {"Cookie": f"{COOKIE}={token}"}
 
 
 def session_cookie(response: Response) -> Morsel[str]:
@@ -266,7 +263,21 @@ async def test_every_other_route_needs_a_session(
                     f"{method} {path} with {headers}"
                 )
 
-    assert walked >= PUBLIC | {"get_me", "logout"}
+    assert walked >= PUBLIC | {
+        "get_me",
+        "logout",
+        "list_metrics",
+        "define_metric",
+        "update_metric",
+        "archive_metric",
+        "list_entries",
+        "create_entry",
+        "get_entry",
+        "update_entry",
+        "delete_entry",
+        "log_entry",
+        "list_tags",
+    }
     # An unknown token is not a session, and the walk ended nobody's
     assert session_user(owner, sha256("unknown")) is None
 

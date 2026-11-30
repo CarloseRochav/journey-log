@@ -1,4 +1,5 @@
 import hashlib
+import json
 import os
 import secrets
 from collections.abc import AsyncGenerator, AsyncIterator, Generator, Iterator
@@ -9,11 +10,13 @@ from uuid import UUID, uuid4
 import psycopg
 import pytest
 from fastapi import FastAPI
-from httpx import ASGITransport, AsyncClient
+from httpx import ASGITransport, AsyncClient, Response
 from psycopg.types.json import Jsonb
 
 from database import TEST_DATABASE, rebuild_database, require_test_database, upgrade_to_head
 from journey_api import main
+
+COOKIE = "journey_session"
 
 
 @dataclass(frozen=True)
@@ -95,6 +98,10 @@ def new_token(tenants: Tenants, tenant: Tenant) -> str:
     return token
 
 
+def as_cookie(token: str) -> dict[str, str]:
+    return {"Cookie": f"{COOKIE}={token}"}
+
+
 def new_session(tenants: Tenants, tenant: Tenant) -> bytes:
     return sha256(new_token(tenants, tenant))
 
@@ -158,3 +165,61 @@ async def client(
     monkeypatch.delenv("JOURNEY_COOKIE_SECURE", raising=False)
     async with running_app() as client:
         yield client
+
+
+@dataclass(frozen=True)
+class Session:
+    """Requests with the cookie of one user."""
+
+    client: AsyncClient
+    headers: dict[str, str]
+
+    async def send(self, method: str, path: str, body: object = None) -> Response:
+        """The body is sent as JSON; bytes as they are, for JSON that cannot be written."""
+        if body is None:
+            return await self.client.request(method, path, headers=self.headers)
+        content = body if isinstance(body, bytes) else json.dumps(body).encode()
+        headers = {**self.headers, "Content-Type": "application/json"}
+        return await self.client.request(method, path, content=content, headers=headers)
+
+
+@pytest.fixture
+def a(client: AsyncClient, tenants: Tenants) -> Session:
+    return Session(client, as_cookie(new_token(tenants, tenants.a)))
+
+
+@pytest.fixture
+def b(client: AsyncClient, tenants: Tenants) -> Session:
+    return Session(client, as_cookie(new_token(tenants, tenants.b)))
+
+
+def assert_rejected(response: Response) -> None:
+    """422 from the validation of the request, without the input."""
+    assert response.status_code == 422, response.text
+    for error in response.json()["detail"]:
+        assert set(error) == {"type", "loc", "msg"}
+
+
+def declared_models(operation: str, status: int) -> set[str]:
+    """The names of the models that the OpenAPI schema gives for this response."""
+    for path in main.app.openapi()["paths"].values():
+        for candidate in path.values():
+            if candidate["operationId"] == operation:
+                response = candidate["responses"].get(str(status))
+                if response is None:
+                    return set()
+                schema = response["content"]["application/json"]["schema"]
+                return {s["$ref"].rsplit("/", 1)[1] for s in schema.get("anyOf", [schema])}
+    raise AssertionError(f"no operation {operation}")
+
+
+def declared_details(operation: str, status: int) -> set[str]:
+    """The error codes that the OpenAPI schema gives for this response."""
+    schemas = main.app.openapi()["components"]["schemas"]
+    codes: set[str] = set()
+    for model in declared_models(operation, status):
+        detail = schemas[model]["properties"]["detail"]
+        codes |= set(detail.get("enum", []))
+        if "const" in detail:
+            codes.add(detail["const"])
+    return codes

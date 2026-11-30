@@ -1,6 +1,7 @@
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
+import psycopg
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -10,7 +11,9 @@ from journey_api.auth.router import public_router as auth_public_router
 from journey_api.auth.router import router as auth_router
 from journey_api.config import load_settings
 from journey_api.db import create_pool
+from journey_api.entries.router import router as entries_router
 from journey_api.health.router import router as health_router
+from journey_api.metrics.router import router as metrics_router
 
 
 @asynccontextmanager
@@ -41,6 +44,23 @@ app = FastAPI(
 app.include_router(health_router)
 app.include_router(auth_public_router)
 app.include_router(auth_router)
+app.include_router(metrics_router)
+app.include_router(entries_router)
+
+# What app.* functions raise on purpose, with a code as the message
+EXPECTED_ERRORS = {
+    "JL409": status.HTTP_409_CONFLICT,
+    "JL422": status.HTTP_422_UNPROCESSABLE_CONTENT,
+}
+
+
+@app.exception_handler(psycopg.DatabaseError)
+async def database_error(request: Request, error: psycopg.DatabaseError) -> JSONResponse:
+    """Expected ones become a response; get_conn has rolled back by now. Others stay a 500."""
+    status_code = EXPECTED_ERRORS.get(error.sqlstate or "")
+    if status_code is None:
+        raise error
+    return JSONResponse({"detail": error.diag.message_primary}, status_code)
 
 
 @app.exception_handler(RequestValidationError)

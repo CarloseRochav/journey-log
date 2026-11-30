@@ -7,7 +7,7 @@ from journey_api.auth.deps import (
     SessionToken,
     current_user,
 )
-from journey_api.auth.schemas import Credentials, InvalidCredentials, NotAuthenticated, UserOut
+from journey_api.auth.schemas import NOT_AUTHENTICATED, Credentials, InvalidCredentials, UserOut
 from journey_api.auth.service import log_in, log_out
 from journey_api.config import SettingsDep
 from journey_api.db import PoolDep
@@ -20,12 +20,7 @@ router = APIRouter(
     prefix="/api/auth",
     tags=["auth"],
     dependencies=[Depends(current_user)],
-    responses={
-        status.HTTP_401_UNAUTHORIZED: {
-            "model": NotAuthenticated,
-            "description": "There is no session, or it has ended",
-        }
-    },
+    responses={status.HTTP_401_UNAUTHORIZED: NOT_AUTHENTICATED},
 )
 
 
