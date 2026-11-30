@@ -63,9 +63,14 @@ function AuthedLayout() {
             Could not log out. Try again.
           </p>
         )}
-        <Link to="/settings/metrics" className="mr-auto underline">
-          Metrics
-        </Link>
+        <nav className="mr-auto flex gap-3">
+          <Link to="/entries" className="underline">
+            Entries
+          </Link>
+          <Link to="/settings/metrics" className="underline">
+            Metrics
+          </Link>
+        </nav>
         <span className="break-all text-stone-600">{user.email}</span>
         <button
           type="button"

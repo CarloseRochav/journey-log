@@ -6,6 +6,7 @@ import type {
   UpdateMetricError,
 } from "../../client/types.gen";
 import { isNotAuthenticated } from "../../lib/api";
+import { tooLong, toNumber } from "../../lib/validate";
 
 export const KINDS = {
   number: "Number",
@@ -57,10 +58,6 @@ export function valuesOf(metric: MetricOut): MetricValues {
   };
 }
 
-function toLimit(text: string): number | null {
-  return text.trim() === "" ? null : Number(text);
-}
-
 export function toMetricIn(values: NewMetricValues): MetricIn {
   const isBoolean = values.kind === "boolean";
   return {
@@ -69,8 +66,8 @@ export function toMetricIn(values: NewMetricValues): MetricIn {
     unit: values.unit.trim(),
     kind: values.kind,
     // The form hides the limits of a boolean; these are the starter metric's
-    min: isBoolean ? 0 : toLimit(values.min),
-    max: isBoolean ? 1 : toLimit(values.max),
+    min: isBoolean ? 0 : toNumber(values.min),
+    max: isBoolean ? 1 : toNumber(values.max),
     default_agg: values.default_agg,
   };
 }
@@ -83,8 +80,8 @@ export function toMetricChanges(
   const changes: MetricChanges = {};
   const name = values.name.trim();
   const unit = values.unit.trim();
-  const min = toLimit(values.min);
-  const max = toLimit(values.max);
+  const min = toNumber(values.min);
+  const max = toNumber(values.max);
   if (name !== initial.name) changes.name = name;
   if (unit !== initial.unit) changes.unit = unit;
   if (min !== initial.min) changes.min = min;
@@ -94,8 +91,6 @@ export function toMetricChanges(
   }
   return changes;
 }
-
-// The API's limits. Not maxLength: it silently cuts a paste, and counts UTF-16 units.
 
 export function checkKey(key: string): string | undefined {
   return /^[a-z][a-z0-9_]{0,62}$/.test(key.trim())
@@ -113,14 +108,8 @@ export function checkUnit(unit: string): string | undefined {
   return tooLong(unit.trim(), 30);
 }
 
-function tooLong(text: string, max: number): string | undefined {
-  return Array.from(text).length > max
-    ? `Use at most ${String(max)} characters.`
-    : undefined;
-}
-
 export function checkLimit(text: string): string | undefined {
-  const limit = toLimit(text);
+  const limit = toNumber(text);
   // JSON has no infinity: it would be sent as null, which clears the limit
   return limit === null || Number.isFinite(limit)
     ? undefined
@@ -128,8 +117,8 @@ export function checkLimit(text: string): string | undefined {
 }
 
 export function checkMax(text: string, minText: string): string | undefined {
-  const min = toLimit(minText);
-  const max = toLimit(text);
+  const min = toNumber(minText);
+  const max = toNumber(text);
   if (min !== null && max !== null && min > max) {
     return "The maximum is below the minimum.";
   }
