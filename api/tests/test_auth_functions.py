@@ -198,6 +198,7 @@ def test_api_cannot_read_the_tables(api: psycopg.Connection, query: str) -> None
         "SELECT app.user_create('{}')",
         "SELECT app.user_set_password('a', 'b')",
         "SELECT app.current_user_id()",
+        "SELECT app.metrics_seed()",
     ],
 )
 def test_api_cannot_execute_owner_functions(api: psycopg.Connection, query: str) -> None:

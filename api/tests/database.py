@@ -2,8 +2,10 @@ import os
 import subprocess
 from pathlib import Path
 
+import psycopg
 from alembic import command
 from alembic.config import Config
+from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict
 
 API_DIR = Path(__file__).resolve().parents[1]
@@ -33,7 +35,20 @@ def run_bootstrap(superuser_url: str) -> None:
     assert result.returncode == 0, result.stderr
 
 
-def upgrade_to_head(owner_url: str) -> None:
+def rebuild_database(superuser_url: str) -> None:
+    """Drop journey_test and create it empty. Leftovers could hide a failure."""
+    with psycopg.connect(superuser_url, autocommit=True) as conn:
+        conn.execute(
+            sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(TEST_DATABASE))
+        )
+    run_bootstrap(superuser_url)
+
+
+def upgrade(owner_url: str, revision: str) -> None:
     config = Config(API_DIR / "alembic.ini")
     config.attributes["database_url"] = require_test_database(owner_url)
-    command.upgrade(config, "head")
+    command.upgrade(config, revision)
+
+
+def upgrade_to_head(owner_url: str) -> None:
+    upgrade(owner_url, "head")

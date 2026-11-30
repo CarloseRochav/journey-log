@@ -10,10 +10,9 @@ import psycopg
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
-from psycopg import sql
 from psycopg.types.json import Jsonb
 
-from database import TEST_DATABASE, require_test_database, run_bootstrap, upgrade_to_head
+from database import TEST_DATABASE, rebuild_database, require_test_database, upgrade_to_head
 from journey_api import main
 
 
@@ -34,12 +33,7 @@ def migrated_db() -> TestDatabase:
         api_url=require_test_database(os.environ["JOURNEY_TEST_API_URL"]),
         superuser_url=os.environ["JOURNEY_TEST_SUPERUSER_URL"],
     )
-    # From zero: leftovers (edited migrations, default privileges) could hide a failure
-    with psycopg.connect(db.superuser_url, autocommit=True) as conn:
-        conn.execute(
-            sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(TEST_DATABASE))
-        )
-    run_bootstrap(db.superuser_url)
+    rebuild_database(db.superuser_url)
     upgrade_to_head(db.owner_url)
     return db
 
@@ -76,6 +70,21 @@ def create_user(
     row = owner.execute("SELECT app.user_create(%s)", (Jsonb(payload),)).fetchone()
     assert row is not None
     return Tenant(id=row[0], email=email)
+
+
+@contextmanager
+def raises_code(sqlstate: str, code: str) -> Generator[None]:
+    """The block fails with an expected error of the app, such as JL409 key_exists."""
+    with pytest.raises(psycopg.DatabaseError) as error:
+        yield
+    assert (error.value.sqlstate, error.value.diag.message_primary) == (sqlstate, code)
+
+
+@pytest.fixture
+def superuser(migrated_db: TestDatabase) -> Iterator[psycopg.Connection]:
+    """Sees the rows of every user; the owner does not, because of FORCE RLS."""
+    with psycopg.connect(migrated_db.superuser_url, dbname=TEST_DATABASE, autocommit=True) as conn:
+        yield conn
 
 
 def new_token(tenants: Tenants, tenant: Tenant) -> str:
