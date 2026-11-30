@@ -37,6 +37,10 @@ jobs:
   acceptance:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    env:
+      # Exist only in this runner's database
+      ACCEPTANCE_EMAIL: acceptance@example.com
+      ACCEPTANCE_PASSWORD: only-for-this-runner
     steps:
       - uses: actions/checkout@v7
         with:
@@ -44,7 +48,7 @@ jobs:
 
       # The web container writes to the bind mount as this user
       - name: Start the stack
-        run: DEV_UID=$(id -u) docker compose up --build --wait --wait-timeout 180
+        run: DEV_UID=$(id -u) docker compose --profile prod up --build --wait --wait-timeout 180
 
       - name: Health through Vite
         run: |
@@ -52,11 +56,16 @@ jobs:
           echo "$body"
           jq --exit-status '. == {"status": "ok", "db": "ok"}' <<< "$body"
 
-      - name: Build the prod web image
-        run: docker build --target prod ./web
+      - name: Create a user
+        run: |
+          docker compose run --rm -T migrate journey create-user "$ACCEPTANCE_EMAIL" \
+            <<< "$ACCEPTANCE_PASSWORD"
+
+      - name: Session through nginx
+        run: bash .github/scripts/acceptance.sh http://localhost:8080
 
       - name: Logs
         if: failure()
         run: |
-          docker compose ps --all
-          docker compose logs --no-color --tail 100
+          docker compose --profile prod ps --all
+          docker compose --profile prod logs --no-color --tail 100

@@ -94,6 +94,12 @@ services:
       API_UPSTREAM: http://api:8000
     ports:
       - "127.0.0.1:${JOURNEY_NGINX_PORT:-8080}:80"
+    healthcheck:
+      # nginx's own page: the API has its own check
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1/"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
     depends_on:
       api:
         condition: service_healthy
