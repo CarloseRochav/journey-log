@@ -160,7 +160,8 @@ One GitHub issue, one branch and one PR each, in order. Each depends on the one 
 
 **Branch** `phase-2/05-acceptance` · **Depends on** 04
 
-- The CI job `acceptance` also starts `web-nginx`, creates a user and, through port 8080, logs in, calls `me`, loads a deep path, logs out and expects 401 with the old cookie.
+- The CI job `acceptance` also starts `web-nginx`, creates a user and, through port 8080, logs in, calls `me`, loads a deep path, logs out and expects 401 with the old cookie. The steps from login on are in `.github/scripts/acceptance.sh`, which also runs against a local stack.
+- A healthcheck for `web-nginx`.
 
 **Verify**
 
@@ -201,3 +202,7 @@ The user approved the plan this spec is written from.
 | Reload pages restored from the back/forward cache | The layout's check does not run for them. Without that cache they would be reloaded anyway |
 | The header links to `/status` | It needs no login, and is where to look when the API is down |
 | curl in CI, the browser by hand | A browser test framework is a large dependency for one flow |
+| The old cookie is sent explicitly, not from a cookie jar | Logout empties the jar, so a live session would go unnoticed |
+| The deep path's script must load as JavaScript | The SPA fallback answers a missing file with the page and 200 |
+| `web-nginx` has a healthcheck | Without one `--wait` ends when the container runs, perhaps before nginx listens |
+| The job no longer builds the prod web image on its own | Starting `web-nginx` builds the same target |
