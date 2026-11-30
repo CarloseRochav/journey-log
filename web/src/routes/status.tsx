@@ -2,14 +2,14 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import { HealthStatus } from "../components/HealthStatus";
 
-export const Route = createFileRoute("/")({
-  component: Home,
+export const Route = createFileRoute("/status")({
+  component: Status,
 });
 
-function Home() {
+function Status() {
   return (
     <>
-      <h1 className="text-2xl font-semibold">Journey Log</h1>
+      <h1 className="text-2xl font-semibold">Status</h1>
       <HealthStatus />
     </>
   );
