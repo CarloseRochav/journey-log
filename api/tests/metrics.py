@@ -37,3 +37,7 @@ def archive(conn: psycopg.Connection, metric: UUID, archived: bool) -> list[Dict
 
 def set_user(conn: psycopg.Connection, user: UUID) -> None:
     conn.execute("SELECT set_config('app.user_id', %s, true)", (str(user),))
+
+
+def on(table: str, statement: str) -> bytes:
+    return statement.replace("__table__", table).encode()

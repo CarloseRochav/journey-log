@@ -7,6 +7,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
 
+from journey_api.abstinence.router import router as abstinence_router
 from journey_api.auth.router import public_router as auth_public_router
 from journey_api.auth.router import router as auth_router
 from journey_api.config import load_settings
@@ -46,6 +47,7 @@ app.include_router(auth_public_router)
 app.include_router(auth_router)
 app.include_router(metrics_router)
 app.include_router(entries_router)
+app.include_router(abstinence_router)
 
 # What app.* functions raise on purpose, with a code as the message
 EXPECTED_ERRORS = {
