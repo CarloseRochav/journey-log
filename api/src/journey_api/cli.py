@@ -65,10 +65,13 @@ def connect() -> psycopg.Connection:
     try:
         # Poolers such as Neon's do not support prepared statements
         return psycopg.connect(url, connect_timeout=10, prepare_threshold=None)
-    except psycopg.Error as error:
-        # A malformed URL is quoted in the message, so show only connection failures
-        reason = " ".join(str(error).split()) if isinstance(error, psycopg.OperationalError) else ""
-        raise CommandError(f"cannot connect to the database: {reason or 'bad URL'}") from None
+    except (psycopg.Error, UnicodeError):
+        # Never the reason: it quotes parts of the URL, and with an unescaped @ in the
+        # password that is the password. UnicodeError: a host that cannot be encoded.
+        raise CommandError(
+            "cannot connect to the database; check that it runs, and the URL in "
+            "JOURNEY_MIGRATION_DATABASE_URL"
+        ) from None
 
 
 def create_user(email: str, timezone: str) -> None:

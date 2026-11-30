@@ -13,7 +13,6 @@ from journey_api.auth.passwords import PASSWORD_MAX_LENGTH, verify_password
 
 # With a space and non-ASCII characters, which must survive every way in
 PASSWORD = "Correct hörse battery"
-UNREACHABLE = "postgresql://journey_owner:hunter2@127.0.0.1:1/journey_test"
 
 type Stdin = Callable[[bytes], None]
 type Terminal = Callable[..., list[str]]
@@ -86,6 +85,7 @@ def assert_fails(capsys: pytest.CaptureFixture[str], argv: list[str], message: s
     assert err.count("\n") == 1
     assert PASSWORD not in err
     assert "$argon2" not in err
+    assert "hunter2" not in err
 
 
 def test_create_user(
@@ -245,13 +245,25 @@ def test_missing_setting(
     assert_fails(capsys, ["create-user", email], "JOURNEY_MIGRATION_DATABASE_URL")
 
 
-def test_unreachable_database(
+@pytest.mark.parametrize(
+    "url",
+    [
+        "postgresql://journey_owner:hunter2@127.0.0.1:1/journey_test",
+        # Read as the host hunter2@db.invalid
+        "postgresql://journey_owner:S3CR@hunter2@db.invalid/journey_test",
+        "postgresql://journey_owner:hunter2%ZZ@127.0.0.1/journey_test",
+        "hunter2",
+        "postgresql://journey_owner:hunter2@a..b/journey_test",
+    ],
+)
+def test_failed_connection_shows_nothing_of_the_url(
     capsys: pytest.CaptureFixture[str],
     stdin: Stdin,
     monkeypatch: pytest.MonkeyPatch,
     email: str,
+    url: str,
 ) -> None:
-    monkeypatch.setenv("JOURNEY_MIGRATION_DATABASE_URL", UNREACHABLE)
+    monkeypatch.setenv("JOURNEY_MIGRATION_DATABASE_URL", url)
     stdin(PASSWORD.encode())
 
     assert_fails(capsys, ["create-user", email], "cannot connect to the database")
