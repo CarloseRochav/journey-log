@@ -12,6 +12,7 @@ import type { EntryOut, MetricOut } from "../../client/types.gen";
 import { isNotAuthenticated } from "../../lib/api";
 import { formatDate } from "../../lib/dates";
 import { metricsOf } from "./entryForm";
+import { MarkdownBody } from "./MarkdownBody";
 
 const BUTTON =
   "rounded border border-stone-300 bg-white px-3 py-1 text-sm disabled:opacity-50";
@@ -61,9 +62,7 @@ export function EntryView({ entry, metrics, onEdit }: EntryViewProps) {
           ))}
         </ul>
       )}
-      {entry.body && (
-        <p className="mt-6 wrap-anywhere whitespace-pre-wrap">{entry.body}</p>
-      )}
+      {entry.body && <MarkdownBody body={entry.body} className="mt-6" />}
       {logged.length > 0 && (
         <dl
           aria-label="Metrics"
