@@ -64,6 +64,59 @@ describe("MarkdownBody", () => {
     expect(container.querySelector("del")?.textContent).toBe("Skip stretching");
   });
 
+  it("names checkboxes and keeps the bullets of other items", () => {
+    const body = "- [x] Run\n- [ ] Stretch\n- plain";
+
+    render(<MarkdownBody body={body} />);
+
+    expect(screen.getByRole("checkbox", { name: "Done" })).toBeTruthy();
+    expect(screen.getByRole("checkbox", { name: "Not done" })).toBeTruthy();
+    expect(screen.getByRole("list").className).toContain("list-disc");
+    expect(
+      screen
+        .getAllByRole("listitem")
+        .map((item) => item.className.includes("list-none")),
+    ).toEqual([true, true, false]);
+  });
+
+  it("keeps line breaks, once", () => {
+    const body = "Slept badly\nCoffee  \nWalked\n\n- one\ntwo";
+
+    const { container } = render(<MarkdownBody body={body} />);
+
+    expect(container.querySelectorAll("p br")).toHaveLength(2);
+    expect(container.querySelectorAll("li br")).toHaveLength(1);
+  });
+
+  it("links footnotes both ways", () => {
+    const body = "Text[^1]\n\n[^1]: Note";
+
+    const { container } = render(<MarkdownBody body={body} />);
+
+    const links = [...container.querySelectorAll("a")];
+    expect(links).toHaveLength(2);
+    for (const link of links) {
+      const target = link.getAttribute("href")?.slice(1) ?? "";
+      expect(container.querySelector(`[id="${target}"]`)).not.toBeNull();
+    }
+    expect(screen.getByRole("heading", { name: "Footnotes" }).className).toBe(
+      "sr-only",
+    );
+    expect(links[0]?.getAttribute("aria-describedby")).toBe(
+      screen.getByRole("heading", { name: "Footnotes" }).id,
+    );
+    expect(links[1]?.getAttribute("aria-label")).toBe("Back to reference 1");
+  });
+
+  it("shows the alt text of an image without loading it", () => {
+    const { container } = render(
+      <MarkdownBody body="![sunset](https://example.com/a.png)" />,
+    );
+
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.textContent).toBe("sunset");
+  });
+
   it("renders raw HTML like <script> as literal text", () => {
     const payload = `<script>alert(1)</script>\n\n<img src="x" onerror="alert(1)" />`;
 
