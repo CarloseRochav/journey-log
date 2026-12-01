@@ -262,3 +262,5 @@ The user approved the plan this spec is written from.
 | 5-year max span on `metric_series` | Prevents accidental or malicious huge `generate_series` queries |
 | ISO Monday-start weeks | Matches Postgres `date_trunc('week', …)` and `PLAN.md`'s SQL example |
 | Hard-delete KPIs (`kpi_delete`) | KPIs are configuration with no historical child rows; archiving would add unnecessary state |
+| Acceptance has a metric of its own per run, fixed days and an explicit `at` (added in slice 07) | Exact values on any day of the month, also when the script runs again |
+| The second user also tries `PATCH` and `DELETE` on the KPI, and the first user reads it again (added in slice 07) | A 404 then means isolation, and that nothing was changed |
