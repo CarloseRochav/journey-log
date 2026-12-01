@@ -158,3 +158,41 @@ def unique_across_tenants(conn: Conn) -> set[str]:
           AND a.attname IS DISTINCT FROM 'user_id'
         """,
     )
+
+
+def functions(conn: Conn) -> set[str]:
+    return names(
+        conn,
+        b"""
+        SELECT p.oid::regprocedure::text FROM pg_proc p
+        WHERE p.pronamespace = 'app'::regnamespace
+        """,
+    )
+
+
+def trigger_functions(conn: Conn) -> dict[str, list[str]]:
+    """The names of the triggers of each trigger function; a function can have none."""
+    rows = conn.execute(
+        b"""
+        SELECT p.oid::regprocedure::text,
+          ARRAY(
+            SELECT t.tgname::text FROM pg_trigger t WHERE t.tgfoid = p.oid AND NOT t.tgisinternal
+          )
+        FROM pg_proc p
+        WHERE p.pronamespace = 'app'::regnamespace AND p.prorettype = 'trigger'::regtype
+        """
+    )
+    return {row[0]: row[1] for row in rows}
+
+
+def tables_with_a_user(conn: Conn) -> set[str]:
+    return names(
+        conn,
+        b"""
+        SELECT c.relname FROM pg_class c
+        JOIN pg_attribute a ON a.attrelid = c.oid
+        WHERE c.relnamespace = 'app'::regnamespace
+          AND c.relkind IN ('r', 'p')
+          AND a.attname = 'user_id' AND NOT a.attisdropped
+        """,
+    )

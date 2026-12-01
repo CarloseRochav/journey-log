@@ -99,6 +99,19 @@ def test_session_belongs_to_its_user(api: psycopg.Connection, tenants: Tenants) 
     assert session_user(api, bytes(32)) is None
 
 
+def test_the_token_decides_whose_session_it_is(api: psycopg.Connection, tenants: Tenants) -> None:
+    """Not the current user: none is known yet when a request arrives."""
+    token_hash = new_session(tenants, tenants.a)
+    user = [(tenants.a.id, tenants.a.email, "Etc/UTC")]
+
+    for tenant in (tenants.a, tenants.b):
+        with tenants.as_user(tenant) as conn:
+            assert conn.execute("SELECT * FROM app.session_get(%s)", (token_hash,)).fetchall() == (
+                user
+            )
+    assert api.execute("SELECT * FROM app.session_get(%s)", (token_hash,)).fetchall() == user
+
+
 def test_expired_session_is_not_returned_or_revived(
     owner: psycopg.Connection, api: psycopg.Connection, tenants: Tenants
 ) -> None:
