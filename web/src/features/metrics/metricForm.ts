@@ -92,6 +92,10 @@ export function toMetricChanges(
   return changes;
 }
 
+export function nameOf({ name, archived }: MetricOut): string {
+  return archived ? `${name} (archived)` : name;
+}
+
 export function checkKey(key: string): string | undefined {
   return /^[a-z][a-z0-9_]{0,62}$/.test(key.trim())
     ? undefined

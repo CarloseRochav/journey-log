@@ -250,6 +250,9 @@ The user approved the plan this spec is written from.
 | `bucket`, `agg`, `period` and `direction` are `Literal`s in the API (added in slice 04) | As in phase 3: the client gets typed unions. A bad one is a `422` of the request validation, so `invalid_bucket` and `invalid_agg` never leave the API |
 | `at` is limited to the years 2 to 9998 in the API (added in slice 04) | Around the first and last years of a `date`, the edge of a period is a day Python cannot hold, which would be a `500` |
 | A result too large for JSON numbers is `null` (added in slice 04) | Only sums and ratios of values around `1e308` get there |
+| The dashboard switch is in the row of `/settings/metrics` and saves at once (added in slice 05) | Quicker than opening the edit form for each metric; an archived metric has none, as the dashboard leaves it out |
+| Editing a KPI shows its metric as text, also an archived one (added in slice 05) | `kpi_update` never changes `metric_id`; the KPIs of an archived metric stay editable |
+| A tracker's linked metric stays in its selector after it is archived (added in slice 05) | Otherwise the selector would show "None" for a linked tracker |
 | 5-year max span on `metric_series` | Prevents accidental or malicious huge `generate_series` queries |
 | ISO Monday-start weeks | Matches Postgres `date_trunc('week', …)` and `PLAN.md`'s SQL example |
 | Hard-delete KPIs (`kpi_delete`) | KPIs are configuration with no historical child rows; archiving would add unnecessary state |

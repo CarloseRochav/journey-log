@@ -64,7 +64,7 @@ function AuthedLayout() {
             Could not log out. Try again.
           </p>
         )}
-        <nav className="mr-auto flex gap-3">
+        <nav className="mr-auto flex flex-wrap gap-x-3 gap-y-1">
           <Link to="/" className="underline">
             Today
           </Link>
@@ -76,6 +76,9 @@ function AuthedLayout() {
           </Link>
           <Link to="/settings/metrics" className="underline">
             Metrics
+          </Link>
+          <Link to="/settings/kpis" className="underline">
+            KPIs
           </Link>
         </nav>
         <span className="break-all text-stone-600">{user.email}</span>
