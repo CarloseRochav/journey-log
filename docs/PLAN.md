@@ -88,6 +88,7 @@ Metrics are rows, not columns: you define a metric once, then log numeric values
 | --- | --- | --- |
 | `users` | id, email, password\_hash, timezone (IANA name, e.g. `Etc/UTC`) | One row today; keeps the door open |
 | `sessions` | id, user\_id, token\_hash, expires\_at, last\_seen\_at | Login sessions; logout = delete row |
+| `login_attempts` | email\_hash, failed\_at (the last 5), expires\_at | Login rate limit, per email |
 | `entries` | id, user\_id, entry\_date (`date`, one entry per user and date), title, body (markdown), created\_at, updated\_at | The journal itself |
 | `tags`, `entry_tags` | name / (entry\_id, tag\_id) | Free grouping: work, health, study |
 | `metric_definitions` | id, user\_id, key, name, unit, kind (`number`, `integer`, `boolean`, `scale`, `duration`), min, max, default\_agg, archived, show\_on\_dashboard | What you track |
@@ -162,13 +163,14 @@ This is the most sensitive data in the app: it gets the same per-user isolation 
 
 | Area | Functions |
 | --- | --- |
-| Auth | `user_get_by_email`, `session_create`, `session_get`, `session_delete`, `user_create` and `user_set_password` (CLI only) |
+| Auth | `user_get_by_email`, `login_attempt_start(email)`, `session_create`, `session_get`, `session_delete`, `user_create` and `user_set_password` (CLI only) |
 | Entries | `entry_create(jsonb)`, `entry_update(id, jsonb)`, `entry_delete(id)`, `entry_get(id)`, `entries_list(from, to, tag, cursor, limit)`, `entry_log(jsonb)`, `tags_list()` |
 | Metrics | `metric_define(jsonb)`, `metric_update(id, jsonb)`, `metric_archive(id, archived)`, `metrics_list(include_archived)`, `entry_metrics_set(entry_id, jsonb)`, `metrics_seed` (called by `user_create`) |
 | Abstinence | `tracker_create(jsonb)`, `tracker_update(id, jsonb)`, `trackers_list()`, `lapse_create(tracker_id, jsonb)`, `lapse_update(id, jsonb)`, `lapse_void(id, reason)`, `lapse_unvoid(id)`, `lapse_undo(id)`, `lapses_list(tracker_id, voided)`, `abstinence_status(tracker_id)` |
 | Personal seed (CLI only) | `metric_upsert(jsonb)`, `tracker_upsert(jsonb)`, `user_set_timezone(name)` |
 | KPIs | `kpi_create(jsonb)`, `kpi_update(id, jsonb)`, `kpi_delete(id)`, `kpis_list()` |
 | Analytics | `metric_series(metric_id, bucket, from, to, agg)`, `metric_summary(metric_id, from, to)`, `metric_streak(metric_id, min_value)`, `kpi_status(kpi_id, at)`, `period_compare(metric_id, bucket, at, agg)` |
+| Export | `export_user_data()` |
 
 No function takes a user ID: each reads the tenant from `app.current_user_id()`, which the API sets per transaction (see Multi-user isolation below). Write functions take one `jsonb` payload so Python passes a dumped Pydantic model and adding a field does not change the signature.
 
@@ -275,7 +277,7 @@ async def get_conn(pool: PoolDep, user: CurrentUser) -> AsyncIterator[AsyncConne
 DbConn = Annotated[AsyncConnection, Depends(get_conn, scope="function")]
 ```
 
-**Rules:** `users` and `sessions` stay outside tenant RLS, because login must look a user up before any tenant is known; only the auth functions and the owner-only `user_set_timezone` touch them. `journey_owner` must not be a superuser or have `BYPASSRLS` (check `SELECT rolbypassrls FROM pg_roles` locally and on Neon). Signup stays a CLI command; a public `POST /auth/register` can be added later behind an env flag.
+**Rules:** `users`, `sessions` and `login_attempts` stay outside tenant RLS, because login must count the attempt and look a user up before any tenant is known; only the auth functions, `export_user_data` (the current user's time zone) and the owner-only `user_set_timezone` touch them. `journey_owner` must not be a superuser or have `BYPASSRLS` (check `SELECT rolbypassrls FROM pg_roles` locally and on Neon). Signup stays a CLI command; a public `POST /auth/register` can be added later behind an env flag.
 
 ## Repository layout and local Docker
 
@@ -351,8 +353,8 @@ Every phase after 1 is a vertical slice: SQL function → migration → FastAPI 
 | 2 · Auth + tenancy | `users` + `sessions` tables and functions; `create-user` and `set-password` CLI; `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`; `app.current_user_id()`; `get_conn` setting `app.user_id` and time zone; an RLS migration template and a cross-tenant pytest fixture; login page; protected route layout | Unauthenticated calls get 401, except `/api/health`; logout invalidates the session server-side; the owner role has no `BYPASSRLS`; through the nginx profile (`just up-prod`) you can log in, refresh a deep route, and log out |
 | 3 · Journal + metrics | Entries, tags, `metric_definitions`, `entry_metrics`, range-check trigger, all under RLS; abstinence tracker + lapses, `abstinence_status`; seeded starter metrics; `just seed-local <email>` applying the gitignored personal seed file; CRUD routes with cursor pagination; metrics settings page; entry list (TanStack Table); entry editor (TanStack Form) with metric inputs, bodies as plain text; "quick log" form with a "log a lapse" action | You log today's entry and metrics in under a minute; the abstinence tracker shows days since your start date; a second test user gets 404 on your entry IDs |
 | 4 · Analytics + KPIs | `metric_series`, `metric_summary`, `metric_streak`, `kpi_status`, `period_compare`; KPI CRUD; rendered markdown on the entry page; dashboard with Recharts charts, KPI cards, an abstinence card (days, longest streak, milestones at 7/30/90/180/365, craving trend); date range in the URL | A dashboard answers "how did I sleep this month vs last month" and "how many days am I at" with no manual work |
-| 5 · Hardening | SQL function tests in pytest, each with a cross-tenant case; login rate limit; JSON/CSV export; structured logging; error pages | `just check` covers every function; you can export all your data |
-| 6 · Production | Neon project + roles (verify no `BYPASSRLS`); Bicep for the Container Apps environment and two apps; GHCR images; deploy workflow with migrations; private backups to Blob | Pushing to `main` deploys; the app works from your phone over HTTPS |
+| 5 · Hardening | SQL function tests in pytest, each with a cross-tenant case; login rate limit per email; app theme (system, light, dark); JSON/CSV export; structured logging; error pages | `just check` covers every function; you can export all your data |
+| 6 · Production | Neon project + roles (verify no `BYPASSRLS`); Bicep for the Container Apps environment and two apps; GHCR images; deploy workflow with migrations; private backups to Blob; login rate limit per IP, behind the trusted client IP of Azure's ingress | Pushing to `main` deploys; the app works from your phone over HTTPS |
 
 ## Python for a TypeScript / C# developer
 
@@ -464,7 +466,7 @@ Python 3.13 API (FastAPI, psycopg 3, Pydantic), Postgres 17, React + TanStack. P
 | Hook · PreToolUse `Edit\|Write` | Script exits 2 for `web/src/client/**` or a merged migration | Blocks the edit before it happens |
 | Hook · Stop | Runs `just check`; blocks the turn from ending while it fails | The agent cannot declare "done" on red tests |
 
-Add one SQL test that makes the RLS rule enforceable: it lists tables in schema `app` where `relrowsecurity` or `relforcerowsecurity` is false (excluding `users`, `sessions`) and fails if any exist. A forgotten policy then breaks `just check`, so the Stop hook catches it.
+Add one SQL test that makes the RLS rule enforceable: it lists tables in schema `app` where `relrowsecurity` or `relforcerowsecurity` is false (excluding `users`, `sessions`, `login_attempts`) and fails if any exist. A forgotten policy then breaks `just check`, so the Stop hook catches it.
 
 ### Subagents
 
@@ -529,8 +531,8 @@ The Consumption plan's monthly free grant per subscription is 180,000 vCPU-secon
 ### Risks and open questions
 
 - **Cold starts stack.** After idle time, the first request waits for the container to start and Neon to wake. Acceptable for a journal; if not, set the `api` app to min replicas 1 (costs money).
-- **Backups.** Add a weekly `pg_dump` to Azure Blob Storage and a "download my data" export endpoint (JSON/CSV) early — it is your life log.
-- **Login hardening.** Rate-limit `/auth/login` (count failures in a table, lock for 15 min after 5) and set cookies `HttpOnly; Secure; SameSite=Lax`.
+- **Backups.** Add a weekly `pg_dump` to Azure Blob Storage; the "download my data" export (JSON/CSV) comes in phase 5 — it is your life log.
+- **Login hardening.** Rate-limit `/auth/login` (phase 5: count failures per email in a table, lock for 15 min after 5; phase 6: per IP) and set cookies `HttpOnly; Secure; SameSite=Lax`.
 - **Decided:** day one starts with the seeded starter metrics (Data model section); adjust after the first weeks of real use.
 - **Open:** a custom domain, or the default `*.azurecontainerapps.io` URL?
 
