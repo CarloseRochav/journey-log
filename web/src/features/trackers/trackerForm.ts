@@ -21,6 +21,8 @@ export interface TrackerValues {
   name: string;
   started_on: string;
   state: keyof typeof STATES;
+  /** "" is none */
+  craving_metric_id: string;
 }
 
 export interface LapseValues {
@@ -33,6 +35,7 @@ export function trackerValuesOf(tracker: TrackerOut): TrackerValues {
     name: tracker.name,
     started_on: tracker.started_on,
     state: tracker.active ? "active" : "inactive",
+    craving_metric_id: tracker.craving_metric_id ?? "",
   };
 }
 
@@ -49,6 +52,10 @@ export function toTrackerChanges(
     changes.started_on = values.started_on;
   }
   if (active !== initial.active) changes.active = active;
+  const cravingMetricId = values.craving_metric_id || null;
+  if (cravingMetricId !== initial.craving_metric_id) {
+    changes.craving_metric_id = cravingMetricId;
+  }
   return changes;
 }
 
@@ -93,7 +100,7 @@ export function checkReason(reason: string): string | undefined {
 }
 
 interface Problem {
-  place: "name" | "date" | "form";
+  place: "name" | "date" | "craving" | "form";
   message: string;
 }
 
@@ -122,6 +129,8 @@ export function trackerProblemOf(
       };
     case "date_in_future":
       return { place: "date", message: "This date is in the future." };
+    case "unknown_metric":
+      return { place: "craving", message: "This metric no longer exists." };
     case "not_found":
       return { place: "form", message: "This no longer exists." };
     default:

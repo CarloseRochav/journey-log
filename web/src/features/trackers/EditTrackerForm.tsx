@@ -9,6 +9,7 @@ import {
 import type { TrackerOut } from "../../client/types.gen";
 import { SelectField, TextField } from "../../components/formFields";
 import { useToday } from "../../lib/today";
+import { CravingMetricField } from "./CravingMetricField";
 import { invalidateTracker } from "./queries";
 import {
   checkName,
@@ -73,7 +74,7 @@ export function EditTrackerForm({ tracker, onClose }: EditTrackerFormProps) {
         disabled={update.isPending}
         className="flex min-w-0 flex-col gap-4 disabled:opacity-50"
       >
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2">
           <form.Field
             name="name"
             validators={{ onSubmit: ({ value }) => checkName(value) }}
@@ -107,6 +108,17 @@ export function EditTrackerForm({ tracker, onClose }: EditTrackerFormProps) {
           <form.Field name="state">
             {(field) => (
               <SelectField field={field} label="State" options={STATES} />
+            )}
+          </form.Field>
+          <form.Field name="craving_metric_id">
+            {(field) => (
+              <CravingMetricField
+                field={field}
+                linkedId={initial.craving_metric_id}
+                error={
+                  problem?.place === "craving" ? problem.message : undefined
+                }
+              />
             )}
           </form.Field>
         </div>

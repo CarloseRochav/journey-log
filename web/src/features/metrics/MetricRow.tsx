@@ -4,6 +4,7 @@ import { useState } from "react";
 import {
   archiveMetricMutation,
   listMetricsQueryKey,
+  updateMetricMutation,
 } from "../../client/@tanstack/react-query.gen";
 import type { MetricOut } from "../../client/types.gen";
 import { isNotAuthenticated } from "../../lib/api";
@@ -22,6 +23,17 @@ export function MetricRow({ metric }: { metric: MetricOut }) {
       queryClient.invalidateQueries({ queryKey: listMetricsQueryKey() }),
   });
   const failed = archive.isError && !isNotAuthenticated(archive.error);
+  const show = useMutation({
+    ...updateMetricMutation(),
+    // Also after a failure: the answer may have been lost, but not the change. Awaited, so the
+    // switch does not show the old value first.
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: listMetricsQueryKey() }),
+  });
+  const showFailed = show.isError && !isNotAuthenticated(show.error);
+  const shown = show.isPending
+    ? show.variables.body.show_on_dashboard === true
+    : metric.show_on_dashboard;
 
   if (editing) {
     return (
@@ -49,8 +61,32 @@ export function MetricRow({ metric }: { metric: MetricOut }) {
             again.
           </p>
         )}
+        {showFailed && (
+          <p role="alert" className="text-sm text-red-700">
+            Could not change whether the dashboard shows the metric. Try again.
+          </p>
+        )}
       </div>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        {!metric.archived && (
+          <label className="mr-2 flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              role="switch"
+              aria-label={`Show on dashboard: ${metric.name}`}
+              checked={shown}
+              // Not disabled while it saves: that would lose the keyboard focus
+              onChange={(event) => {
+                if (show.isPending) return;
+                show.mutate({
+                  path: { metric_id: metric.id },
+                  body: { show_on_dashboard: event.target.checked },
+                });
+              }}
+            />
+            Show on dashboard
+          </label>
+        )}
         {!metric.archived && (
           <button
             type="button"

@@ -8,6 +8,7 @@ import {
 } from "../../client/@tanstack/react-query.gen";
 import { TextField } from "../../components/formFields";
 import { useToday } from "../../lib/today";
+import { CravingMetricField } from "./CravingMetricField";
 import { checkName, checkPastDate, trackerProblemOf } from "./trackerForm";
 
 export function AddTrackerForm() {
@@ -30,12 +31,16 @@ export function AddTrackerForm() {
     },
   });
   const form = useForm({
-    defaultValues: { name: "", started_on: today },
+    defaultValues: { name: "", started_on: today, craving_metric_id: "" },
     onSubmit: ({ value }) => {
       if (saving.current) return;
       saving.current = true;
       create.mutate({
-        body: { name: value.name.trim(), started_on: value.started_on },
+        body: {
+          name: value.name.trim(),
+          started_on: value.started_on,
+          craving_metric_id: value.craving_metric_id || null,
+        },
       });
     },
   });
@@ -83,6 +88,16 @@ export function AddTrackerForm() {
                 hint="It counts as day 1."
                 error={problem?.place === "date" ? problem.message : undefined}
                 required
+              />
+            )}
+          </form.Field>
+          <form.Field name="craving_metric_id">
+            {(field) => (
+              <CravingMetricField
+                field={field}
+                error={
+                  problem?.place === "craving" ? problem.message : undefined
+                }
               />
             )}
           </form.Field>

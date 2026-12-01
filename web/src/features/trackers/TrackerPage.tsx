@@ -1,11 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { listTrackersOptions } from "../../client/@tanstack/react-query.gen";
+import {
+  listMetricsOptions,
+  listTrackersOptions,
+} from "../../client/@tanstack/react-query.gen";
 import type { TrackerOut } from "../../client/types.gen";
 import { LoadError, Loading } from "../../components/LoadError";
 import { NotFound } from "../../components/NotFound";
 import { formatDate } from "../../lib/dates";
+import { nameOf } from "../metrics/metricForm";
 import { EditTrackerForm } from "./EditTrackerForm";
 import { LapseForm } from "./LapseForm";
 import { LapseList } from "./LapseList";
@@ -52,6 +56,9 @@ function TrackerView({ tracker }: { tracker: TrackerOut }) {
             </time>
             {!tracker.active && " · Inactive"}
           </p>
+          {tracker.craving_metric_id !== null && (
+            <CravingMetric metricId={tracker.craving_metric_id} />
+          )}
         </div>
         {!editing && (
           <button
@@ -101,6 +108,19 @@ function TrackerView({ tracker }: { tracker: TrackerOut }) {
         </>
       )}
     </>
+  );
+}
+
+function CravingMetric({ metricId }: { metricId: string }) {
+  const { data } = useQuery(
+    listMetricsOptions({ query: { include_archived: true } }),
+  );
+  const metric = data?.find(({ id }) => id === metricId);
+  if (!metric) return null;
+  return (
+    <p className="text-stone-600 wrap-anywhere">
+      Craving metric: {nameOf(metric)}
+    </p>
   );
 }
 

@@ -89,18 +89,30 @@ interface SelectProps<T extends string> {
   field: FieldState<T>;
   label: string;
   options: Record<T, string>;
+  hint?: string;
+  /** An error of the API, shown when the form has none */
+  error?: string | undefined;
+  required?: boolean;
 }
 
 export function SelectField<T extends string>({
   field,
   label,
   options,
+  hint,
+  error,
+  required = false,
 }: SelectProps<T>) {
   return (
-    <Field label={label}>
+    <Field
+      label={label}
+      error={field.state.meta.errors.find(Boolean) ?? error}
+      {...(hint && { hint })}
+    >
       {(control: ControlProps) => (
         <select
           {...control}
+          required={required}
           value={field.state.value}
           onBlur={field.handleBlur}
           onChange={(event) => {
