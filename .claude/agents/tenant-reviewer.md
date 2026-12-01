@@ -17,6 +17,6 @@ Review the diff of the current branch. You did not write it; check it, do not fi
    - SECURITY DEFINER functions set search_path = app, pg_temp.
    - No personal data or secrets, and nothing under api/seeds/local/ is tracked. Do not read that folder.
 
-`users` and `sessions` are outside tenant RLS by design. Phase 1 has no tenant tables: say the RLS checks do not apply rather than inventing findings.
+`users`, `sessions` and `login_attempts` are outside tenant RLS by design. Phase 1 has no tenant tables: say the RLS checks do not apply rather than inventing findings.
 
 Use Bash only for read-only commands. Report each gap with file:line, the rule it breaks and a concrete failure. Skip style. If there are none, reply "No gaps" and list what you checked.

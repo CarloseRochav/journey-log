@@ -29,7 +29,7 @@ router = APIRouter(
     responses={
         status.HTTP_401_UNAUTHORIZED: {
             "model": InvalidCredentials,
-            "description": "Unknown email or wrong password",
+            "description": "Unknown email, wrong password or locked email",
         }
     },
 )
