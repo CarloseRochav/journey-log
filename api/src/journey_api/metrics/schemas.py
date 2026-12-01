@@ -8,6 +8,7 @@ from journey_api.schemas import NO_NUL, Number, RequestModel
 Key = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{0,62}$")]
 Name = Annotated[str, StringConstraints(max_length=100, pattern=NO_NUL)]
 Unit = Annotated[str, StringConstraints(max_length=30, pattern=NO_NUL)]
+Flag = Annotated[bool, Field(strict=True)]
 Kind = Literal["number", "integer", "boolean", "scale", "duration"]
 Aggregation = Literal["sum", "avg", "min", "max", "count"]
 
@@ -21,6 +22,7 @@ class MetricIn(RequestModel):
     min: Number | None = None
     max: Number | None = None
     default_agg: Aggregation
+    show_on_dashboard: Flag = True
 
 
 class MetricChanges(RequestModel):
@@ -31,10 +33,11 @@ class MetricChanges(RequestModel):
     min: Number | None = None
     max: Number | None = None
     default_agg: Aggregation | None = None
+    show_on_dashboard: Flag | None = None
 
 
 class ArchivedIn(RequestModel):
-    archived: Annotated[bool, Field(strict=True)]
+    archived: Flag
 
 
 class MetricOut(BaseModel):
@@ -47,6 +50,7 @@ class MetricOut(BaseModel):
     max: float | None
     default_agg: Aggregation
     archived: bool
+    show_on_dashboard: bool
 
 
 class KeyExists(BaseModel):

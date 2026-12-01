@@ -3,8 +3,8 @@
 import { type InfiniteData, infiniteQueryOptions, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { archiveMetric, createEntry, createLapse, createTracker, defineMetric, deleteEntry, getEntry, getHealth, getMe, getTrackerStatus, listEntries, listLapses, listMetrics, listTags, listTrackers, logEntry, login, logout, type Options, undoLapse, unvoidLapse, updateEntry, updateLapse, updateMetric, updateTracker, voidLapse } from '../sdk.gen';
-import type { ArchiveMetricData, ArchiveMetricError, ArchiveMetricResponse, CreateEntryData, CreateEntryError, CreateEntryResponse, CreateLapseData, CreateLapseError, CreateLapseResponse, CreateTrackerData, CreateTrackerError, CreateTrackerResponse, DefineMetricData, DefineMetricError, DefineMetricResponse, DeleteEntryData, DeleteEntryError, DeleteEntryResponse, GetEntryData, GetEntryError, GetEntryResponse, GetHealthData, GetHealthError, GetHealthResponse, GetMeData, GetMeError, GetMeResponse, GetTrackerStatusData, GetTrackerStatusError, GetTrackerStatusResponse, ListEntriesData, ListEntriesError, ListEntriesResponse, ListLapsesData, ListLapsesError, ListLapsesResponse, ListMetricsData, ListMetricsError, ListMetricsResponse, ListTagsData, ListTagsError, ListTagsResponse, ListTrackersData, ListTrackersError, ListTrackersResponse, LogEntryData, LogEntryError, LogEntryResponse, LoginData, LoginError, LoginResponse, LogoutData, LogoutError, LogoutResponse, UndoLapseData, UndoLapseError, UndoLapseResponse, UnvoidLapseData, UnvoidLapseError, UnvoidLapseResponse, UpdateEntryData, UpdateEntryError, UpdateEntryResponse, UpdateLapseData, UpdateLapseError, UpdateLapseResponse, UpdateMetricData, UpdateMetricError, UpdateMetricResponse, UpdateTrackerData, UpdateTrackerError, UpdateTrackerResponse, VoidLapseData, VoidLapseError, VoidLapseResponse } from '../types.gen';
+import { archiveMetric, createEntry, createKpi, createLapse, createTracker, defineMetric, deleteEntry, deleteKpi, getEntry, getHealth, getKpiStatus, getMe, getMetricCompare, getMetricSeries, getMetricStreak, getMetricSummary, getTrackerStatus, listEntries, listKpis, listLapses, listMetrics, listTags, listTrackers, logEntry, login, logout, type Options, undoLapse, unvoidLapse, updateEntry, updateKpi, updateLapse, updateMetric, updateTracker, voidLapse } from '../sdk.gen';
+import type { ArchiveMetricData, ArchiveMetricError, ArchiveMetricResponse, CreateEntryData, CreateEntryError, CreateEntryResponse, CreateKpiData, CreateKpiError, CreateKpiResponse, CreateLapseData, CreateLapseError, CreateLapseResponse, CreateTrackerData, CreateTrackerError, CreateTrackerResponse, DefineMetricData, DefineMetricError, DefineMetricResponse, DeleteEntryData, DeleteEntryError, DeleteEntryResponse, DeleteKpiData, DeleteKpiError, DeleteKpiResponse, GetEntryData, GetEntryError, GetEntryResponse, GetHealthData, GetHealthError, GetHealthResponse, GetKpiStatusData, GetKpiStatusError, GetKpiStatusResponse, GetMeData, GetMeError, GetMeResponse, GetMetricCompareData, GetMetricCompareError, GetMetricCompareResponse, GetMetricSeriesData, GetMetricSeriesError, GetMetricSeriesResponse, GetMetricStreakData, GetMetricStreakError, GetMetricStreakResponse, GetMetricSummaryData, GetMetricSummaryError, GetMetricSummaryResponse, GetTrackerStatusData, GetTrackerStatusError, GetTrackerStatusResponse, ListEntriesData, ListEntriesError, ListEntriesResponse, ListKpisData, ListKpisError, ListKpisResponse, ListLapsesData, ListLapsesError, ListLapsesResponse, ListMetricsData, ListMetricsError, ListMetricsResponse, ListTagsData, ListTagsError, ListTagsResponse, ListTrackersData, ListTrackersError, ListTrackersResponse, LogEntryData, LogEntryError, LogEntryResponse, LoginData, LoginError, LoginResponse, LogoutData, LogoutError, LogoutResponse, UndoLapseData, UndoLapseError, UndoLapseResponse, UnvoidLapseData, UnvoidLapseError, UnvoidLapseResponse, UpdateEntryData, UpdateEntryError, UpdateEntryResponse, UpdateKpiData, UpdateKpiError, UpdateKpiResponse, UpdateLapseData, UpdateLapseError, UpdateLapseResponse, UpdateMetricData, UpdateMetricError, UpdateMetricResponse, UpdateTrackerData, UpdateTrackerError, UpdateTrackerResponse, VoidLapseData, VoidLapseError, VoidLapseResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -177,6 +177,165 @@ export const archiveMetricMutation = (options?: Partial<Options<ArchiveMetricDat
     };
     return mutationOptions;
 };
+
+export const getMetricSeriesQueryKey = (options: Options<GetMetricSeriesData>) => createQueryKey('getMetricSeries', options);
+
+/**
+ * Get Metric Series
+ */
+export const getMetricSeriesOptions = (options: Options<GetMetricSeriesData>) => queryOptions<GetMetricSeriesResponse, GetMetricSeriesError, GetMetricSeriesResponse, ReturnType<typeof getMetricSeriesQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getMetricSeries({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getMetricSeriesQueryKey(options)
+});
+
+export const getMetricSummaryQueryKey = (options: Options<GetMetricSummaryData>) => createQueryKey('getMetricSummary', options);
+
+/**
+ * Get Metric Summary
+ */
+export const getMetricSummaryOptions = (options: Options<GetMetricSummaryData>) => queryOptions<GetMetricSummaryResponse, GetMetricSummaryError, GetMetricSummaryResponse, ReturnType<typeof getMetricSummaryQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getMetricSummary({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getMetricSummaryQueryKey(options)
+});
+
+export const getMetricStreakQueryKey = (options: Options<GetMetricStreakData>) => createQueryKey('getMetricStreak', options);
+
+/**
+ * Get Metric Streak
+ */
+export const getMetricStreakOptions = (options: Options<GetMetricStreakData>) => queryOptions<GetMetricStreakResponse, GetMetricStreakError, GetMetricStreakResponse, ReturnType<typeof getMetricStreakQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getMetricStreak({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getMetricStreakQueryKey(options)
+});
+
+export const getMetricCompareQueryKey = (options: Options<GetMetricCompareData>) => createQueryKey('getMetricCompare', options);
+
+/**
+ * Get Metric Compare
+ */
+export const getMetricCompareOptions = (options: Options<GetMetricCompareData>) => queryOptions<GetMetricCompareResponse, GetMetricCompareError, GetMetricCompareResponse, ReturnType<typeof getMetricCompareQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getMetricCompare({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getMetricCompareQueryKey(options)
+});
+
+export const listKpisQueryKey = (options?: Options<ListKpisData>) => createQueryKey('listKpis', options);
+
+/**
+ * List Kpis
+ */
+export const listKpisOptions = (options?: Options<ListKpisData>) => queryOptions<ListKpisResponse, ListKpisError, ListKpisResponse, ReturnType<typeof listKpisQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await listKpis({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: listKpisQueryKey(options)
+});
+
+/**
+ * Create Kpi
+ */
+export const createKpiMutation = (options?: Partial<Options<CreateKpiData>>): UseMutationOptions<CreateKpiResponse, CreateKpiError, Options<CreateKpiData>> => {
+    const mutationOptions: UseMutationOptions<CreateKpiResponse, CreateKpiError, Options<CreateKpiData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await createKpi({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Delete Kpi
+ */
+export const deleteKpiMutation = (options?: Partial<Options<DeleteKpiData>>): UseMutationOptions<DeleteKpiResponse, DeleteKpiError, Options<DeleteKpiData>> => {
+    const mutationOptions: UseMutationOptions<DeleteKpiResponse, DeleteKpiError, Options<DeleteKpiData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await deleteKpi({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Update Kpi
+ */
+export const updateKpiMutation = (options?: Partial<Options<UpdateKpiData>>): UseMutationOptions<UpdateKpiResponse, UpdateKpiError, Options<UpdateKpiData>> => {
+    const mutationOptions: UseMutationOptions<UpdateKpiResponse, UpdateKpiError, Options<UpdateKpiData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await updateKpi({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const getKpiStatusQueryKey = (options: Options<GetKpiStatusData>) => createQueryKey('getKpiStatus', options);
+
+/**
+ * Get Kpi Status
+ */
+export const getKpiStatusOptions = (options: Options<GetKpiStatusData>) => queryOptions<GetKpiStatusResponse, GetKpiStatusError, GetKpiStatusResponse, ReturnType<typeof getKpiStatusQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getKpiStatus({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getKpiStatusQueryKey(options)
+});
 
 export const listEntriesQueryKey = (options?: Options<ListEntriesData>) => createQueryKey('listEntries', options);
 

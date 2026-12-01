@@ -12,10 +12,26 @@ from metrics import WATER
 TRACKERS = "/api/abstinence/trackers"
 TRACKER = {"name": "Private", "started_on": "2026-03-01"}
 
+KPI = {"period": "week", "agg": "sum", "target": 5, "direction": "higher_is_better"}
+
+# Route name -> its required query
+QUERIES = {
+    "get_metric_series": "?bucket=day&from=2026-03-01&to=2026-03-01",
+    "get_metric_summary": "?from=2026-03-01&to=2026-03-01",
+    "get_metric_compare": "?bucket=week",
+}
+
 # Route name -> a valid body
 BODIES: dict[str, object] = {
     "update_metric": {"name": "Taken over"},
     "archive_metric": {"archived": True},
+    "get_metric_series": None,
+    "get_metric_summary": None,
+    "get_metric_streak": None,
+    "get_metric_compare": None,
+    "update_kpi": {"name": "Taken over"},
+    "delete_kpi": None,
+    "get_kpi_status": None,
     "get_entry": None,
     "update_entry": {"entry_date": "2026-04-01", "title": "Taken over", "tags": ["taken"]},
     "delete_entry": None,
@@ -34,11 +50,13 @@ async def test_ids_of_another_user_do_not_exist(a: Session, b: Session) -> None:
     metric = (await a.send("POST", "/api/metrics", WATER)).json()
     body = {"entry_date": "2026-03-01", "title": "Day", "metrics": {metric["id"]: 1}}
     entry = (await a.send("POST", "/api/entries", body)).json()
+    kpi = (await a.send("POST", "/api/kpis", {**KPI, "metric_id": metric["id"]})).json()
     tracker = (await a.send("POST", TRACKERS, TRACKER)).json()
     lapses = f"{TRACKERS}/{tracker['id']}/lapses"
     lapse = (await a.send("POST", lapses, {"lapse_on": "2026-03-01"})).json()
     ids = {
         "/api/metrics/": metric["id"],
+        "/api/kpis/": kpi["id"],
         "/api/entries/": entry["id"],
         f"{TRACKERS}/": tracker["id"],
         "/api/abstinence/lapses/": lapse["id"],
@@ -53,9 +71,12 @@ async def test_ids_of_another_user_do_not_exist(a: Session, b: Session) -> None:
         assert route.name in BODIES, f"add a valid body for {route.name}"
         walked.add(route.name)
         own = next(i for prefix, i in ids.items() if route.path.startswith(prefix))
+        query = QUERIES.get(route.name, "")
         for method in route.methods or set():
             answers = [
-                await b.send(method, re.sub(r"\{[^}]+\}", i, route.path), BODIES[route.name])
+                await b.send(
+                    method, re.sub(r"\{[^}]+\}", i, route.path) + query, BODIES[route.name]
+                )
                 for i in (own, str(uuid4()))
             ]
             for answer in answers:
@@ -65,6 +86,7 @@ async def test_ids_of_another_user_do_not_exist(a: Session, b: Session) -> None:
 
     assert walked == set(BODIES)
     assert metric in (await a.send("GET", "/api/metrics")).json()
+    assert (await a.send("GET", "/api/kpis")).json() == [kpi]
     assert (await a.send("GET", f"/api/entries/{entry['id']}")).json() == entry
     assert (await a.send("GET", TRACKERS)).json() == [tracker]
     assert (await a.send("GET", lapses)).json() == [lapse]
@@ -80,7 +102,9 @@ async def test_unknown_entry_comes_before_its_values(a: Session, b: Session) -> 
 
 
 async def test_lists_have_only_own_rows(a: Session, b: Session) -> None:
-    await a.send("POST", "/api/metrics", WATER)
+    metric = (await a.send("POST", "/api/metrics", WATER)).json()
+    kpi = {**KPI, "metric_id": metric["id"]}
+    assert (await a.send("POST", "/api/kpis", kpi)).status_code == 201
     body = {"entry_date": "2026-03-01", "tags": ["secret"]}
     assert (await a.send("POST", "/api/entries", body)).status_code == 201
     assert (await a.send("POST", TRACKERS, TRACKER)).status_code == 201
@@ -90,6 +114,7 @@ async def test_lists_have_only_own_rows(a: Session, b: Session) -> None:
     for query in ("", "?tag=secret", "?from=2026-03-01&to=2026-03-01"):
         page = (await b.send("GET", f"/api/entries{query}")).json()
         assert page == {"items": [], "next_cursor": None}
+    assert (await b.send("GET", "/api/kpis")).json() == []
     assert (await b.send("GET", "/api/tags")).json() == []
     assert (await b.send("GET", TRACKERS)).json() == []
 

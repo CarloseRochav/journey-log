@@ -15,6 +15,52 @@ export type ArchivedIn = {
 };
 
 /**
+ * CompareOut
+ */
+export type CompareOut = {
+    /**
+     * Current Start
+     */
+    current_start: string;
+    /**
+     * Current End
+     */
+    current_end: string;
+    /**
+     * Current Value
+     */
+    current_value: number | null;
+    /**
+     * Current Samples
+     */
+    current_samples: number;
+    /**
+     * Previous Start
+     */
+    previous_start: string;
+    /**
+     * Previous End
+     */
+    previous_end: string;
+    /**
+     * Previous Value
+     */
+    previous_value: number | null;
+    /**
+     * Previous Samples
+     */
+    previous_samples: number;
+    /**
+     * Delta
+     */
+    delta: number | null;
+    /**
+     * Pct Change
+     */
+    pct_change: number | null;
+};
+
+/**
  * Credentials
  */
 export type Credentials = {
@@ -215,6 +261,16 @@ export type InvalidField = {
 };
 
 /**
+ * InvalidKpi
+ */
+export type InvalidKpi = {
+    /**
+     * Detail
+     */
+    detail: 'invalid_kpi';
+};
+
+/**
  * InvalidMetric
  */
 export type InvalidMetric = {
@@ -222,6 +278,16 @@ export type InvalidMetric = {
      * Detail
      */
     detail: 'invalid_metric';
+};
+
+/**
+ * InvalidRange
+ */
+export type InvalidRange = {
+    /**
+     * Detail
+     */
+    detail: 'invalid_range';
 };
 
 /**
@@ -252,6 +318,152 @@ export type KeyExists = {
      * Detail
      */
     detail: 'key_exists';
+};
+
+/**
+ * KpiChanges
+ *
+ * An absent field keeps its value. Null clears name; others refuse it.
+ */
+export type KpiChanges = {
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Period
+     */
+    period?: 'day' | 'week' | 'month' | null;
+    /**
+     * Agg
+     */
+    agg?: 'sum' | 'avg' | 'min' | 'max' | 'count' | null;
+    /**
+     * Target
+     */
+    target?: number | null;
+    /**
+     * Direction
+     */
+    direction?: 'higher_is_better' | 'lower_is_better' | null;
+};
+
+/**
+ * KpiIn
+ */
+export type KpiIn = {
+    /**
+     * Metric Id
+     */
+    metric_id: string;
+    /**
+     * Name
+     */
+    name?: string;
+    /**
+     * Period
+     */
+    period: 'day' | 'week' | 'month';
+    /**
+     * Agg
+     */
+    agg: 'sum' | 'avg' | 'min' | 'max' | 'count';
+    /**
+     * Target
+     */
+    target: number;
+    /**
+     * Direction
+     */
+    direction: 'higher_is_better' | 'lower_is_better';
+};
+
+/**
+ * KpiOut
+ */
+export type KpiOut = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Metric Id
+     */
+    metric_id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Period
+     */
+    period: 'day' | 'week' | 'month';
+    /**
+     * Agg
+     */
+    agg: 'sum' | 'avg' | 'min' | 'max' | 'count';
+    /**
+     * Target
+     */
+    target: number;
+    /**
+     * Direction
+     */
+    direction: 'higher_is_better' | 'lower_is_better';
+};
+
+/**
+ * KpiStatusOut
+ */
+export type KpiStatusOut = {
+    /**
+     * Kpi Id
+     */
+    kpi_id: string;
+    /**
+     * Metric Id
+     */
+    metric_id: string;
+    /**
+     * Period
+     */
+    period: 'day' | 'week' | 'month';
+    /**
+     * Period Start
+     */
+    period_start: string;
+    /**
+     * Period End
+     */
+    period_end: string;
+    /**
+     * Agg
+     */
+    agg: 'sum' | 'avg' | 'min' | 'max' | 'count';
+    /**
+     * Value
+     */
+    value: number | null;
+    /**
+     * Samples
+     */
+    samples: number;
+    /**
+     * Target
+     */
+    target: number;
+    /**
+     * Direction
+     */
+    direction: 'higher_is_better' | 'lower_is_better';
+    /**
+     * Met
+     */
+    met: boolean | null;
+    /**
+     * Progress
+     */
+    progress: number | null;
 };
 
 /**
@@ -345,6 +557,16 @@ export type LogIn = {
 };
 
 /**
+ * MetricArchived
+ */
+export type MetricArchived = {
+    /**
+     * Detail
+     */
+    detail: 'metric_archived';
+};
+
+/**
  * MetricChanges
  *
  * An absent field keeps its value. Null clears unit, min and max; others refuse it.
@@ -370,6 +592,10 @@ export type MetricChanges = {
      * Default Agg
      */
     default_agg?: 'sum' | 'avg' | 'min' | 'max' | 'count' | null;
+    /**
+     * Show On Dashboard
+     */
+    show_on_dashboard?: boolean | null;
 };
 
 /**
@@ -404,6 +630,10 @@ export type MetricIn = {
      * Default Agg
      */
     default_agg: 'sum' | 'avg' | 'min' | 'max' | 'count';
+    /**
+     * Show On Dashboard
+     */
+    show_on_dashboard?: boolean;
 };
 
 /**
@@ -446,6 +676,10 @@ export type MetricOut = {
      * Archived
      */
     archived: boolean;
+    /**
+     * Show On Dashboard
+     */
+    show_on_dashboard: boolean;
 };
 
 /**
@@ -466,6 +700,24 @@ export type NotFound = {
      * Detail
      */
     detail: 'not_found';
+};
+
+/**
+ * SeriesPoint
+ */
+export type SeriesPoint = {
+    /**
+     * Bucket Start
+     */
+    bucket_start: string;
+    /**
+     * Value
+     */
+    value: number | null;
+    /**
+     * Samples
+     */
+    samples: number;
 };
 
 /**
@@ -495,9 +747,61 @@ export type StatusOut = {
 };
 
 /**
+ * StreakOut
+ */
+export type StreakOut = {
+    /**
+     * Current Days
+     */
+    current_days: number;
+    /**
+     * Longest Days
+     */
+    longest_days: number;
+    /**
+     * Last Day
+     */
+    last_day: string | null;
+};
+
+/**
+ * SummaryOut
+ */
+export type SummaryOut = {
+    /**
+     * Samples
+     */
+    samples: number;
+    /**
+     * Total
+     */
+    total: number | null;
+    /**
+     * Avg
+     */
+    avg: number | null;
+    /**
+     * Min
+     */
+    min: number | null;
+    /**
+     * Max
+     */
+    max: number | null;
+    /**
+     * Latest Date
+     */
+    latest_date: string | null;
+    /**
+     * Latest Value
+     */
+    latest_value: number | null;
+};
+
+/**
  * TrackerChanges
  *
- * An absent field, or null, keeps its value.
+ * An absent field keeps its value. Null does too, but clears craving_metric_id.
  */
 export type TrackerChanges = {
     /**
@@ -512,6 +816,10 @@ export type TrackerChanges = {
      * Active
      */
     active?: boolean | null;
+    /**
+     * Craving Metric Id
+     */
+    craving_metric_id?: string | null;
 };
 
 /**
@@ -540,6 +848,10 @@ export type TrackerIn = {
      * Active
      */
     active?: boolean;
+    /**
+     * Craving Metric Id
+     */
+    craving_metric_id?: string | null;
 };
 
 /**
@@ -562,6 +874,10 @@ export type TrackerOut = {
      * Active
      */
     active: boolean;
+    /**
+     * Craving Metric Id
+     */
+    craving_metric_id: string | null;
 };
 
 /**
@@ -572,6 +888,16 @@ export type UndoExpired = {
      * Detail
      */
     detail: 'undo_expired';
+};
+
+/**
+ * UnknownMetric
+ */
+export type UnknownMetric = {
+    /**
+     * Detail
+     */
+    detail: 'unknown_metric';
 };
 
 /**
@@ -893,6 +1219,387 @@ export type ArchiveMetricResponses = {
 
 export type ArchiveMetricResponse = ArchiveMetricResponses[keyof ArchiveMetricResponses];
 
+export type GetMetricSeriesData = {
+    body?: never;
+    path: {
+        /**
+         * Metric Id
+         */
+        metric_id: string;
+    };
+    query: {
+        /**
+         * Bucket
+         */
+        bucket: 'day' | 'week' | 'month';
+        /**
+         * From
+         */
+        from: string;
+        /**
+         * To
+         */
+        to: string;
+        /**
+         * Agg
+         */
+        agg?: 'sum' | 'avg' | 'min' | 'max' | 'count' | null;
+    };
+    url: '/api/metrics/{metric_id}/series';
+};
+
+export type GetMetricSeriesErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+    /**
+     * Not Found
+     */
+    404: NotFound;
+    /**
+     * Response 422 Get Metric Series
+     *
+     * Unprocessable Content
+     */
+    422: InvalidRequest | InvalidRange;
+};
+
+export type GetMetricSeriesError = GetMetricSeriesErrors[keyof GetMetricSeriesErrors];
+
+export type GetMetricSeriesResponses = {
+    /**
+     * Response Get Metric Series
+     *
+     * Successful Response
+     */
+    200: Array<SeriesPoint>;
+};
+
+export type GetMetricSeriesResponse = GetMetricSeriesResponses[keyof GetMetricSeriesResponses];
+
+export type GetMetricSummaryData = {
+    body?: never;
+    path: {
+        /**
+         * Metric Id
+         */
+        metric_id: string;
+    };
+    query: {
+        /**
+         * From
+         */
+        from: string;
+        /**
+         * To
+         */
+        to: string;
+    };
+    url: '/api/metrics/{metric_id}/summary';
+};
+
+export type GetMetricSummaryErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+    /**
+     * Not Found
+     */
+    404: NotFound;
+    /**
+     * Response 422 Get Metric Summary
+     *
+     * Unprocessable Content
+     */
+    422: InvalidRequest | InvalidRange;
+};
+
+export type GetMetricSummaryError = GetMetricSummaryErrors[keyof GetMetricSummaryErrors];
+
+export type GetMetricSummaryResponses = {
+    /**
+     * Successful Response
+     */
+    200: SummaryOut;
+};
+
+export type GetMetricSummaryResponse = GetMetricSummaryResponses[keyof GetMetricSummaryResponses];
+
+export type GetMetricStreakData = {
+    body?: never;
+    path: {
+        /**
+         * Metric Id
+         */
+        metric_id: string;
+    };
+    query?: {
+        /**
+         * Min Value
+         */
+        min_value?: number | null;
+    };
+    url: '/api/metrics/{metric_id}/streak';
+};
+
+export type GetMetricStreakErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+    /**
+     * Not Found
+     */
+    404: NotFound;
+    /**
+     * Unprocessable Content
+     */
+    422: InvalidRequest;
+};
+
+export type GetMetricStreakError = GetMetricStreakErrors[keyof GetMetricStreakErrors];
+
+export type GetMetricStreakResponses = {
+    /**
+     * Successful Response
+     */
+    200: StreakOut;
+};
+
+export type GetMetricStreakResponse = GetMetricStreakResponses[keyof GetMetricStreakResponses];
+
+export type GetMetricCompareData = {
+    body?: never;
+    path: {
+        /**
+         * Metric Id
+         */
+        metric_id: string;
+    };
+    query: {
+        /**
+         * Bucket
+         */
+        bucket: 'week' | 'month';
+        /**
+         * At
+         */
+        at?: string | null;
+        /**
+         * Agg
+         */
+        agg?: 'sum' | 'avg' | 'min' | 'max' | 'count' | null;
+    };
+    url: '/api/metrics/{metric_id}/compare';
+};
+
+export type GetMetricCompareErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+    /**
+     * Not Found
+     */
+    404: NotFound;
+    /**
+     * Unprocessable Content
+     */
+    422: InvalidRequest;
+};
+
+export type GetMetricCompareError = GetMetricCompareErrors[keyof GetMetricCompareErrors];
+
+export type GetMetricCompareResponses = {
+    /**
+     * Successful Response
+     */
+    200: CompareOut;
+};
+
+export type GetMetricCompareResponse = GetMetricCompareResponses[keyof GetMetricCompareResponses];
+
+export type ListKpisData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/kpis';
+};
+
+export type ListKpisErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+};
+
+export type ListKpisError = ListKpisErrors[keyof ListKpisErrors];
+
+export type ListKpisResponses = {
+    /**
+     * Response List Kpis
+     *
+     * Successful Response
+     */
+    200: Array<KpiOut>;
+};
+
+export type ListKpisResponse = ListKpisResponses[keyof ListKpisResponses];
+
+export type CreateKpiData = {
+    body: KpiIn;
+    path?: never;
+    query?: never;
+    url: '/api/kpis';
+};
+
+export type CreateKpiErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+    /**
+     * Response 422 Create Kpi
+     *
+     * Unprocessable Content
+     */
+    422: InvalidRequest | InvalidKpi | UnknownMetric | MetricArchived;
+};
+
+export type CreateKpiError = CreateKpiErrors[keyof CreateKpiErrors];
+
+export type CreateKpiResponses = {
+    /**
+     * Successful Response
+     */
+    201: KpiOut;
+};
+
+export type CreateKpiResponse = CreateKpiResponses[keyof CreateKpiResponses];
+
+export type DeleteKpiData = {
+    body?: never;
+    path: {
+        /**
+         * Kpi Id
+         */
+        kpi_id: string;
+    };
+    query?: never;
+    url: '/api/kpis/{kpi_id}';
+};
+
+export type DeleteKpiErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+    /**
+     * Not Found
+     */
+    404: NotFound;
+    /**
+     * Unprocessable Content
+     */
+    422: InvalidRequest;
+};
+
+export type DeleteKpiError = DeleteKpiErrors[keyof DeleteKpiErrors];
+
+export type DeleteKpiResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteKpiResponse = DeleteKpiResponses[keyof DeleteKpiResponses];
+
+export type UpdateKpiData = {
+    body: KpiChanges;
+    path: {
+        /**
+         * Kpi Id
+         */
+        kpi_id: string;
+    };
+    query?: never;
+    url: '/api/kpis/{kpi_id}';
+};
+
+export type UpdateKpiErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+    /**
+     * Not Found
+     */
+    404: NotFound;
+    /**
+     * Response 422 Update Kpi
+     *
+     * Unprocessable Content
+     */
+    422: InvalidRequest | InvalidKpi;
+};
+
+export type UpdateKpiError = UpdateKpiErrors[keyof UpdateKpiErrors];
+
+export type UpdateKpiResponses = {
+    /**
+     * Successful Response
+     */
+    200: KpiOut;
+};
+
+export type UpdateKpiResponse = UpdateKpiResponses[keyof UpdateKpiResponses];
+
+export type GetKpiStatusData = {
+    body?: never;
+    path: {
+        /**
+         * Kpi Id
+         */
+        kpi_id: string;
+    };
+    query?: {
+        /**
+         * At
+         */
+        at?: string | null;
+    };
+    url: '/api/kpis/{kpi_id}/status';
+};
+
+export type GetKpiStatusErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+    /**
+     * Not Found
+     */
+    404: NotFound;
+    /**
+     * Unprocessable Content
+     */
+    422: InvalidRequest;
+};
+
+export type GetKpiStatusError = GetKpiStatusErrors[keyof GetKpiStatusErrors];
+
+export type GetKpiStatusResponses = {
+    /**
+     * Successful Response
+     */
+    200: KpiStatusOut;
+};
+
+export type GetKpiStatusResponse = GetKpiStatusResponses[keyof GetKpiStatusResponses];
+
 export type ListEntriesData = {
     body?: never;
     path?: never;
@@ -1204,7 +1911,7 @@ export type CreateTrackerErrors = {
      *
      * Unprocessable Content
      */
-    422: InvalidRequest | DateInFuture;
+    422: InvalidRequest | DateInFuture | UnknownMetric;
 };
 
 export type CreateTrackerError = CreateTrackerErrors[keyof CreateTrackerErrors];
@@ -1250,7 +1957,7 @@ export type UpdateTrackerErrors = {
      *
      * Unprocessable Content
      */
-    422: InvalidRequest | DateInFuture;
+    422: InvalidRequest | DateInFuture | UnknownMetric;
 };
 
 export type UpdateTrackerError = UpdateTrackerErrors[keyof UpdateTrackerErrors];

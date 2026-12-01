@@ -8,12 +8,14 @@ from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
 
 from journey_api.abstinence.router import router as abstinence_router
+from journey_api.analytics.router import router as analytics_router
 from journey_api.auth.router import public_router as auth_public_router
 from journey_api.auth.router import router as auth_router
 from journey_api.config import load_settings
 from journey_api.db import create_pool
 from journey_api.entries.router import router as entries_router
 from journey_api.health.router import router as health_router
+from journey_api.kpis.router import router as kpis_router
 from journey_api.metrics.router import router as metrics_router
 
 
@@ -46,6 +48,8 @@ app.include_router(health_router)
 app.include_router(auth_public_router)
 app.include_router(auth_router)
 app.include_router(metrics_router)
+app.include_router(analytics_router)
+app.include_router(kpis_router)
 app.include_router(entries_router)
 app.include_router(abstinence_router)
 

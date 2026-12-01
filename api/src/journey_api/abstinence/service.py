@@ -27,7 +27,8 @@ async def create_tracker(conn: AsyncConnection, tracker: TrackerIn) -> TrackerOu
 async def update_tracker(
     conn: AsyncConnection, tracker_id: UUID, changes: TrackerChanges
 ) -> TrackerOut | None:
-    payload = Jsonb(changes.model_dump(mode="json"))
+    # An absent craving_metric_id is not null, which clears it
+    payload = Jsonb(changes.model_dump(mode="json", exclude_unset=True))
     return await fetch_optional(
         conn, TrackerOut, "SELECT * FROM app.tracker_update(%s, %s)", tracker_id, payload
     )
