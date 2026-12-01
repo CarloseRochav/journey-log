@@ -253,6 +253,12 @@ The user approved the plan this spec is written from.
 | The dashboard switch is in the row of `/settings/metrics` and saves at once (added in slice 05) | Quicker than opening the edit form for each metric; an archived metric has none, as the dashboard leaves it out |
 | Editing a KPI shows its metric as text, also an archived one (added in slice 05) | `kpi_update` never changes `metric_id`; the KPIs of an archived metric stay editable |
 | A tracker's linked metric stays in its selector after it is archived (added in slice 05) | Otherwise the selector would show "None" for a linked tracker |
+| Both comparisons are on every metric card, whatever the bucket (added in slice 06) | "This month vs last month" is there with the default week bucket |
+| KPI cards and comparisons are of the period of today, whatever the range (added in slice 06) | Their labels say "this week"; the range is for charts and summaries |
+| Without dates in the URL the range is the last 30 days and moves with the date; a range the API would refuse falls back to it (added in slice 06) | A bookmarked `/dashboard` stays current, and an edited URL never breaks the page |
+| Metric and craving charts are bars for `sum` and `count`, else lines; an empty bucket is a gap (added in slice 06) | Amounts start at zero; a day without a value is not a value between its neighbours |
+| Milestones are of the current run, and the progress is the share of the next milestone (added in slice 06) | A lapse starts them again; the longest streak is shown beside them |
+| Each chart can be shown as a table (added in slice 06) | The values can be read without seeing or pointing at the chart |
 | 5-year max span on `metric_series` | Prevents accidental or malicious huge `generate_series` queries |
 | ISO Monday-start weeks | Matches Postgres `date_trunc('week', …)` and `PLAN.md`'s SQL example |
 | Hard-delete KPIs (`kpi_delete`) | KPIs are configuration with no historical child rows; archiving would add unnecessary state |

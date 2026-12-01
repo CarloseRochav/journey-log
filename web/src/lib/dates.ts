@@ -48,3 +48,21 @@ const dateFormat = new Intl.DateTimeFormat(undefined, {
 export function formatDate(date: string): string {
   return dateFormat.format(new Date(`${date}T00:00:00Z`));
 }
+
+const DAY_MS = 86_400_000;
+
+/** A date some days later, or earlier. Undefined outside the years 1 to 9999. */
+export function addDays(date: string, count: number): string | undefined {
+  const time = Date.parse(`${date}T00:00:00Z`) + count * DAY_MS;
+  if (Number.isNaN(new Date(time).getTime())) return undefined;
+  // A year outside 0 to 9999 has a sign and six digits, which isDate refuses
+  const moved = new Date(time).toISOString().slice(0, -14);
+  return isDate(moved) ? moved : undefined;
+}
+
+/** How many days the second date is after the first. */
+export function daysBetween(from: string, to: string): number {
+  return (
+    (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS
+  );
+}
