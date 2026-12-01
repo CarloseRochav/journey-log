@@ -40,7 +40,6 @@ export function DashboardPage() {
     <>
       <h1 className="text-2xl font-semibold">Dashboard</h1>
       <RangeControls
-        key={JSON.stringify(range)}
         range={range}
         bucket={bucket}
         today={today}

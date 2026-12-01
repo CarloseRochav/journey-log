@@ -19,7 +19,6 @@ const BUTTON =
   "rounded border border-stone-300 bg-white px-3 py-1 text-sm aria-pressed:border-stone-900 aria-pressed:bg-stone-900 aria-pressed:text-white";
 
 interface RangeControlsProps {
-  /** The inputs start with it: give a new key when it changes */
   range: Range;
   bucket: Bucket;
   today: string;
@@ -33,6 +32,14 @@ export function RangeControls({
   onChange,
 }: RangeControlsProps) {
   const [problem, setProblem] = useState<string>();
+  // Also when the range stays the same, such as after clearing an end of the default one
+  const [resets, setResets] = useState(0);
+
+  function changeRange(next: DashboardSearch) {
+    setProblem(undefined);
+    setResets((count) => count + 1);
+    onChange(next);
+  }
 
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -40,8 +47,8 @@ export function RangeControls({
       Object.fromEntries(new FormData(event.currentTarget)),
     );
     const found = checkRange(fillRange({ from, to }, today));
-    setProblem(found);
-    if (found === undefined) onChange({ from, to });
+    if (found === undefined) changeRange({ from, to });
+    else setProblem(found);
   }
 
   return (
@@ -59,7 +66,7 @@ export function RangeControls({
                   preset.from === range.from && preset.to === range.to
                 }
                 onClick={() => {
-                  onChange(preset);
+                  changeRange(preset);
                 }}
                 className={BUTTON}
               >
@@ -89,7 +96,11 @@ export function RangeControls({
         onSubmit={submit}
         className="flex flex-col gap-4"
       >
-        <div className="grid gap-4 sm:grid-cols-2">
+        {/* The inputs start again with the range; the buttons keep the focus */}
+        <div
+          key={`${range.from} ${range.to} ${String(resets)}`}
+          className="grid gap-4 sm:grid-cols-2"
+        >
           <Field label="From">
             {(control) => (
               <input

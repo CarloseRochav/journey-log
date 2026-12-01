@@ -60,9 +60,11 @@ export function MetricCard({
 }
 
 function Streak({ metricId }: { metricId: string }) {
-  const streak = useQuery(
-    getMetricStreakOptions({ path: { metric_id: metricId } }),
-  );
+  const streak = useQuery({
+    ...getMetricStreakOptions({ path: { metric_id: metricId } }),
+    // Its day is the API's, so at midnight no key changes
+    refetchInterval: 60_000,
+  });
   // Before the error: a failed refetch keeps the old streak
   if (streak.data) {
     const { current_days, longest_days } = streak.data;
