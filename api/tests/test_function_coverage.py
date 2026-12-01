@@ -5,6 +5,7 @@ compared with the database: pytest collects before migrated_db builds it.
 """
 
 import re
+import secrets
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -130,6 +131,8 @@ CASES: dict[str, list[Case]] = {
     ],
     "app.entry_tags_set(uuid,jsonb)": [
         case(NOT_REFERENCED, lambda w: [w.a.entry, Jsonb(["taken"])]),
+        # Nothing to refuse, but the links of a must stay
+        case(OWN, lambda w: [w.a.entry, Jsonb([])]),
         case(OWN, lambda w: [w.b.entry, Jsonb([w.a.name])]),
     ],
     "app.entry_update(uuid,jsonb)": [
@@ -174,7 +177,11 @@ CASES: dict[str, list[Case]] = {
     "app.period_compare(uuid,text,date,text)": [
         case(NO_ROW, lambda w: [w.a.metric, "week", DAY_A, None])
     ],
-    "app.session_create(bytea)": [case(NOT_UNIQUE, lambda w: [w.a.token_hash])],
+    "app.session_create(bytea)": [
+        case(NOT_UNIQUE, lambda w: [w.a.token_hash]),
+        # Drops expired sessions, but not that of a
+        case(OWN, lambda w: [secrets.token_bytes(32)]),
+    ],
     "app.tags_list()": [case(OWN, lambda w: [])],
     "app.tracker_create(jsonb)": [
         case(OWN, lambda w: [new_tracker(w, name=w.a.name)]),
@@ -244,18 +251,35 @@ def fill(tenants: Tenants, user: Tenant, day: date, name: str, key: str) -> Rows
         voided = new("lapse_create", tracker, Jsonb(lapse))
         new("lapse_void", voided, f"Reason {name}")
 
+        # Not as app.metrics_seed writes it
+        (mood,) = (
+            m for m in query(conn, call("app.metrics_list", [True]), True) if m["key"] == "mood"
+        )
+        new("metric_update", mood["id"], Jsonb({"name": f"Mood {name}"}))
+
     token_hash = new_session(tenants, user)
     return Rows(user, day, name, key, token_hash, metric, entry, kpi, tracker, kept, voided)
 
 
 @pytest.fixture
 def world(migrated_db: TestDatabase, superuser: psycopg.Connection, tenants: Tenants) -> World:
-    return World(
+    world = World(
         db=migrated_db,
         superuser=superuser,
         a=fill(tenants, tenants.a, DAY_A, "of_a", "key_a"),
         b=fill(tenants, tenants.b, DAY_B, "of_b", "key_b"),
     )
+    # For app.session_create and app.metrics_seed to act on
+    expire = b"UPDATE app.sessions SET expires_at = now() - interval '1 hour' WHERE token_hash = %s"
+    remove = b"DELETE FROM app.metric_definitions WHERE key = 'energy' AND user_id = %s"
+    changes: list[tuple[bytes, object]] = [
+        (expire, new_session(tenants, tenants.a)),
+        (remove, tenants.a.id),
+        (remove, tenants.b.id),
+    ]
+    for statement, arg in changes:
+        assert superuser.execute(statement, (arg,)).rowcount == 1
+    return world
 
 
 def snapshot(superuser: psycopg.Connection, user: Tenant) -> dict[str, list[object]]:
