@@ -10,6 +10,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
+from typing import cast
 from uuid import UUID
 
 import psycopg
@@ -298,12 +299,12 @@ def texts(value: object) -> Iterator[str]:
         case Jsonb():
             yield from texts(value.obj)
         case Mapping():
-            for key, item in value.items():  # pyright: ignore[reportUnknownVariableType]
-                yield from texts(key)  # pyright: ignore[reportUnknownArgumentType]
-                yield from texts(item)  # pyright: ignore[reportUnknownArgumentType]
+            for key, item in cast(Mapping[object, object], value).items():
+                yield from texts(key)
+                yield from texts(item)
         case list() | tuple():
-            for item in value:  # pyright: ignore[reportUnknownVariableType]
-                yield from texts(item)  # pyright: ignore[reportUnknownArgumentType]
+            for item in cast(Sequence[object], value):
+                yield from texts(item)
         case bytes():
             yield f"\\x{value.hex()}"
         case datetime() | date():
