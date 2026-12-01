@@ -1,7 +1,9 @@
 import Markdown, { type Components } from "react-markdown";
+import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
 
-const REMARK_PLUGINS = [remarkGfm];
+// Breaks: a line of a journal stays a line, also in entries older than markdown
+const REMARK_PLUGINS = [remarkGfm, remarkBreaks];
 
 // Styled explicitly because Tailwind Preflight resets headings, lists and tables.
 // Never add rehype-raw: raw HTML in entries must render as literal text.
@@ -9,8 +11,18 @@ const COMPONENTS: Components = {
   h1: ({ children }) => (
     <h2 className="mt-5 text-xl font-semibold first:mt-0">{children}</h2>
   ),
-  h2: ({ children }) => (
-    <h2 className="mt-5 text-lg font-semibold first:mt-0">{children}</h2>
+  // The id and class of the heading above footnotes, which is for screen readers only
+  h2: ({ children, id, className }) => (
+    <h2
+      id={id}
+      className={
+        className?.split(/\s+/).includes("sr-only")
+          ? "sr-only"
+          : "mt-5 text-lg font-semibold first:mt-0"
+      }
+    >
+      {children}
+    </h2>
   ),
   h3: ({ children }) => (
     <h3 className="mt-4 text-base font-semibold first:mt-0">{children}</h3>
@@ -27,24 +39,27 @@ const COMPONENTS: Components = {
     </h6>
   ),
   p: ({ children }) => <p className="leading-relaxed">{children}</p>,
-  ul: ({ children, className }) => {
-    const isTaskList = className?.split(/\s+/).includes("contains-task-list");
-    return (
-      <ul
-        className={
-          isTaskList ? "list-none space-y-1 pl-0" : "list-disc space-y-1 pl-6"
-        }
-      >
-        {children}
-      </ul>
-    );
-  },
+  ul: ({ children }) => (
+    <ul className="list-disc space-y-1 pl-6">{children}</ul>
+  ),
   ol: ({ children, start }) => (
     <ol start={start} className="list-decimal space-y-1 pl-6">
       {children}
     </ol>
   ),
-  li: ({ children, className }) => <li className={className}>{children}</li>,
+  // The checkbox of a task takes the place of its marker. Footnotes link to the id.
+  li: ({ children, id, className }) => (
+    <li
+      id={id}
+      className={
+        className?.split(/\s+/).includes("task-list-item")
+          ? "-ml-6 list-none"
+          : undefined
+      }
+    >
+      {children}
+    </li>
+  ),
   input: ({ type, checked, disabled }) => {
     if (type !== "checkbox") return null;
     return (
@@ -53,6 +68,7 @@ const COMPONENTS: Components = {
         checked={Boolean(checked)}
         disabled={disabled ?? true}
         readOnly
+        aria-label={checked ? "Done" : "Not done"}
         className="mr-2 align-middle accent-stone-800"
       />
     );
@@ -73,12 +89,24 @@ const COMPONENTS: Components = {
       {children}
     </pre>
   ),
-  a: ({ href, title, children }) => {
+  // Never loaded: the server of an image would learn when the entry is read
+  img: ({ alt }) => <>{alt}</>,
+  a: ({
+    href,
+    title,
+    children,
+    id,
+    "aria-label": ariaLabel,
+    "aria-describedby": ariaDescribedBy,
+  }) => {
     const safeHref = href || undefined;
     const external = safeHref !== undefined && /^https?:\/\//i.test(safeHref);
     return (
       <a
+        id={id}
         href={safeHref}
+        aria-label={ariaLabel}
+        aria-describedby={ariaDescribedBy}
         title={title}
         target={external ? "_blank" : undefined}
         rel={external ? "noopener noreferrer" : undefined}

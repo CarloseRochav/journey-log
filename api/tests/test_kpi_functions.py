@@ -1,6 +1,7 @@
 from collections.abc import Iterator
 from datetime import date
 from decimal import Decimal
+from pathlib import Path
 from uuid import UUID, uuid4
 
 import psycopg
@@ -9,9 +10,12 @@ from psycopg.errors import ForeignKeyViolation, InsufficientPrivilege
 from psycopg.rows import DictRow
 from psycopg.types.json import Jsonb
 
+from concurrency import race
 from conftest import Tenant, Tenants, TestDatabase, create_user, raises_code
 from database import rebuild_database, upgrade, upgrade_to_head
 from metrics import archive, define, query, set_user
+
+FUNCTIONS_AT_0007 = Path(__file__).with_name("functions_at_0007.sql")
 
 
 def create(conn: psycopg.Connection, metric_id: UUID | str, **fields: object) -> DictRow:
@@ -156,6 +160,21 @@ def test_unknown_and_archived_metrics_are_rejected(tenants: Tenants) -> None:
         assert delete(conn, kpi["id"]) is True
 
 
+def test_create_waits_for_archiving(tenants: Tenants, superuser: psycopg.Connection) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        water = define(conn)["id"]
+
+    result = race(
+        superuser,
+        tenants,
+        lambda conn: archive(conn, water, True),
+        lambda conn: create(conn, water),
+    )
+
+    with raises_code("JL422", "metric_archived"):
+        result.result()
+
+
 INVALID_FIELDS: list[dict[str, object]] = [
     {"period": "year"},
     {"period": None},
@@ -279,36 +298,14 @@ def test_upgrade_from_0007_preserves_existing_rows_and_replaces_functions(
     db = database_at_0007
     with psycopg.connect(db.owner_url, autocommit=True) as owner:
         user = create_user(owner, "existing@example.com")
-        # Install the 0007 (pre-0008) function signatures to match an existing database at 0007
+        # The files that 0004 to 0007 apply are those of 0008 by now
         owner.execute(
-            """
-            DROP FUNCTION app.metrics_list(boolean);
-            CREATE FUNCTION app.metrics_list(p_include_archived boolean)
-            RETURNS TABLE (
-              id uuid, key text, name text, unit text, kind text,
-              min numeric, max numeric, default_agg text, archived boolean
-            )
-            LANGUAGE sql STABLE SECURITY DEFINER SET search_path = app, pg_temp
-            AS $$
-              SELECT m.id, m.key, m.name, m.unit, m.kind, m.min, m.max, m.default_agg, m.archived
-              FROM app.metric_definitions m
-              WHERE p_include_archived OR NOT m.archived
-              ORDER BY m.name, m.key
-            $$;
-            GRANT EXECUTE ON FUNCTION app.metrics_list(boolean) TO journey_api;
-
-            DROP FUNCTION app.trackers_list();
-            CREATE FUNCTION app.trackers_list()
-            RETURNS TABLE (id uuid, name text, started_on date, active boolean)
-            LANGUAGE sql STABLE SECURITY DEFINER SET search_path = app, pg_temp
-            AS $$
-              SELECT t.id, t.name, t.started_on, t.active
-              FROM app.abstinence_trackers t
-              ORDER BY t.name
-            $$;
-            GRANT EXECUTE ON FUNCTION app.trackers_list() TO journey_api;
-            """
+            "DROP FUNCTION app.metric_define(jsonb), app.metric_update(uuid, jsonb),"
+            " app.metric_archive(uuid, boolean), app.metrics_list(boolean),"
+            " app.metric_upsert(jsonb), app.tracker_create(jsonb),"
+            " app.tracker_update(uuid, jsonb), app.trackers_list(), app.tracker_upsert(jsonb)"
         )
+        owner.execute(FUNCTIONS_AT_0007.read_bytes())
         with owner.transaction():
             set_user(owner, user.id)
             owner.execute(
@@ -324,7 +321,9 @@ def test_upgrade_from_0007_preserves_existing_rows_and_replaces_functions(
                 """
             )
 
+    assert_0007_is_in_place(db)
     upgrade_to_head(db.owner_url)
+    upgraded = functions(db)
 
     tenants = Tenants(user, Tenant(id=uuid4(), email=""), api_url=db.api_url)
     with tenants.as_user(user) as conn:
@@ -338,3 +337,29 @@ def test_upgrade_from_0007_preserves_existing_rows_and_replaces_functions(
 
         kpi = create(conn, reading["id"], name="Daily reading", period="day", agg="sum", target=20)
         assert listed(conn) == [kpi]
+
+    # The same definitions and grants as a database built from zero
+    rebuild_database(db.superuser_url)
+    upgrade_to_head(db.owner_url)
+    assert upgraded == functions(db)
+
+
+def functions(db: TestDatabase) -> list[DictRow]:
+    with psycopg.connect(db.owner_url) as conn:
+        return query(
+            conn,
+            b"""
+            SELECT p.oid::regprocedure::text AS name, pg_get_functiondef(p.oid) AS definition,
+              p.proacl::text AS grants
+            FROM pg_proc p
+            WHERE p.pronamespace = 'app'::regnamespace
+            ORDER BY name
+            """,
+        )
+
+
+def assert_0007_is_in_place(db: TestDatabase) -> None:
+    """None of the functions returns what 0008 adds."""
+    for function in functions(db):
+        assert "show_on_dashboard" not in function["definition"], function["name"]
+        assert "craving_metric_id" not in function["definition"], function["name"]

@@ -33,7 +33,7 @@ All new tables are tenant tables made from `api/sql/templates/tenant_table.sql`:
 ### Rules that are easy to break
 
 - **Changing `RETURNS TABLE` on functions applied by merged migrations.** Adding `show_on_dashboard` and `craving_metric_id` changes the return columns of `metrics_list`, `metric_define`, `metric_update`, `metric_archive`, `trackers_list`, `tracker_create` and `tracker_update`. Merged migrations `0004` and `0006` execute those files during a rebuild from zero, before `0008` adds the columns. To keep one file per function and make both a clean rebuild and a `0007 → 0008` upgrade succeed:
-  - `metrics_list.sql` and `trackers_list.sql` switch from `LANGUAGE sql` to `LANGUAGE plpgsql`, so column references are resolved at runtime rather than at `CREATE FUNCTION` time (the other five are already PL/pgSQL).
+  - `metrics_list.sql`, `metric_archive.sql` and `trackers_list.sql` switch from `LANGUAGE sql` to `LANGUAGE plpgsql`, so column references are resolved at runtime rather than at `CREATE FUNCTION` time (the other four are already PL/pgSQL).
   - Each changed function file starts with `DROP FUNCTION IF EXISTS …;` before `CREATE FUNCTION`, because `CREATE OR REPLACE FUNCTION` cannot change an existing `RETURNS TABLE` column list on an existing database.
   - Migration `0008` adds the columns first, then re-applies the changed function files.
   - Slice `02` tests both a rebuild from zero and an upgrade from `0007` to `0008` with existing rows.
@@ -99,7 +99,7 @@ Error reporting keeps the phase 3 rule: errors name the place in the file (`abst
 ### Web
 
 - **New dependencies:**
-  - Slice `01`: `react-markdown`, `remark-gfm` (never `rehype-raw`); `vitest`, `jsdom`, `@testing-library/react` (wired into `just check`).
+  - Slice `01`: `react-markdown`, `remark-gfm`, `remark-breaks` (never `rehype-raw`); `vitest`, `jsdom`, `@testing-library/react` (wired into `just check`).
   - Slice `06`: `recharts`.
 - **Entry page (`/entries/$id`):** Read view rendering markdown (GFM tables, task lists, links, code blocks; raw HTML disabled so `<script>` renders as text), with an Edit button toggling to the existing editor.
 - **Navigation (`_authed.tsx`):** Add `Dashboard` (`/dashboard`) and `KPIs` (`/settings/kpis`, or under Settings alongside Metrics).
@@ -122,7 +122,7 @@ One GitHub issue, one branch and one PR each, in order. Each depends on the one 
 
 **Branch** `phase-4/01-entry-markdown` · **Depends on** phase 3 (`#34`) · **Issue** `#37`
 
-- Add `react-markdown` and `remark-gfm` (no `rehype-raw`).
+- Add `react-markdown`, `remark-gfm` and `remark-breaks` (no `rehype-raw`).
 - Add a read view to `/entries/$id` with an Edit toggle; keep `/entries/new` opening directly in edit mode.
 - Add Vitest with a DOM environment (`jsdom` + `@testing-library/react`) to `web/` and run it in `just _check-web` (so `just check` and CI run web tests on every PR).
 
@@ -137,7 +137,7 @@ One GitHub issue, one branch and one PR each, in order. Each depends on the one 
 
 **Branch** `phase-4/02-kpis-schema` · **Depends on** 01
 
-- Migration `0008`: `app.kpis` table (with RLS + `FORCE RLS` + `tenant_isolation` + composite FK), `metric_definitions.show_on_dashboard`, `abstinence_trackers.craving_metric_id` (with composite FK), KPI CRUD functions (`kpi_create`, `kpi_update`, `kpi_delete`, `kpis_list`), updated metric and tracker functions (`DROP FUNCTION IF EXISTS` + PL/pgSQL for `metrics_list`/`trackers_list`), and `seed-local` support for `craving_metric_key` (upserting metrics before trackers) and `show_on_dashboard`.
+- Migration `0008`: `app.kpis` table (with RLS + `FORCE RLS` + `tenant_isolation` + composite FK), `metric_definitions.show_on_dashboard`, `abstinence_trackers.craving_metric_id` (with composite FK), KPI CRUD functions (`kpi_create`, `kpi_update`, `kpi_delete`, `kpis_list`), updated metric and tracker functions (`DROP FUNCTION IF EXISTS` + PL/pgSQL for `metrics_list`/`metric_archive`/`trackers_list`), and `seed-local` support for `craving_metric_key` (upserting metrics before trackers) and `show_on_dashboard`.
 
 **Verify** (pytest, against the real database)
 
@@ -238,7 +238,9 @@ The user approved the plan this spec is written from.
 | Decision | Reasoning |
 | --- | --- |
 | Reuse `#37` as slice `04-01` | Putting entry markdown + Vitest first makes the web test runner available to every subsequent Phase 4 UI slice |
-| Switch `metrics_list.sql` and `trackers_list.sql` to PL/pgSQL with `DROP FUNCTION IF EXISTS` | Keeps one file per function while allowing both a clean rebuild from zero and an in-place `0007 → 0008` upgrade |
+| Switch `metrics_list.sql`, `metric_archive.sql` and `trackers_list.sql` to PL/pgSQL with `DROP FUNCTION IF EXISTS` | Keeps one file per function while allowing both a clean rebuild from zero and an in-place `0007 → 0008` upgrade |
+| Line breaks in entry bodies are kept (`remark-breaks`; added after slice 02) | Plain markdown joins lines, which changed how entries written before it look |
+| Images in entry bodies are not loaded; their alt text shows (added after slice 02) | Not needed for now, and the server of an image would learn when an entry is read |
 | `seed-local` upserts metrics before trackers | Allows `craving_metric_key` to reference a craving metric defined in the same `personal.toml` |
 | `metric_streak` counts today or yesterday as an active streak | Prevents a streak from appearing broken at `0` every morning before the user logs today's entry |
 | `kpi_status.met` is `NULL` when `samples = 0` | Lets the UI distinguish "no data yet in this period" from "goal missed" |
