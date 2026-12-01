@@ -829,6 +829,25 @@ def test_rows_of_another_user_cannot_be_referenced(
         transaction.execute(statement.encode(), ids)
 
 
+def test_entry_metrics_check_sees_every_write(
+    transaction: psycopg.Connection, tenants: Tenants, ids: dict[str, UUID]
+) -> None:
+    """Also one that goes around app.entry_metrics_set."""
+    set_user(transaction, tenants.b.id)
+    row = {**ids, "metric_b": new_metric(transaction, "integer", min=0, max=20)}
+    insert = (
+        b"INSERT INTO app.entry_metrics (entry_id, metric_id, value)"
+        b" VALUES (%(entry_b)s, %(metric_b)s, %(value)s)"
+    )
+    for value in (-1, 21, 1.5):
+        with raises_code("JL422", "invalid_value"), transaction.transaction():
+            transaction.execute(insert, {**row, "value": value})
+
+    transaction.execute(insert, {**row, "value": 20})
+    with raises_code("JL422", "invalid_value"):
+        transaction.execute("UPDATE app.entry_metrics SET value = 21")
+
+
 def test_trigger_does_not_find_a_metric_of_another_user(
     transaction: psycopg.Connection, tenants: Tenants, ids: dict[str, UUID]
 ) -> None:
