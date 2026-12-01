@@ -68,6 +68,9 @@ function AuthedLayout() {
           <Link to="/" className="underline">
             Today
           </Link>
+          <Link to="/dashboard" className="underline">
+            Dashboard
+          </Link>
           <Link to="/entries" className="underline">
             Entries
           </Link>
