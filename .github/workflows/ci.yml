@@ -64,7 +64,7 @@ jobs:
               <<< "$ACCEPTANCE_PASSWORD"
           done
 
-      - name: Session and journal through nginx
+      - name: Session, journal and analytics through nginx
         run: bash .github/scripts/acceptance.sh http://localhost:8080
 
       - name: Logs
