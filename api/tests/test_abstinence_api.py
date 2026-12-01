@@ -15,6 +15,7 @@ from conftest import (
     declared_models,
     new_token,
 )
+from metrics import WATER
 
 TRACKERS = "/api/abstinence/trackers"
 LAPSES = "/api/abstinence/lapses"
@@ -59,7 +60,13 @@ async def status(user: Session, tracker: object) -> dict[str, object]:
 async def test_create_list_and_update(a: Session) -> None:
     tracker = await create(a, " Sugar\n")
     path = f"{TRACKERS}/{tracker['id']}"
-    assert tracker == {"id": tracker["id"], "name": "Sugar", "started_on": START, "active": True}
+    assert tracker == {
+        "id": tracker["id"],
+        "name": "Sugar",
+        "started_on": START,
+        "active": True,
+        "craving_metric_id": None,
+    }
 
     changed = {**tracker, "name": "Sweets", "active": False}
     response = await a.send("PATCH", path, {"name": " Sweets", "active": False})
@@ -69,6 +76,36 @@ async def test_create_list_and_update(a: Session) -> None:
     response = await a.send("PATCH", path, {"started_on": PAST})
     assert answer(response) == (200, {**changed, "started_on": PAST})
     assert (await a.send("GET", TRACKERS)).json() == [{**changed, "started_on": PAST}]
+
+
+async def test_craving_metric(a: Session) -> None:
+    metric = (await a.send("POST", "/api/metrics", WATER)).json()["id"]
+    tracker = await create(a, craving_metric_id=metric)
+    path = f"{TRACKERS}/{tracker['id']}"
+    assert tracker["craving_metric_id"] == metric
+    assert (await a.send("GET", TRACKERS)).json() == [tracker]
+
+    # Kept by a change of something else, cleared by null
+    for body in ({}, {"name": "Sugar"}, {"active": None}):
+        assert answer(await a.send("PATCH", path, body)) == (200, tracker)
+    for value in (None, metric):
+        response = await a.send("PATCH", path, {"craving_metric_id": value})
+        assert answer(response) == (200, {**tracker, "craving_metric_id": value})
+
+
+async def test_craving_metric_of_another_user_is_unknown(a: Session, b: Session) -> None:
+    foreign = (await a.send("POST", "/api/metrics", WATER)).json()["id"]
+    tracker = await create(b)
+
+    for metric in (foreign, str(uuid4())):
+        link = {"craving_metric_id": metric}
+        body = {"name": "Other", "started_on": START, **link}
+        for response in (
+            await b.send("POST", TRACKERS, body),
+            await b.send("PATCH", f"{TRACKERS}/{tracker['id']}", link),
+        ):
+            assert answer(response) == (422, {"detail": "unknown_metric"})
+    assert (await b.send("GET", TRACKERS)).json() == [tracker]
 
 
 async def test_status_lapse_void_and_undo(a: Session) -> None:
@@ -217,6 +254,7 @@ UNUSABLE_DATES = [b'"2026-02-30"', b'"infinity"', b'"x"', b"true", b'"-0001-01-0
         *(("name", value) for value in UNUSABLE_NAMES),
         *(("started_on", value) for value in UNUSABLE_DATES),
         *(("active", value) for value in (b"1", b'"true"')),
+        *(("craving_metric_id", value) for value in (b"1", b'"x"', b'""')),
         ("id", b'"x"'),
     ],
 )
@@ -309,8 +347,11 @@ def test_errors_are_declared() -> None:
     for operation, codes in conflicts.items():
         assert declared_details(operation, 409) == codes
         if operation != "undo_lapse":
-            assert declared_models(operation, 422) == {"InvalidRequest", "DateInFuture"}
-            assert declared_details(operation, 422) == {"date_in_future"}
+            tracker = operation in {"create_tracker", "update_tracker"}
+            models = {"UnknownMetric"} if tracker else set[str]()
+            assert declared_models(operation, 422) == {"InvalidRequest", "DateInFuture"} | models
+            details = {"unknown_metric"} if tracker else set[str]()
+            assert declared_details(operation, 422) == {"date_in_future"} | details
     assert declared_models("void_lapse", 422) == {"InvalidRequest"}
     with_id = {"update_tracker", "get_tracker_status", "list_lapses", "create_lapse"}
     with_id |= {"update_lapse", "void_lapse", "unvoid_lapse", "undo_lapse"}

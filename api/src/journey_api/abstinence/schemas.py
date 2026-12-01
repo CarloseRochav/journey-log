@@ -19,14 +19,16 @@ class TrackerIn(RequestModel):
     name: Name
     started_on: date
     active: Active = True
+    craving_metric_id: UUID | None = None
 
 
 class TrackerChanges(RequestModel):
-    """An absent field, or null, keeps its value."""
+    """An absent field keeps its value. Null does too, but clears craving_metric_id."""
 
     name: Name | None = None
     started_on: date | None = None
     active: Active | None = None
+    craving_metric_id: UUID | None = None
 
 
 class TrackerOut(BaseModel):
@@ -34,6 +36,7 @@ class TrackerOut(BaseModel):
     name: str
     started_on: date
     active: bool
+    craving_metric_id: UUID | None
 
 
 class StatusOut(BaseModel):

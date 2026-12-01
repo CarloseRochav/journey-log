@@ -19,7 +19,7 @@ from journey_api.abstinence.schemas import (
 )
 from journey_api.auth.deps import DbConn, current_user
 from journey_api.auth.schemas import NOT_AUTHENTICATED
-from journey_api.schemas import InvalidRequest, NotFound
+from journey_api.schemas import InvalidRequest, NotFound, UnknownMetric
 
 router = APIRouter(
     prefix="/api/abstinence",
@@ -39,7 +39,9 @@ async def list_trackers(conn: DbConn) -> list[TrackerOut]:
     status_code=status.HTTP_201_CREATED,
     responses={
         status.HTTP_409_CONFLICT: {"model": TrackerExists},
-        status.HTTP_422_UNPROCESSABLE_CONTENT: {"model": InvalidRequest | DateInFuture},
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {
+            "model": InvalidRequest | DateInFuture | UnknownMetric
+        },
     },
 )
 async def create_tracker(tracker: TrackerIn, conn: DbConn) -> TrackerOut:
@@ -51,7 +53,9 @@ async def create_tracker(tracker: TrackerIn, conn: DbConn) -> TrackerOut:
     responses={
         status.HTTP_404_NOT_FOUND: {"model": NotFound},
         status.HTTP_409_CONFLICT: {"model": TrackerExists | LapseBeforeStart},
-        status.HTTP_422_UNPROCESSABLE_CONTENT: {"model": InvalidRequest | DateInFuture},
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {
+            "model": InvalidRequest | DateInFuture | UnknownMetric
+        },
     },
 )
 async def update_tracker(tracker_id: UUID, changes: TrackerChanges, conn: DbConn) -> TrackerOut:

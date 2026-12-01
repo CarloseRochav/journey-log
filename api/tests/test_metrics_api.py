@@ -25,7 +25,7 @@ async def keys(user: Session, query: str = "") -> set[str]:
 async def test_define_and_list(a: Session) -> None:
     metric = await define(a)
 
-    assert metric == {**WATER, "id": metric["id"], "archived": False}
+    assert metric == {**WATER, "id": metric["id"], "archived": False, "show_on_dashboard": True}
     listed = (await a.send("GET", METRICS)).json()
     assert metric in listed
     # Those of a new user are there too
@@ -56,6 +56,18 @@ async def test_update_changes_what_it_is_given(a: Session) -> None:
     response = await a.send("PATCH", path, {})
     assert response.status_code == 200
     assert response.json()["name"] == "Glasses"
+
+
+async def test_show_on_dashboard(a: Session) -> None:
+    metric = await define(a, show_on_dashboard=False)
+    path = f"{METRICS}/{metric['id']}"
+    assert metric["show_on_dashboard"] is False
+
+    for change, expected in (({"name": "Glasses"}, False), ({"show_on_dashboard": True}, True)):
+        response = await a.send("PATCH", path, change)
+        assert (response.status_code, response.json()["show_on_dashboard"]) == (200, expected)
+    response = await a.send("PUT", f"{path}/archived", {"archived": True})
+    assert response.json()["show_on_dashboard"] is True
 
 
 async def test_archive_and_restore(a: Session) -> None:
@@ -106,7 +118,9 @@ async def test_invalid_metric(a: Session, changes: dict[str, object]) -> None:
     assert metric in (await a.send("GET", METRICS)).json()
 
 
-@pytest.mark.parametrize("change", [{"name": None}, {"default_agg": None}, {"min": 21}])
+@pytest.mark.parametrize(
+    "change", [{"name": None}, {"default_agg": None}, {"min": 21}, {"show_on_dashboard": None}]
+)
 async def test_invalid_change(a: Session, change: dict[str, object]) -> None:
     metric = await define(a)
 
@@ -126,6 +140,8 @@ async def test_invalid_change(a: Session, change: dict[str, object]) -> None:
         ("unit", b'"a\\ud800"'),
         ("unit", b'"%s"' % (b"a" * 31)),
         ("default_agg", b'"median"'),
+        ("show_on_dashboard", b"1"),
+        ("show_on_dashboard", b'"true"'),
         *(
             (limit, value)
             for limit in ("min", "max")
@@ -179,6 +195,7 @@ async def test_key_and_kind_cannot_change(a: Session, field: str) -> None:
         {"kind": None},
         {"name": None},
         {"default_agg": None},
+        {"show_on_dashboard": None},
     ],
 )
 async def test_unusable_definition(a: Session, changes: dict[str, object]) -> None:

@@ -79,10 +79,10 @@ All routes live under authenticated routers (`Depends(current_user)`), so the ex
 | `GET /api/kpis`, `POST /api/kpis` | 200, 201 | 422 (`unknown_metric`, `metric_archived`, `invalid_kpi`) |
 | `PATCH /api/kpis/{id}`, `DELETE /api/kpis/{id}` | 200, 204 | 404, 422 |
 | `GET /api/kpis/{id}/status?at=YYYY-MM-DD` | 200 | 404, 422 |
-| `GET /api/metrics/{id}/series?bucket=week&from=…&to=…&agg=…` | 200 | 404, 422 (`invalid_range`, `invalid_bucket`) |
+| `GET /api/metrics/{id}/series?bucket=week&from=…&to=…&agg=…` | 200 | 404, 422 (`invalid_range`) |
 | `GET /api/metrics/{id}/summary?from=…&to=…` | 200 | 404, 422 (`invalid_range`) |
 | `GET /api/metrics/{id}/streak?min_value=…` | 200 | 404, 422 |
-| `GET /api/metrics/{id}/compare?bucket=month&at=…&agg=…` | 200 | 404, 422 (`invalid_bucket`) |
+| `GET /api/metrics/{id}/compare?bucket=month&at=…&agg=…` | 200 | 404, 422 |
 
 Updated payloads on existing routes:
 - `GET /api/metrics`, `POST /api/metrics`, `PATCH /api/metrics/{id}`, `PUT /api/metrics/{id}/archived` include `show_on_dashboard: bool` (optional on create/patch, default `true` on create).
@@ -245,6 +245,9 @@ The user approved the plan this spec is written from.
 | `invalid_agg` for an unsupported `agg` (added in slice 03) | Without it a typo would silently return nulls or an average |
 | `metric_streak` leaves out days after today (added in slice 03) | An entry dated tomorrow, logged ahead or before a move west, would otherwise turn an active streak into `0` |
 | Averages are rounded to 2 places everywhere; `met`, `progress`, `delta` and `pct_change` use the rounded value (added in slice 03) | A card never contradicts the number it shows |
+| `bucket`, `agg`, `period` and `direction` are `Literal`s in the API (added in slice 04) | As in phase 3: the client gets typed unions. A bad one is a `422` of the request validation, so `invalid_bucket` and `invalid_agg` never leave the API |
+| `at` is limited to the years 2 to 9998 in the API (added in slice 04) | Around the first and last years of a `date`, the edge of a period is a day Python cannot hold, which would be a `500` |
+| A result too large for JSON numbers is `null` (added in slice 04) | Only sums and ratios of values around `1e308` get there |
 | 5-year max span on `metric_series` | Prevents accidental or malicious huge `generate_series` queries |
 | ISO Monday-start weeks | Matches Postgres `date_trunc('week', …)` and `PLAN.md`'s SQL example |
 | Hard-delete KPIs (`kpi_delete`) | KPIs are configuration with no historical child rows; archiving would add unnecessary state |

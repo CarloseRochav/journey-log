@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { ArchiveMetricData, ArchiveMetricErrors, ArchiveMetricResponses, CreateEntryData, CreateEntryErrors, CreateEntryResponses, CreateLapseData, CreateLapseErrors, CreateLapseResponses, CreateTrackerData, CreateTrackerErrors, CreateTrackerResponses, DefineMetricData, DefineMetricErrors, DefineMetricResponses, DeleteEntryData, DeleteEntryErrors, DeleteEntryResponses, GetEntryData, GetEntryErrors, GetEntryResponses, GetHealthData, GetHealthErrors, GetHealthResponses, GetMeData, GetMeErrors, GetMeResponses, GetTrackerStatusData, GetTrackerStatusErrors, GetTrackerStatusResponses, ListEntriesData, ListEntriesErrors, ListEntriesResponses, ListLapsesData, ListLapsesErrors, ListLapsesResponses, ListMetricsData, ListMetricsErrors, ListMetricsResponses, ListTagsData, ListTagsErrors, ListTagsResponses, ListTrackersData, ListTrackersErrors, ListTrackersResponses, LogEntryData, LogEntryErrors, LogEntryResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutErrors, LogoutResponses, UndoLapseData, UndoLapseErrors, UndoLapseResponses, UnvoidLapseData, UnvoidLapseErrors, UnvoidLapseResponses, UpdateEntryData, UpdateEntryErrors, UpdateEntryResponses, UpdateLapseData, UpdateLapseErrors, UpdateLapseResponses, UpdateMetricData, UpdateMetricErrors, UpdateMetricResponses, UpdateTrackerData, UpdateTrackerErrors, UpdateTrackerResponses, VoidLapseData, VoidLapseErrors, VoidLapseResponses } from './types.gen';
+import type { ArchiveMetricData, ArchiveMetricErrors, ArchiveMetricResponses, CreateEntryData, CreateEntryErrors, CreateEntryResponses, CreateKpiData, CreateKpiErrors, CreateKpiResponses, CreateLapseData, CreateLapseErrors, CreateLapseResponses, CreateTrackerData, CreateTrackerErrors, CreateTrackerResponses, DefineMetricData, DefineMetricErrors, DefineMetricResponses, DeleteEntryData, DeleteEntryErrors, DeleteEntryResponses, DeleteKpiData, DeleteKpiErrors, DeleteKpiResponses, GetEntryData, GetEntryErrors, GetEntryResponses, GetHealthData, GetHealthErrors, GetHealthResponses, GetKpiStatusData, GetKpiStatusErrors, GetKpiStatusResponses, GetMeData, GetMeErrors, GetMeResponses, GetMetricCompareData, GetMetricCompareErrors, GetMetricCompareResponses, GetMetricSeriesData, GetMetricSeriesErrors, GetMetricSeriesResponses, GetMetricStreakData, GetMetricStreakErrors, GetMetricStreakResponses, GetMetricSummaryData, GetMetricSummaryErrors, GetMetricSummaryResponses, GetTrackerStatusData, GetTrackerStatusErrors, GetTrackerStatusResponses, ListEntriesData, ListEntriesErrors, ListEntriesResponses, ListKpisData, ListKpisErrors, ListKpisResponses, ListLapsesData, ListLapsesErrors, ListLapsesResponses, ListMetricsData, ListMetricsErrors, ListMetricsResponses, ListTagsData, ListTagsErrors, ListTagsResponses, ListTrackersData, ListTrackersErrors, ListTrackersResponses, LogEntryData, LogEntryErrors, LogEntryResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutErrors, LogoutResponses, UndoLapseData, UndoLapseErrors, UndoLapseResponses, UnvoidLapseData, UnvoidLapseErrors, UnvoidLapseResponses, UpdateEntryData, UpdateEntryErrors, UpdateEntryResponses, UpdateKpiData, UpdateKpiErrors, UpdateKpiResponses, UpdateLapseData, UpdateLapseErrors, UpdateLapseResponses, UpdateMetricData, UpdateMetricErrors, UpdateMetricResponses, UpdateTrackerData, UpdateTrackerErrors, UpdateTrackerResponses, VoidLapseData, VoidLapseErrors, VoidLapseResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -123,6 +123,131 @@ export const archiveMetric = <ThrowOnError extends boolean = false>(options: Opt
         'Content-Type': 'application/json',
         ...options.headers
     }
+});
+
+/**
+ * Get Metric Series
+ */
+export const getMetricSeries = <ThrowOnError extends boolean = false>(options: Options<GetMetricSeriesData, ThrowOnError>): RequestResult<GetMetricSeriesResponses, GetMetricSeriesErrors, ThrowOnError> => (options.client ?? client).get<GetMetricSeriesResponses, GetMetricSeriesErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'journey_session',
+            type: 'apiKey'
+        }],
+    url: '/api/metrics/{metric_id}/series',
+    ...options
+});
+
+/**
+ * Get Metric Summary
+ */
+export const getMetricSummary = <ThrowOnError extends boolean = false>(options: Options<GetMetricSummaryData, ThrowOnError>): RequestResult<GetMetricSummaryResponses, GetMetricSummaryErrors, ThrowOnError> => (options.client ?? client).get<GetMetricSummaryResponses, GetMetricSummaryErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'journey_session',
+            type: 'apiKey'
+        }],
+    url: '/api/metrics/{metric_id}/summary',
+    ...options
+});
+
+/**
+ * Get Metric Streak
+ */
+export const getMetricStreak = <ThrowOnError extends boolean = false>(options: Options<GetMetricStreakData, ThrowOnError>): RequestResult<GetMetricStreakResponses, GetMetricStreakErrors, ThrowOnError> => (options.client ?? client).get<GetMetricStreakResponses, GetMetricStreakErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'journey_session',
+            type: 'apiKey'
+        }],
+    url: '/api/metrics/{metric_id}/streak',
+    ...options
+});
+
+/**
+ * Get Metric Compare
+ */
+export const getMetricCompare = <ThrowOnError extends boolean = false>(options: Options<GetMetricCompareData, ThrowOnError>): RequestResult<GetMetricCompareResponses, GetMetricCompareErrors, ThrowOnError> => (options.client ?? client).get<GetMetricCompareResponses, GetMetricCompareErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'journey_session',
+            type: 'apiKey'
+        }],
+    url: '/api/metrics/{metric_id}/compare',
+    ...options
+});
+
+/**
+ * List Kpis
+ */
+export const listKpis = <ThrowOnError extends boolean = false>(options?: Options<ListKpisData, ThrowOnError>): RequestResult<ListKpisResponses, ListKpisErrors, ThrowOnError> => (options?.client ?? client).get<ListKpisResponses, ListKpisErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'journey_session',
+            type: 'apiKey'
+        }],
+    url: '/api/kpis',
+    ...options
+});
+
+/**
+ * Create Kpi
+ */
+export const createKpi = <ThrowOnError extends boolean = false>(options: Options<CreateKpiData, ThrowOnError>): RequestResult<CreateKpiResponses, CreateKpiErrors, ThrowOnError> => (options.client ?? client).post<CreateKpiResponses, CreateKpiErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'journey_session',
+            type: 'apiKey'
+        }],
+    url: '/api/kpis',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete Kpi
+ */
+export const deleteKpi = <ThrowOnError extends boolean = false>(options: Options<DeleteKpiData, ThrowOnError>): RequestResult<DeleteKpiResponses, DeleteKpiErrors, ThrowOnError> => (options.client ?? client).delete<DeleteKpiResponses, DeleteKpiErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'journey_session',
+            type: 'apiKey'
+        }],
+    url: '/api/kpis/{kpi_id}',
+    ...options
+});
+
+/**
+ * Update Kpi
+ */
+export const updateKpi = <ThrowOnError extends boolean = false>(options: Options<UpdateKpiData, ThrowOnError>): RequestResult<UpdateKpiResponses, UpdateKpiErrors, ThrowOnError> => (options.client ?? client).patch<UpdateKpiResponses, UpdateKpiErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'journey_session',
+            type: 'apiKey'
+        }],
+    url: '/api/kpis/{kpi_id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Get Kpi Status
+ */
+export const getKpiStatus = <ThrowOnError extends boolean = false>(options: Options<GetKpiStatusData, ThrowOnError>): RequestResult<GetKpiStatusResponses, GetKpiStatusErrors, ThrowOnError> => (options.client ?? client).get<GetKpiStatusResponses, GetKpiStatusErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'journey_session',
+            type: 'apiKey'
+        }],
+    url: '/api/kpis/{kpi_id}/status',
+    ...options
 });
 
 /**
