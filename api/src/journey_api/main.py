@@ -14,6 +14,7 @@ from journey_api.auth.router import router as auth_router
 from journey_api.config import load_settings
 from journey_api.db import create_pool
 from journey_api.entries.router import router as entries_router
+from journey_api.export.router import router as export_router
 from journey_api.health.router import router as health_router
 from journey_api.kpis.router import router as kpis_router
 from journey_api.metrics.router import router as metrics_router
@@ -52,6 +53,7 @@ app.include_router(analytics_router)
 app.include_router(kpis_router)
 app.include_router(entries_router)
 app.include_router(abstinence_router)
+app.include_router(export_router)
 
 # What app.* functions raise on purpose, with a code as the message
 EXPECTED_ERRORS = {

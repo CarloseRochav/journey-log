@@ -140,6 +140,7 @@ CASES: dict[str, list[Case]] = {
         case(NO_ROW, lambda w: [w.a.entry, new_entry(DAY_A, title="Taken")]),
         case(OWN, lambda w: [w.b.entry, new_entry(DAY_A, tags=[w.a.name])]),
     ],
+    "app.export_user_data()": [case(OWN, lambda w: [])],
     "app.kpi_create(jsonb)": [case(UNKNOWN_METRIC, lambda w: [Jsonb(new_kpi(w.a.metric))])],
     "app.kpi_delete(uuid)": [case(FALSE, lambda w: [w.a.kpi])],
     "app.kpi_status(uuid,date)": [case(NO_ROW, lambda w: [w.a.kpi, DAY_A])],
