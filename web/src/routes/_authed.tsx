@@ -36,7 +36,6 @@ export const Route = createFileRoute("/_authed")({
   },
   component: AuthedLayout,
   pendingComponent: Pending,
-  errorComponent: LoadError,
 });
 
 function AuthedLayout() {
@@ -111,24 +110,5 @@ function Pending() {
     <p role="status" className="text-muted">
       Loading…
     </p>
-  );
-}
-
-function LoadError() {
-  const router = useRouter();
-  return (
-    <div role="alert">
-      <h1 className="text-2xl font-semibold">Something went wrong</h1>
-      <p className="mt-2">The page could not be loaded. The API may be down.</p>
-      <button
-        type="button"
-        onClick={() => {
-          void router.invalidate();
-        }}
-        className="mt-4 rounded bg-primary px-4 py-2 text-on-primary"
-      >
-        Retry
-      </button>
-    </div>
   );
 }

@@ -11,6 +11,7 @@ from fastapi import Request
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from journey_api.errors import error_response
 from journey_api.logs import request_id_var
 
 HEADER = "x-request-id"
@@ -63,28 +64,41 @@ class RequestLogMiddleware:
         start = time.perf_counter()
         try:
             await self.app(scope, receive, send_with_id)
-        except Exception:
-            # Starlette's ServerErrorMiddleware, outside this one, answers with a 500, unless
-            # the response had started
-            self._log(scope, state, status or 500, start, exc_info=True)
-            raise
+        except Exception as error:
+            if status is not None:
+                # Too late for another answer: the server ends the response
+                self._log(scope, state, status, start, logging.ERROR, exc_info=True)
+                raise
+            # Answered here, not raised: Starlette's ServerErrorMiddleware would answer in
+            # text, then raise it again for uvicorn to print
+            response = error_response(error, rid)
+            level = logging.ERROR if response.status_code == 500 else logging.WARNING
+            self._log(scope, state, response.status_code, start, level, exc_info=True)
+            await response(scope, receive, send_with_id)
         except BaseException:
             # Cancelled, as when the client goes away: 499, as nginx calls it
-            self._log(scope, state, status or CLIENT_CLOSED, start, exc_info=False)
+            self._log(scope, state, status or CLIENT_CLOSED, start, logging.INFO, exc_info=False)
             raise
         else:
-            self._log(scope, state, status or 500, start, exc_info=False)
+            self._log(scope, state, status or 500, start, logging.INFO, exc_info=False)
         finally:
             request_id_var.reset(token)
 
     def _log(
-        self, scope: Scope, state: dict[str, Any], status: int, start: float, *, exc_info: bool
+        self,
+        scope: Scope,
+        state: dict[str, Any],
+        status: int,
+        start: float,
+        level: int,
+        *,
+        exc_info: bool,
     ) -> None:
         route = getattr(scope.get("route"), "path", None)
         if route == HEALTH_ROUTE and status < 400:
             return
         logger.log(
-            logging.ERROR if exc_info else logging.INFO,
+            level,
             "request",
             exc_info=exc_info,
             extra={

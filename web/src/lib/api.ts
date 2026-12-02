@@ -1,13 +1,30 @@
 import type { NotAuthenticated } from "../client/types.gen";
 
-/** A proxy can hang for a minute when the API is gone. */
+/** No answer at all: no network, a server that is gone, or the time ran out. */
+export class Unreachable extends Error {
+  constructor(cause: unknown) {
+    super("The server did not answer", { cause });
+    this.name = "Unreachable";
+  }
+}
+
+/**
+ * A proxy can hang for a minute when the API is gone. A failure without an answer becomes
+ * Unreachable: a plain TypeError could as well be a bug of the page.
+ */
 export function fetchWithTimeout(ms: number): typeof fetch {
-  return (input, init) => {
+  return async (input, init) => {
     const request = new Request(input, init);
     const timeout = AbortSignal.timeout(ms);
-    return fetch(request, {
-      signal: AbortSignal.any([request.signal, timeout]),
-    });
+    try {
+      return await fetch(request, {
+        signal: AbortSignal.any([request.signal, timeout]),
+      });
+    } catch (error) {
+      // Cancelled by the caller, as when a query is no longer wanted: not a failure
+      if (request.signal.aborted) throw error;
+      throw new Unreachable(error);
+    }
   };
 }
 

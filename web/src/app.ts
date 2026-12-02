@@ -1,6 +1,7 @@
 import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
 import { createRouter, type RouterHistory } from "@tanstack/react-router";
 
+import { RouteError } from "./components/RouteError";
 import { isNotAuthenticated } from "./lib/api";
 import { meOptions } from "./lib/me";
 import { routeTree } from "./routeTree.gen";
@@ -20,7 +21,13 @@ export function createApp(history?: RouterHistory) {
     },
   });
 
-  const router = createRouter({ routeTree, context: { queryClient }, history });
+  const router = createRouter({
+    routeTree,
+    context: { queryClient },
+    history,
+    // Inside the layouts: navigation and logout stay usable
+    defaultErrorComponent: RouteError,
+  });
 
   /** Ends the session in the browser when the API says that it has ended. */
   function handleError(error: unknown) {

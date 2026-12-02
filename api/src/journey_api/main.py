@@ -55,7 +55,8 @@ app.include_router(kpis_router)
 app.include_router(entries_router)
 app.include_router(abstinence_router)
 app.include_router(export_router)
-# Inside Starlette's ServerErrorMiddleware, so it sees an unexpected error before the 500
+# Inside Starlette's ServerErrorMiddleware: it answers an unexpected error itself, with a
+# 500, or a 503 when the database cannot be reached
 app.add_middleware(RequestLogMiddleware)
 
 # What app.* functions raise on purpose, with a code as the message
@@ -67,7 +68,8 @@ EXPECTED_ERRORS = {
 
 @app.exception_handler(psycopg.DatabaseError)
 async def database_error(request: Request, error: psycopg.DatabaseError) -> JSONResponse:
-    """Expected ones become a response; get_conn has rolled back by now. Others stay a 500."""
+    """Expected ones become a response; get_conn has rolled back by now. Others go on to
+    RequestLogMiddleware, which answers 500 or 503."""
     status_code = EXPECTED_ERRORS.get(error.sqlstate or "")
     if status_code is None:
         raise error

@@ -158,13 +158,16 @@ def transaction(migrated_db: TestDatabase, tenants: Tenants) -> Iterator[psycopg
 
 
 @asynccontextmanager
-async def running_app(app: FastAPI = main.app) -> AsyncGenerator[AsyncClient]:
+async def running_app(
+    app: FastAPI = main.app, *, raise_app_exceptions: bool = False
+) -> AsyncGenerator[AsyncClient]:
     """A client for the app with its lifespan running; ASGITransport does not run it.
 
-    An error in the app becomes the response a browser would get. https, because the
-    client does not send Secure cookies over http.
+    An error in the app becomes the response a browser would get, unless
+    raise_app_exceptions: then an error that leaves the app fails the request. https,
+    because the client does not send Secure cookies over http.
     """
-    transport = ASGITransport(app=app, raise_app_exceptions=False)
+    transport = ASGITransport(app=app, raise_app_exceptions=raise_app_exceptions)
     async with (
         app.router.lifespan_context(app),
         AsyncClient(transport=transport, base_url="https://test") as client,
