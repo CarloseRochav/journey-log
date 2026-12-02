@@ -1,1 +1,85 @@
 @import "tailwindcss";
+
+/*
+ * The theme. Values are hex, so styles.test.ts can check their contrast. An element with
+ * data-theme takes that theme's values, also inside a page of the other theme.
+ */
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --page: #fafaf9;
+  --surface: #ffffff;
+  --subtle: #e7e5e4;
+  --text: #1c1917;
+  --muted: #57534e;
+  --border: #e7e5e4;
+  --border-strong: #d6d3d1;
+  --primary: #1c1917;
+  --on-primary: #ffffff;
+  --danger: #b91c1c;
+  --on-danger: #ffffff;
+  --success: #16a34a;
+  --success-subtle: #dcfce7;
+  --success-text: #14532d;
+  --warning: #d97706;
+  --warning-subtle: #fef3c7;
+  --warning-text: #78350f;
+  --chart: #257de0;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0c0a09;
+  --surface: #1c1917;
+  --subtle: #292524;
+  --text: #f5f5f4;
+  --muted: #a8a29e;
+  --border: #292524;
+  --border-strong: #57534e;
+  --primary: #f5f5f4;
+  --on-primary: #1c1917;
+  --danger: #f87171;
+  --on-danger: #0c0a09;
+  --success: #22c55e;
+  --success-subtle: #052e16;
+  --success-text: #bbf7d0;
+  --warning: #fbbf24;
+  --warning-subtle: #451a03;
+  --warning-text: #fde68a;
+  --chart: #60a5fa;
+}
+
+/* Inline: a utility reads the variable where it is used, so a nested theme applies */
+@theme inline {
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-subtle: var(--subtle);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-primary: var(--primary);
+  --color-on-primary: var(--on-primary);
+  --color-danger: var(--danger);
+  --color-on-danger: var(--on-danger);
+  --color-success: var(--success);
+  --color-success-subtle: var(--success-subtle);
+  --color-success-text: var(--success-text);
+  --color-warning: var(--warning);
+  --color-warning-subtle: var(--warning-subtle);
+  --color-warning-text: var(--warning-text);
+  --color-chart: var(--chart);
+}
+
+@layer base {
+  /* Before the app renders, so the first paint has the theme */
+  html {
+    background-color: var(--page);
+  }
+
+  /* Text inherits the parent's computed color, which would cross into another theme */
+  :root,
+  [data-theme] {
+    color: var(--text);
+  }
+}

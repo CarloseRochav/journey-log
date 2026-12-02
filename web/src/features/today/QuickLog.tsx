@@ -42,11 +42,11 @@ export function QuickLog({ today }: { today: string }) {
       <h1 id="quick-log" className="text-2xl font-semibold">
         Quick log
       </h1>
-      <p className="text-stone-600">
+      <p className="text-muted">
         <time dateTime={date}>{formatDate(date)}</time>
       </p>
       {date !== today && (
-        <div role="alert" className="mt-4 rounded bg-amber-100 p-3">
+        <div role="alert" className="mt-4 rounded bg-warning-subtle p-3">
           <p>
             It is now {formatDate(today)}. These values are for{" "}
             {formatDate(date)}.
@@ -56,7 +56,7 @@ export function QuickLog({ today }: { today: string }) {
             onClick={() => {
               setDraft(undefined);
             }}
-            className="mt-2 rounded border border-stone-300 bg-white px-3 py-1 text-sm"
+            className="mt-2 rounded border border-border-strong bg-surface px-3 py-1 text-sm"
           >
             Discard and log today
           </button>
@@ -188,7 +188,7 @@ function QuickLogForm({
 
   if (metrics.length === 0) {
     return (
-      <p className="mt-4 text-stone-600">
+      <p className="mt-4 text-muted">
         There are no active metrics.{" "}
         <Link to="/settings/metrics" className="underline">
           Add one
@@ -222,18 +222,18 @@ function QuickLogForm({
           ))}
         </div>
         {problem && (
-          <p role="alert" className="text-red-700">
+          <p role="alert" className="text-danger">
             {problem.message}
           </p>
         )}
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="submit"
-            className="rounded bg-stone-900 px-4 py-2 text-white"
+            className="rounded bg-primary px-4 py-2 text-on-primary"
           >
             {log.isPending ? "Saving…" : "Save"}
           </button>
-          <span role="status" className="text-stone-600">
+          <span role="status" className="text-muted">
             {log.isSuccess && "Saved."}
             {unchanged && "Nothing to save."}
           </span>

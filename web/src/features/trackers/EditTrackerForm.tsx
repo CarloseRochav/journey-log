@@ -67,7 +67,7 @@ export function EditTrackerForm({ tracker, onClose }: EditTrackerFormProps) {
         event.preventDefault();
         void form.handleSubmit();
       }}
-      className="mt-4 rounded-lg border border-stone-200 bg-white p-4"
+      className="mt-4 rounded-lg border border-border bg-surface p-4"
     >
       {/* Disabled: what is typed while it saves would be lost */}
       <fieldset
@@ -123,21 +123,21 @@ export function EditTrackerForm({ tracker, onClose }: EditTrackerFormProps) {
           </form.Field>
         </div>
         {problem?.place === "form" && (
-          <p role="alert" className="text-red-700">
+          <p role="alert" className="text-danger">
             {problem.message}
           </p>
         )}
         <div className="flex gap-3">
           <button
             type="submit"
-            className="rounded bg-stone-900 px-4 py-2 text-white"
+            className="rounded bg-primary px-4 py-2 text-on-primary"
           >
             {update.isPending ? "Saving…" : "Save"}
           </button>
           <button
             type="button"
             onClick={onClose}
-            className="rounded border border-stone-300 bg-white px-4 py-2"
+            className="rounded border border-border-strong bg-surface px-4 py-2"
           >
             Cancel
           </button>

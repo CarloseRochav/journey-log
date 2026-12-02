@@ -110,21 +110,21 @@ export function EditKpiForm({ kpi, metricName, onClose }: EditKpiFormProps) {
           </form.Field>
         </div>
         {problem && (
-          <p role="alert" className="text-red-700">
+          <p role="alert" className="text-danger">
             {problem.message}
           </p>
         )}
         <div className="flex gap-3">
           <button
             type="submit"
-            className="rounded bg-stone-900 px-4 py-2 text-white"
+            className="rounded bg-primary px-4 py-2 text-on-primary"
           >
             {update.isPending ? "Saving…" : "Save"}
           </button>
           <button
             type="button"
             onClick={onClose}
-            className="rounded border border-stone-300 bg-white px-4 py-2"
+            className="rounded border border-border-strong bg-surface px-4 py-2"
           >
             Cancel
           </button>

@@ -7,9 +7,9 @@ export function TrackerDays({ trackerId }: { trackerId: string }) {
   if (status.data) {
     return <p className="text-2xl">{days(status.data.current_days)}</p>;
   }
-  if (!status.isError) return <p className="text-stone-600">Loading…</p>;
+  if (!status.isError) return <p className="text-muted">Loading…</p>;
   return (
-    <p role="alert" className="text-sm text-red-700">
+    <p role="alert" className="text-sm text-danger">
       The days could not be loaded.{" "}
       <button
         type="button"

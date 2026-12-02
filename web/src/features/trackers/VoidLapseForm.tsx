@@ -62,21 +62,21 @@ export function VoidLapseForm({ lapse, onClose }: VoidLapseFormProps) {
           )}
         </Field>
         {problem && (
-          <p role="alert" className="text-sm text-red-700">
+          <p role="alert" className="text-sm text-danger">
             {problem.message}
           </p>
         )}
         <div className="flex gap-3">
           <button
             type="submit"
-            className="rounded bg-red-700 px-3 py-1 text-sm text-white"
+            className="rounded bg-danger px-3 py-1 text-sm text-on-danger"
           >
             {voidLapse.isPending ? "Voiding…" : "Void lapse"}
           </button>
           <button
             type="button"
             onClick={onClose}
-            className="rounded border border-stone-300 bg-white px-3 py-1 text-sm"
+            className="rounded border border-border-strong bg-surface px-3 py-1 text-sm"
           >
             Cancel
           </button>

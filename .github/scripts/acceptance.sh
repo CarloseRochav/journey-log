@@ -86,15 +86,21 @@ echo "me with the cookie: 200"
 request 200 /api/auth/me --header "$cookie"
 expect_body "$(user_json "$ACCEPTANCE_EMAIL")"
 
-echo "a deep path: the app, and its script"
+echo "a deep path: the app, its script and the theme script"
 request 200 /some/deep/path --header "$cookie"
 grep --quiet '<div id="root">' "$tmp/body" || fail "the deep path is not the app"
-script=$(sed -n 's/.*<script[^>]* src="\([^"]*\)".*/\1/p' "$tmp/body" | head -n 1)
-# Relative to the deep path, it would not load
-[[ $script == /* ]] || fail "the script's path is not absolute: $script"
-request 200 "$script"
-# A missing file is answered with the app too
-[[ $(header content-type) == *javascript* ]] || fail "$script is not JavaScript"
+cp "$tmp/body" "$tmp/page"
+app=$(sed -n 's/.*<script type="module"[^>]* src="\([^"]*\)".*/\1/p' "$tmp/page" | head -n 1)
+theme=$(sed -n 's/.*<script src="\(\/theme\.js\)".*/\1/p' "$tmp/page" | head -n 1)
+[[ -n $app ]] || fail "the page has no module script"
+[[ -n $theme ]] || fail "the page has no theme script"
+for script in "$app" "$theme"; do
+    # Relative to the deep path, it would not load
+    [[ $script == /* ]] || fail "the script's path is not absolute: $script"
+    request 200 "$script"
+    # A missing file is answered with the app too
+    [[ $(header content-type) == *javascript* ]] || fail "$script is not JavaScript"
+done
 
 echo "a metric: 201"
 # Of this run only, so its values are known

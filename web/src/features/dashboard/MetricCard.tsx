@@ -39,7 +39,7 @@ export function MetricCard({
         <h3 className="min-w-0 font-medium wrap-anywhere">{metric.name}</h3>
         <Streak metricId={metric.id} />
       </div>
-      <p className="text-sm wrap-anywhere text-stone-600">
+      <p className="text-sm wrap-anywhere text-muted">
         {AGGREGATIONS[metric.default_agg]} per {bucket}
         {unitFor(metric.default_agg, metric.unit) && ` · ${metric.unit}`}
       </p>
@@ -50,7 +50,7 @@ export function MetricCard({
         bucket={bucket}
       />
       <Summary metric={metric} range={range} />
-      <dl className="mt-3 grid gap-3 border-t border-stone-200 pt-3 sm:grid-cols-2">
+      <dl className="mt-3 grid gap-3 border-t border-border pt-3 sm:grid-cols-2">
         {/* Both, whatever the bucket of the chart */}
         <Comparison metric={metric} bucket="week" today={today} />
         <Comparison metric={metric} bucket="month" today={today} />
@@ -69,7 +69,7 @@ function Streak({ metricId }: { metricId: string }) {
   if (streak.data) {
     const { current_days, longest_days } = streak.data;
     return (
-      <p className="rounded bg-stone-200 px-2 py-0.5 text-sm">
+      <p className="rounded bg-subtle px-2 py-0.5 text-sm">
         Streak: {days(current_days)} · Longest: {days(longest_days)}
       </p>
     );
@@ -116,7 +116,7 @@ function Strip({ summary, unit }: { summary: SummaryOut; unit: string }) {
     >
       {items.map(([label, value]) => (
         <div key={label} className="min-w-0">
-          <dt className="text-sm text-stone-600">{label}</dt>
+          <dt className="text-sm text-muted">{label}</dt>
           <dd className="wrap-anywhere">{value}</dd>
         </div>
       ))}
@@ -143,7 +143,7 @@ function Comparison({ metric, bucket, today }: ComparisonProps) {
 
   return (
     <div className="min-w-0">
-      <dt className="text-sm text-stone-600">
+      <dt className="text-sm text-muted">
         This {bucket} vs last {bucket}
       </dt>
       <dd className="wrap-anywhere">
@@ -151,7 +151,7 @@ function Comparison({ metric, bucket, today }: ComparisonProps) {
           <>
             {formatValue(data.current_value, unit)} vs{" "}
             {formatValue(data.previous_value, unit)}
-            <span className="block text-sm text-stone-600">
+            <span className="block text-sm text-muted">
               {formatDelta(data, unit) ?? "Nothing to compare yet"}
             </span>
           </>

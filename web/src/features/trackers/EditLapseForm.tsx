@@ -88,21 +88,21 @@ export function EditLapseForm({ lapse, onClose }: EditLapseFormProps) {
           </form.Field>
         </div>
         {problem?.place === "form" && (
-          <p role="alert" className="text-red-700">
+          <p role="alert" className="text-danger">
             {problem.message}
           </p>
         )}
         <div className="flex gap-3">
           <button
             type="submit"
-            className="rounded bg-stone-900 px-3 py-1 text-sm text-white"
+            className="rounded bg-primary px-3 py-1 text-sm text-on-primary"
           >
             {update.isPending ? "Saving…" : "Save"}
           </button>
           <button
             type="button"
             onClick={onClose}
-            className="rounded border border-stone-300 bg-white px-3 py-1 text-sm"
+            className="rounded border border-border-strong bg-surface px-3 py-1 text-sm"
           >
             Cancel
           </button>

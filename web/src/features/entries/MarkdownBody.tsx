@@ -34,7 +34,7 @@ const COMPONENTS: Components = {
     <h5 className="mt-3 text-sm font-medium first:mt-0">{children}</h5>
   ),
   h6: ({ children }) => (
-    <h6 className="mt-3 text-sm font-medium text-stone-600 first:mt-0">
+    <h6 className="mt-3 text-sm font-medium text-muted first:mt-0">
       {children}
     </h6>
   ),
@@ -69,23 +69,23 @@ const COMPONENTS: Components = {
         disabled={disabled ?? true}
         readOnly
         aria-label={checked ? "Done" : "Not done"}
-        className="mr-2 align-middle accent-stone-800"
+        className="mr-2 align-middle accent-primary"
       />
     );
   },
   blockquote: ({ children }) => (
-    <blockquote className="space-y-2 border-l-2 border-stone-300 pl-4 text-stone-700 italic">
+    <blockquote className="space-y-2 border-l-2 border-border-strong pl-4 text-muted italic">
       {children}
     </blockquote>
   ),
-  hr: () => <hr className="my-4 border-stone-200" />,
+  hr: () => <hr className="my-4 border-border" />,
   code: ({ children }) => (
-    <code className="rounded bg-stone-200/70 px-1 py-0.5 font-mono text-sm">
+    <code className="rounded bg-subtle px-1 py-0.5 font-mono text-sm">
       {children}
     </code>
   ),
   pre: ({ children }) => (
-    <pre className="overflow-x-auto rounded-lg border border-stone-200 bg-stone-100 p-3 font-mono text-sm [&_code]:bg-transparent [&_code]:p-0">
+    <pre className="overflow-x-auto rounded-lg border border-border bg-subtle p-3 font-mono text-sm [&_code]:bg-transparent [&_code]:p-0">
       {children}
     </pre>
   ),
@@ -124,14 +124,16 @@ const COMPONENTS: Components = {
     </div>
   ),
   thead: ({ children }) => (
-    <thead className="border-b border-stone-300 bg-stone-100">{children}</thead>
+    <thead className="border-b border-border-strong bg-subtle">
+      {children}
+    </thead>
   ),
   tbody: ({ children }) => (
-    <tbody className="divide-y divide-stone-200">{children}</tbody>
+    <tbody className="divide-y divide-border">{children}</tbody>
   ),
   tr: ({ children }) => <tr>{children}</tr>,
   th: ({ children, style }) => (
-    <th style={style} className="px-3 py-2 font-medium text-stone-700">
+    <th style={style} className="px-3 py-2 font-medium text-muted">
       {children}
     </th>
   ),
@@ -140,7 +142,7 @@ const COMPONENTS: Components = {
       {children}
     </td>
   ),
-  del: ({ children }) => <del className="text-stone-500">{children}</del>,
+  del: ({ children }) => <del className="text-muted">{children}</del>,
 };
 
 interface MarkdownBodyProps {

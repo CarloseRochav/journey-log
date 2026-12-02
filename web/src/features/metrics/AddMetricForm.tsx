@@ -43,7 +43,7 @@ export function AddMetricForm() {
         event.preventDefault();
         void form.handleSubmit();
       }}
-      className="flex flex-col gap-4 rounded-lg border border-stone-200 bg-white p-4"
+      className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4"
     >
       <div className="grid gap-4 sm:grid-cols-2">
         <form.Field
@@ -115,14 +115,14 @@ export function AddMetricForm() {
         </form.Subscribe>
       </div>
       {problem && problem.place !== "key" && (
-        <p role="alert" className="text-red-700">
+        <p role="alert" className="text-danger">
           {problem.message}
         </p>
       )}
       <button
         type="submit"
         disabled={define.isPending}
-        className="self-start rounded bg-stone-900 px-4 py-2 text-white disabled:opacity-50"
+        className="self-start rounded bg-primary px-4 py-2 text-on-primary disabled:opacity-50"
       >
         {define.isPending ? "Adding…" : "Add metric"}
       </button>

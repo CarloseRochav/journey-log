@@ -22,14 +22,14 @@ export function TrackerCards({ today }: { today: string }) {
         active.length > 0 ? (
           <ul
             aria-label="Active trackers"
-            className="mt-4 divide-y divide-stone-200 rounded-lg border border-stone-200 bg-white"
+            className="mt-4 divide-y divide-border rounded-lg border border-border bg-surface"
           >
             {active.map((tracker) => (
               <TrackerCard key={tracker.id} tracker={tracker} today={today} />
             ))}
           </ul>
         ) : (
-          <p className="mt-4 text-stone-600">
+          <p className="mt-4 text-muted">
             There are no active trackers.{" "}
             <Link to="/trackers" className="underline">
               Add one
@@ -71,7 +71,7 @@ function TrackerCard({ tracker, today }: TrackerCardProps) {
         </Link>
         <TrackerDays trackerId={tracker.id} />
         {problem && (
-          <p role="alert" className="text-sm text-red-700">
+          <p role="alert" className="text-sm text-danger">
             {problem.message}
           </p>
         )}
@@ -84,7 +84,7 @@ function TrackerCard({ tracker, today }: TrackerCardProps) {
         onClick={() => {
           lapse.log({ lapse_on: today });
         }}
-        className="rounded border border-stone-300 bg-white px-3 py-1 text-sm disabled:opacity-50"
+        className="rounded border border-border-strong bg-surface px-3 py-1 text-sm disabled:opacity-50"
       >
         {lapse.isPending ? "Logging…" : "Log a lapse"}
       </button>

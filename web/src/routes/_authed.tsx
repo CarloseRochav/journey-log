@@ -60,7 +60,7 @@ function AuthedLayout() {
     <>
       <div className="mb-6 flex flex-wrap items-center justify-end gap-3 text-sm">
         {failed && (
-          <p role="alert" className="text-red-700">
+          <p role="alert" className="text-danger">
             Could not log out. Try again.
           </p>
         )}
@@ -84,14 +84,14 @@ function AuthedLayout() {
             KPIs
           </Link>
         </nav>
-        <span className="break-all text-stone-600">{user.email}</span>
+        <span className="break-all text-muted">{user.email}</span>
         <button
           type="button"
           disabled={logout.isPending}
           onClick={() => {
             logout.mutate({});
           }}
-          className="rounded border border-stone-300 bg-white px-3 py-1 disabled:opacity-50"
+          className="rounded border border-border-strong bg-surface px-3 py-1 disabled:opacity-50"
         >
           Log out
         </button>
@@ -105,7 +105,7 @@ function AuthedLayout() {
 
 function Pending() {
   return (
-    <p role="status" className="text-stone-600">
+    <p role="status" className="text-muted">
       Loading…
     </p>
   );
@@ -122,7 +122,7 @@ function LoadError() {
         onClick={() => {
           void router.invalidate();
         }}
-        className="mt-4 rounded bg-stone-900 px-4 py-2 text-white"
+        className="mt-4 rounded bg-primary px-4 py-2 text-on-primary"
       >
         Retry
       </button>

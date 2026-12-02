@@ -11,7 +11,7 @@ export function LoadError({ message, onRetry }: LoadErrorProps) {
       <button
         type="button"
         onClick={onRetry}
-        className="mt-4 rounded bg-stone-900 px-4 py-2 text-white"
+        className="mt-4 rounded bg-primary px-4 py-2 text-on-primary"
       >
         Retry
       </button>
@@ -21,7 +21,7 @@ export function LoadError({ message, onRetry }: LoadErrorProps) {
 
 export function Loading() {
   return (
-    <p role="status" className="mt-4 text-stone-600">
+    <p role="status" className="mt-4 text-muted">
       Loading…
     </p>
   );

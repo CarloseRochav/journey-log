@@ -15,7 +15,7 @@ import { metricsOf } from "./entryForm";
 import { MarkdownBody } from "./MarkdownBody";
 
 const BUTTON =
-  "rounded border border-stone-300 bg-white px-3 py-1 text-sm disabled:opacity-50";
+  "rounded border border-border-strong bg-surface px-3 py-1 text-sm disabled:opacity-50";
 
 interface EntryViewProps {
   entry: EntryOut;
@@ -38,7 +38,7 @@ export function EntryView({ entry, metrics, onEdit }: EntryViewProps) {
             {entry.title || formatDate(entry.entry_date)}
           </h1>
           {entry.title && (
-            <p className="text-stone-600">
+            <p className="text-muted">
               <time dateTime={entry.entry_date}>
                 {formatDate(entry.entry_date)}
               </time>
@@ -54,7 +54,7 @@ export function EntryView({ entry, metrics, onEdit }: EntryViewProps) {
               <Link
                 to="/entries"
                 search={{ tag }}
-                className="rounded bg-stone-200 px-2 py-0.5 wrap-anywhere"
+                className="rounded bg-subtle px-2 py-0.5 wrap-anywhere"
               >
                 {tag}
               </Link>
@@ -66,11 +66,11 @@ export function EntryView({ entry, metrics, onEdit }: EntryViewProps) {
       {logged.length > 0 && (
         <dl
           aria-label="Metrics"
-          className="mt-6 grid gap-x-6 gap-y-2 rounded-lg border border-stone-200 bg-white p-4 sm:grid-cols-2"
+          className="mt-6 grid gap-x-6 gap-y-2 rounded-lg border border-border bg-surface p-4 sm:grid-cols-2"
         >
           {logged.map(({ metric, value }) => (
             <div key={metric.id} className="flex justify-between gap-3">
-              <dt className="min-w-0 wrap-anywhere text-stone-600">
+              <dt className="min-w-0 wrap-anywhere text-muted">
                 {metric.name}
               </dt>
               <dd>{formatValue(metric, value)}</dd>
@@ -148,7 +148,7 @@ function Actions({ entryId, onEdit }: ActionsProps) {
             type="button"
             disabled={remove.isPending}
             onClick={submit}
-            className="rounded bg-red-700 px-3 py-1 text-sm text-white disabled:opacity-50"
+            className="rounded bg-danger px-3 py-1 text-sm text-on-danger disabled:opacity-50"
           >
             {remove.isPending ? "Deleting…" : "Yes, delete"}
           </button>
@@ -181,7 +181,7 @@ function Actions({ entryId, onEdit }: ActionsProps) {
         </div>
       )}
       {failed && (
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="text-sm text-danger">
           Could not delete the entry. Try again.
         </p>
       )}

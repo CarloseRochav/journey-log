@@ -16,7 +16,7 @@ import {
 const BUCKET_ORDER: Bucket[] = ["day", "week", "month"];
 
 const BUTTON =
-  "rounded border border-stone-300 bg-white px-3 py-1 text-sm aria-pressed:border-stone-900 aria-pressed:bg-stone-900 aria-pressed:text-white";
+  "rounded border border-border-strong bg-surface px-3 py-1 text-sm aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-on-primary";
 
 interface RangeControlsProps {
   range: Range;

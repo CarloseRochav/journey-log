@@ -20,10 +20,12 @@ import { PartError, PartLoading } from "./PartError";
 import type { Bucket, Range } from "./search";
 import type { ChartType } from "./widgets";
 
-const SERIES = "#257de0";
-const GRID = "#e7e5e4";
-const TEXT = "#57534e";
-const SURFACE = "#ffffff";
+// The theme's variables: SVG attributes resolve them like CSS
+const SERIES = "var(--color-chart)";
+const GRID = "var(--color-border)";
+const TEXT = "var(--color-muted)";
+const SURFACE = "var(--color-surface)";
+const CURSOR = "var(--color-subtle)";
 
 // Above this, only a point without neighbours has a dot
 const MAX_DOTS = 31;
@@ -66,9 +68,7 @@ export function SeriesChart({
     );
   }
   if (data) {
-    return (
-      <p className="mt-3 text-sm text-stone-600">No values in this range.</p>
-    );
+    return <p className="mt-3 text-sm text-muted">No values in this range.</p>;
   }
   return (
     // The height of the chart, so the page does not jump
@@ -116,9 +116,7 @@ function plot(
       <Tooltip
         isAnimationActive={false}
         cursor={
-          chart === "bar"
-            ? { fill: "#f5f5f4" }
-            : { stroke: TEXT, strokeWidth: 1 }
+          chart === "bar" ? { fill: CURSOR } : { stroke: TEXT, strokeWidth: 1 }
         }
         content={({ active, label }) => {
           // By the label: an empty bucket has no payload
@@ -127,12 +125,12 @@ function plot(
           );
           if (!active || !point) return null;
           return (
-            <div className="rounded border border-stone-300 bg-white px-3 py-2 text-sm shadow">
-              <p className="text-stone-600">
+            <div className="rounded border border-border-strong bg-surface px-3 py-2 text-sm shadow">
+              <p className="text-muted">
                 {formatBucket(point.bucket_start, bucket)}
               </p>
               <p className="font-medium">{formatValue(point.value, unit)}</p>
-              <p className="text-stone-600">{samples(point.samples)}</p>
+              <p className="text-muted">{samples(point.samples)}</p>
             </div>
           );
         }}
@@ -214,7 +212,7 @@ function Values({ points, bucket, unit, label }: ValuesProps) {
         setOpen(event.currentTarget.open);
       }}
     >
-      <summary className="cursor-pointer text-stone-600">Show values</summary>
+      <summary className="cursor-pointer text-muted">Show values</summary>
       {open && (
         // Focusable, to scroll it with the keyboard
         <div
@@ -233,10 +231,7 @@ function Values({ points, bucket, unit, label }: ValuesProps) {
             </thead>
             <tbody>
               {points.map((point) => (
-                <tr
-                  key={point.bucket_start}
-                  className="border-t border-stone-200"
-                >
+                <tr key={point.bucket_start} className="border-t border-border">
                   <td className="py-1">
                     {formatBucket(point.bucket_start, bucket)}
                   </td>

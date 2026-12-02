@@ -53,7 +53,7 @@ function Login() {
           type="email"
           autoComplete="username"
           required
-          className="rounded border border-stone-300 bg-white px-3 py-2"
+          className="rounded border border-border-strong bg-surface px-3 py-2"
         />
       </label>
       <label className="flex flex-col gap-1">
@@ -63,18 +63,18 @@ function Login() {
           type="password"
           autoComplete="current-password"
           required
-          className="rounded border border-stone-300 bg-white px-3 py-2"
+          className="rounded border border-border-strong bg-surface px-3 py-2"
         />
       </label>
       {login.isError && (
-        <p role="alert" className="text-red-700">
+        <p role="alert" className="text-danger">
           {message(login.error)}
         </p>
       )}
       <button
         type="submit"
         disabled={login.isPending}
-        className="rounded bg-stone-900 px-4 py-2 text-white disabled:opacity-50"
+        className="rounded bg-primary px-4 py-2 text-on-primary disabled:opacity-50"
       >
         {login.isPending ? "Logging in…" : "Log in"}
       </button>

@@ -49,7 +49,7 @@ function TrackerView({ tracker }: { tracker: TrackerOut }) {
           <h1 className="text-2xl font-semibold wrap-anywhere">
             {tracker.name}
           </h1>
-          <p className="text-stone-600">
+          <p className="text-muted">
             Since{" "}
             <time dateTime={tracker.started_on}>
               {formatDate(tracker.started_on)}
@@ -66,7 +66,7 @@ function TrackerView({ tracker }: { tracker: TrackerOut }) {
             onClick={() => {
               setEditing(true);
             }}
-            className="rounded border border-stone-300 bg-white px-3 py-1 text-sm"
+            className="rounded border border-border-strong bg-surface px-3 py-1 text-sm"
           >
             Edit
           </button>
@@ -118,9 +118,7 @@ function CravingMetric({ metricId }: { metricId: string }) {
   const metric = data?.find(({ id }) => id === metricId);
   if (!metric) return null;
   return (
-    <p className="text-stone-600 wrap-anywhere">
-      Craving metric: {nameOf(metric)}
-    </p>
+    <p className="text-muted wrap-anywhere">Craving metric: {nameOf(metric)}</p>
   );
 }
 
@@ -128,7 +126,7 @@ function History({ trackerId }: { trackerId: string }) {
   const { data } = useTrackerStatus(trackerId);
   if (!data) return null;
   return (
-    <p className="text-sm text-stone-600">
+    <p className="text-sm text-muted">
       Longest: {days(data.longest_days)} · Lapses: {data.lapses}
       {data.last_lapse_on && ` · Last: ${formatDate(data.last_lapse_on)}`}
     </p>

@@ -40,7 +40,7 @@ function Lists({ trackers }: { trackers: TrackerOut[] }) {
       {active.length > 0 ? (
         <TrackerList label="Active trackers" trackers={active} />
       ) : (
-        <p className="mt-4 text-stone-600">There are no active trackers.</p>
+        <p className="mt-4 text-muted">There are no active trackers.</p>
       )}
       <h2 className="mt-8 mb-4 text-xl font-semibold">Add a tracker</h2>
       <AddTrackerForm />
@@ -63,7 +63,7 @@ function TrackerList({ label, trackers }: TrackerListProps) {
   return (
     <ul
       aria-label={label}
-      className="mt-4 divide-y divide-stone-200 rounded-lg border border-stone-200 bg-white"
+      className="mt-4 divide-y divide-border rounded-lg border border-border bg-surface"
     >
       {trackers.map(({ id, name, started_on }) => (
         <li
@@ -78,7 +78,7 @@ function TrackerList({ label, trackers }: TrackerListProps) {
             >
               {name}
             </Link>
-            <p className="text-sm text-stone-600">
+            <p className="text-sm text-muted">
               Since <time dateTime={started_on}>{formatDate(started_on)}</time>
             </p>
           </div>
