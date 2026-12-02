@@ -9,7 +9,7 @@ import {
 import type { GetEntryError } from "../../client/types.gen";
 import { LoadError, Loading } from "../../components/LoadError";
 import { NotFound } from "../../components/NotFound";
-import { isNotAuthenticated } from "../../lib/api";
+import { shouldRetry } from "../../lib/api";
 import { EntryForm } from "./EntryForm";
 import { EntryView } from "./EntryView";
 
@@ -18,7 +18,7 @@ export function EntryPage({ entryId }: { entryId: string }) {
   const entry = useQuery({
     ...getEntryOptions({ path: { entry_id: entryId } }),
     retry: (failures, error) =>
-      !isMissing(error) && !isNotAuthenticated(error) && failures < 3,
+      !isMissing(error) && shouldRetry(failures, error),
   });
   const metrics = useQuery(
     listMetricsOptions({ query: { include_archived: true } }),

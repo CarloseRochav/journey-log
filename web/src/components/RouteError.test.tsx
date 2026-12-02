@@ -32,30 +32,26 @@ vi.mock("../lib/reload", () => ({ reloadPage: vi.fn() }));
 
 type Answer = () => Response | Error;
 
-/** Answers `me` with what `me` currently gives. */
-function stubMe(initial: Answer) {
+/** Answers `me` with what `me` currently gives, and other paths from `others`. */
+function stubMe(initial: Answer, others: Record<string, Answer> = {}) {
   const me = { answer: initial };
-  vi.stubGlobal(
-    "fetch",
-    vi.fn((request: Request) => {
-      if (new URL(request.url).pathname !== "/api/auth/me") {
-        return Promise.resolve(new Response(null, { status: 404 }));
-      }
-      const result = me.answer();
-      return result instanceof Error
-        ? Promise.reject(result)
-        : Promise.resolve(result);
-    }),
-  );
-  return me;
+  const fetchMock = vi.fn((request: Request) => {
+    const path = new URL(request.url).pathname;
+    const answer = path === "/api/auth/me" ? me.answer : others[path];
+    if (!answer) return Promise.resolve(new Response(null, { status: 404 }));
+    const result = answer();
+    return result instanceof Error
+      ? Promise.reject(result)
+      : Promise.resolve(result);
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return Object.assign(me, { fetchMock });
 }
 
 const loggedIn: Answer = () => Response.json(USER);
 
-function renderPage() {
-  const app = createApp(
-    createMemoryHistory({ initialEntries: ["/settings/data"] }),
-  );
+function renderPage(path = "/settings/data") {
+  const app = createApp(createMemoryHistory({ initialEntries: [path] }));
   render(
     <QueryClientProvider client={app.queryClient}>
       <RouterProvider router={app.router} />
@@ -177,6 +173,31 @@ describe("RouteError", () => {
       await screen.findByRole("heading", { name: "Something went wrong" }),
     ).toBeDefined();
     expect(screen.getByRole("link", { name: "Today" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Log out" })).toBeDefined();
+  });
+});
+
+describe("queries while the server is unavailable", () => {
+  it("show the page's error after one request, without retries", async () => {
+    const unavailable = () =>
+      Response.json(
+        { detail: "unavailable", request_id: REQUEST_ID },
+        { status: 503 },
+      );
+    const { fetchMock } = stubMe(loggedIn, {
+      "/api/entries": unavailable,
+      "/api/tags": unavailable,
+    });
+    renderPage("/entries");
+
+    // Before the first retry would start, 1 s after the failure
+    expect(
+      await screen.findByText("The entries could not be loaded."),
+    ).toBeDefined();
+    const entryCalls = fetchMock.mock.calls.filter(
+      ([request]) => new URL(request.url).pathname === "/api/entries",
+    );
+    expect(entryCalls).toHaveLength(1);
     expect(screen.getByRole("button", { name: "Log out" })).toBeDefined();
   });
 });
