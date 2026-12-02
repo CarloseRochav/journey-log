@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 
 from journey_api.auth.deps import (
     COOKIE_NAME,
@@ -11,6 +11,7 @@ from journey_api.auth.schemas import NOT_AUTHENTICATED, Credentials, InvalidCred
 from journey_api.auth.service import log_in, log_out
 from journey_api.config import SettingsDep
 from journey_api.db import PoolDep
+from journey_api.request_log import set_log_user
 
 # The most that browsers keep; the server decides when the session ends
 COOKIE_MAX_AGE = 400 * 24 * 60 * 60
@@ -34,12 +35,17 @@ router = APIRouter(
     },
 )
 async def login(
-    credentials: Credentials, pool: PoolDep, settings: SettingsDep, response: Response
+    credentials: Credentials,
+    pool: PoolDep,
+    settings: SettingsDep,
+    request: Request,
+    response: Response,
 ) -> UserOut:
     result = await log_in(pool, credentials.email, credentials.password)
     if result is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid_credentials")
     user, token = result
+    set_log_user(request, user.id)
     response.set_cookie(
         COOKIE_NAME,
         token,

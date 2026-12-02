@@ -25,4 +25,6 @@ RUN uv sync --locked --no-dev \
 
 USER app
 EXPOSE 8000
-CMD ["uvicorn", "journey_api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# JSON lines, and the middleware logs each request instead of the access log
+CMD ["uvicorn", "journey_api.main:app", "--host", "0.0.0.0", "--port", "8000", \
+     "--log-config", "src/journey_api/log_config.json", "--no-access-log"]

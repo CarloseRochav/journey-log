@@ -18,6 +18,7 @@ from journey_api.export.router import router as export_router
 from journey_api.health.router import router as health_router
 from journey_api.kpis.router import router as kpis_router
 from journey_api.metrics.router import router as metrics_router
+from journey_api.request_log import RequestLogMiddleware
 
 
 @asynccontextmanager
@@ -54,6 +55,8 @@ app.include_router(kpis_router)
 app.include_router(entries_router)
 app.include_router(abstinence_router)
 app.include_router(export_router)
+# Inside Starlette's ServerErrorMiddleware, so it sees an unexpected error before the 500
+app.add_middleware(RequestLogMiddleware)
 
 # What app.* functions raise on purpose, with a code as the message
 EXPECTED_ERRORS = {
