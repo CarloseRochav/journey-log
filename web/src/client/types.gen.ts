@@ -996,7 +996,7 @@ export type LoginData = {
 
 export type LoginErrors = {
     /**
-     * Unknown email or wrong password
+     * Unknown email, wrong password or locked email
      */
     401: InvalidCredentials;
     /**

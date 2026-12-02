@@ -12,7 +12,7 @@ from psycopg.types.json import Jsonb
 
 from concurrency import race
 from conftest import Tenant, Tenants, TestDatabase, create_user, raises_code
-from database import rebuild_database, upgrade, upgrade_to_head
+from database import function_definitions, rebuild_database, upgrade, upgrade_to_head
 from metrics import archive, define, query, set_user
 
 FUNCTIONS_AT_0007 = Path(__file__).with_name("functions_at_0007.sql")
@@ -323,7 +323,7 @@ def test_upgrade_from_0007_preserves_existing_rows_and_replaces_functions(
 
     assert_0007_is_in_place(db)
     upgrade_to_head(db.owner_url)
-    upgraded = functions(db)
+    upgraded = function_definitions(db.owner_url)
 
     tenants = Tenants(user, Tenant(id=uuid4(), email=""), api_url=db.api_url)
     with tenants.as_user(user) as conn:
@@ -341,25 +341,11 @@ def test_upgrade_from_0007_preserves_existing_rows_and_replaces_functions(
     # The same definitions and grants as a database built from zero
     rebuild_database(db.superuser_url)
     upgrade_to_head(db.owner_url)
-    assert upgraded == functions(db)
-
-
-def functions(db: TestDatabase) -> list[DictRow]:
-    with psycopg.connect(db.owner_url) as conn:
-        return query(
-            conn,
-            b"""
-            SELECT p.oid::regprocedure::text AS name, pg_get_functiondef(p.oid) AS definition,
-              p.proacl::text AS grants
-            FROM pg_proc p
-            WHERE p.pronamespace = 'app'::regnamespace
-            ORDER BY name
-            """,
-        )
+    assert upgraded == function_definitions(db.owner_url)
 
 
 def assert_0007_is_in_place(db: TestDatabase) -> None:
     """None of the functions returns what 0008 adds."""
-    for function in functions(db):
+    for function in function_definitions(db.owner_url):
         assert "show_on_dashboard" not in function["definition"], function["name"]
         assert "craving_metric_id" not in function["definition"], function["name"]

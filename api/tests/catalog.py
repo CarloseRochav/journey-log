@@ -17,7 +17,7 @@ def tables_without_isolation(conn: Conn) -> set[str]:
         SELECT c.relname FROM pg_class c
         WHERE c.relnamespace = 'app'::regnamespace
           AND c.relkind IN ('r', 'p', 'm', 'f')
-          AND c.relname NOT IN ('users', 'sessions')
+          AND c.relname NOT IN ('users', 'sessions', 'login_attempts')
           AND NOT (
             c.relrowsecurity AND c.relforcerowsecurity
             AND (SELECT count(*) FROM pg_policy p WHERE p.polrelid = c.oid) = 1

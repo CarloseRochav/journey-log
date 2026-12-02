@@ -10,7 +10,7 @@ from psycopg.rows import class_row
 from journey_api.auth.passwords import hash_password, verify_password
 from journey_api.db import Pool
 
-# For unknown emails, so that they take as long as a wrong password
+# For unknown and locked emails, so that they take as long as a wrong password
 _DUMMY_HASH = hash_password(secrets.token_urlsafe(32))
 
 
@@ -28,9 +28,15 @@ class _StoredUser(User):
 
 async def log_in(pool: Pool, email: str, password: str) -> tuple[User, str] | None:
     """The user and the token of a new session, or None."""
-    async with pool.connection() as conn, conn.cursor(row_factory=class_row(_StoredUser)) as cursor:
-        await cursor.execute("SELECT * FROM app.user_get_by_email(%s)", (email,))
-        stored = await cursor.fetchone()
+    # Commits the attempt as a failure before its password is verified
+    async with pool.connection() as conn:
+        cursor = await conn.execute("SELECT app.login_attempt_start(%s)", (email,))
+        allowed = await cursor.fetchone() == (True,)
+        async with conn.cursor(row_factory=class_row(_StoredUser)) as users:
+            await users.execute("SELECT * FROM app.user_get_by_email(%s)", (email,))
+            stored = await users.fetchone()
+    if not allowed:
+        stored = None
 
     # In a thread, and without a connection: this takes long, by design
     password_hash = _DUMMY_HASH if stored is None else stored.password_hash
@@ -40,7 +46,7 @@ async def log_in(pool: Pool, email: str, password: str) -> tuple[User, str] | No
 
     user = User(id=stored.id, email=stored.email, timezone=stored.timezone)
     token = secrets.token_urlsafe(32)
-    # Commits here, before the cookie is sent
+    # Commits here, before the cookie is sent. Also clears the failures of the email
     async with pool.connection() as conn:
         await act_as(conn, user)
         await conn.execute("SELECT app.session_create(%s)", (_hash_token(token),))

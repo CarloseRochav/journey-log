@@ -65,7 +65,7 @@
             }
           },
           "401": {
-            "description": "Unknown email or wrong password",
+            "description": "Unknown email, wrong password or locked email",
             "content": {
               "application/json": {
                 "schema": {

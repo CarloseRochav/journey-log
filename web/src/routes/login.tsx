@@ -89,8 +89,8 @@ function field(form: FormData, name: string): string {
 
 // The error is whatever arrived; only the API's own 401 and 422 have a detail like these
 function message({ detail }: Partial<LoginError>): string {
-  // The 422 is for input that no user can have
+  // The 422 is for input that no user can have. The 401 does not say whether the email is locked
   return detail === "invalid_credentials" || Array.isArray(detail)
-    ? "Wrong email or password."
+    ? "Wrong email or password. After 5 failed attempts, login is locked for 15 minutes."
     : "Could not log in. Try again.";
 }

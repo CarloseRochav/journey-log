@@ -7,6 +7,9 @@ from alembic import command
 from alembic.config import Config
 from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict
+from psycopg.rows import DictRow
+
+from metrics import query
 
 API_DIR = Path(__file__).resolve().parents[1]
 TEST_DATABASE = "journey_test"
@@ -52,3 +55,18 @@ def upgrade(owner_url: str, revision: str) -> None:
 
 def upgrade_to_head(owner_url: str) -> None:
     upgrade(owner_url, "head")
+
+
+def function_definitions(owner_url: str) -> list[DictRow]:
+    """Every function of schema app with its grants, to compare two databases."""
+    with psycopg.connect(owner_url) as conn:
+        return query(
+            conn,
+            b"""
+            SELECT p.oid::regprocedure::text AS name, pg_get_functiondef(p.oid) AS definition,
+              p.proacl::text AS grants
+            FROM pg_proc p
+            WHERE p.pronamespace = 'app'::regnamespace
+            ORDER BY name
+            """,
+        )

@@ -21,7 +21,7 @@ from psycopg.rows import DictRow
 from psycopg.types.json import Jsonb
 
 import catalog
-from conftest import Tenant, Tenants, TestDatabase, new_session
+from conftest import Tenant, Tenants, TestDatabase, new_session, sha256
 from metrics import WATER, query, set_user
 
 DAY_A = date(2026, 3, 1)
@@ -180,7 +180,7 @@ CASES: dict[str, list[Case]] = {
     ],
     "app.session_create(bytea)": [
         case(NOT_UNIQUE, lambda w: [w.a.token_hash]),
-        # Drops expired sessions, but not that of a
+        # Drops expired sessions and login failures, but not those of a
         case(OWN, lambda w: [secrets.token_bytes(32)]),
     ],
     "app.tags_list()": [case(OWN, lambda w: [])],
@@ -215,6 +215,7 @@ EXEMPT: dict[str, str] = {
     "app.current_user_id()": "reads no table; every policy uses it",
     "app.entry_metrics_check()": "trigger: it cannot be called",
     "app.health_check()": "reads no data of a user",
+    "app.login_attempt_start(text)": "login: counts for any email, before any tenant is known",
     "app.session_delete(bytea)": "the token decides whose session it is, not the current user",
     "app.session_get(bytea)": "the token decides whose session it is; no tenant is known yet",
     "app.user_get_by_email(text)": "login: runs before any tenant is known",
@@ -280,6 +281,9 @@ def world(migrated_db: TestDatabase, superuser: psycopg.Connection, tenants: Ten
     ]
     for statement, arg in changes:
         assert superuser.execute(statement, (arg,)).rowcount == 1
+    # Last: a new session clears the failures
+    for user in (tenants.a, tenants.b):
+        query(superuser, call("app.login_attempt_start", [user.email]), user.email)
     return world
 
 
@@ -287,10 +291,14 @@ def snapshot(superuser: psycopg.Connection, user: Tenant) -> dict[str, list[obje
     """The user and all their rows, by table: every table with a user_id, also a new one."""
     statement = "SELECT to_jsonb(t) AS row FROM app.{} t WHERE {} = %s ORDER BY to_jsonb(t)"
     tables = {table: "user_id" for table in catalog.tables_with_a_user(superuser)}
-    return {
+    rows = {
         table: [r["row"] for r in query(superuser, statement.format(table, key).encode(), user.id)]
         for table, key in {"users": "id", **tables}.items()
     }
+    # Has no user_id, but belongs to the user of the email
+    failures = statement.format("login_attempts", "email_hash").encode()
+    rows["login_attempts"] = [r["row"] for r in query(superuser, failures, sha256(user.email))]
+    return rows
 
 
 def texts(value: object) -> Iterator[str]:
