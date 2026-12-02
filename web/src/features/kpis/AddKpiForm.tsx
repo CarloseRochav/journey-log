@@ -67,7 +67,7 @@ export function AddKpiForm({ metrics }: { metrics: MetricOut[] }) {
         event.preventDefault();
         void form.handleSubmit();
       }}
-      className="rounded-lg border border-stone-200 bg-white p-4"
+      className="rounded-lg border border-border bg-surface p-4"
     >
       {/* Disabled: what is typed while it saves would be lost */}
       <fieldset
@@ -128,13 +128,13 @@ export function AddKpiForm({ metrics }: { metrics: MetricOut[] }) {
           </form.Field>
         </div>
         {problem?.place === "form" && (
-          <p role="alert" className="text-red-700">
+          <p role="alert" className="text-danger">
             {problem.message}
           </p>
         )}
         <button
           type="submit"
-          className="self-start rounded bg-stone-900 px-4 py-2 text-white"
+          className="self-start rounded bg-primary px-4 py-2 text-on-primary"
         >
           {create.isPending ? "Adding…" : "Add KPI"}
         </button>

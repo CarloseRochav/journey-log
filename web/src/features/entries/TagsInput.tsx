@@ -56,7 +56,7 @@ export function TagsInput({ tags, newTag, suggestions }: TagsInputProps) {
             <button
               type="button"
               onClick={add}
-              className="rounded border border-stone-300 bg-white px-3 py-1 text-sm"
+              className="rounded border border-border-strong bg-surface px-3 py-1 text-sm"
             >
               Add
             </button>
@@ -75,7 +75,7 @@ export function TagsInput({ tags, newTag, suggestions }: TagsInputProps) {
           {names.map((name) => (
             <li
               key={name}
-              className="flex items-center gap-1 rounded bg-stone-200 px-2 text-sm"
+              className="flex items-center gap-1 rounded bg-subtle px-2 text-sm"
             >
               <span className="wrap-anywhere">{name}</span>
               <button

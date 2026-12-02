@@ -103,7 +103,7 @@ export function EditMetricForm({ metric, onClose }: EditMetricFormProps) {
               )}
             </form.Field>
             {problem?.place === "range" && (
-              <p role="alert" className="col-span-2 text-sm text-red-700">
+              <p role="alert" className="col-span-2 text-sm text-danger">
                 {problem.message}
               </p>
             )}
@@ -111,7 +111,7 @@ export function EditMetricForm({ metric, onClose }: EditMetricFormProps) {
         )}
       </div>
       {problem && problem.place !== "range" && (
-        <p role="alert" className="text-red-700">
+        <p role="alert" className="text-danger">
           {problem.message}
         </p>
       )}
@@ -119,7 +119,7 @@ export function EditMetricForm({ metric, onClose }: EditMetricFormProps) {
         <button
           type="submit"
           disabled={update.isPending}
-          className="rounded bg-stone-900 px-4 py-2 text-white disabled:opacity-50"
+          className="rounded bg-primary px-4 py-2 text-on-primary disabled:opacity-50"
         >
           {update.isPending ? "Saving…" : "Save"}
         </button>
@@ -127,7 +127,7 @@ export function EditMetricForm({ metric, onClose }: EditMetricFormProps) {
           type="button"
           disabled={update.isPending}
           onClick={onClose}
-          className="rounded border border-stone-300 bg-white px-4 py-2 disabled:opacity-50"
+          className="rounded border border-border-strong bg-surface px-4 py-2 disabled:opacity-50"
         >
           Cancel
         </button>

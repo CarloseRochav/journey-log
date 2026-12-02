@@ -15,10 +15,10 @@ const LABELS: Record<State, string> = {
 };
 
 const DOTS: Record<State, string> = {
-  loading: "bg-stone-300",
-  ok: "bg-green-600",
-  degraded: "bg-amber-500",
-  unreachable: "bg-red-600",
+  loading: "bg-border-strong",
+  ok: "bg-success",
+  degraded: "bg-warning",
+  unreachable: "bg-danger",
 };
 
 interface View {
@@ -51,7 +51,7 @@ export function HealthStatus() {
   const { state, db } = current.state === "loading" ? last : current;
 
   return (
-    <section className="mt-6 rounded-lg border border-stone-200 bg-white p-4">
+    <section className="mt-6 rounded-lg border border-border bg-surface p-4">
       <p role="status" className="flex items-center gap-3 font-medium">
         <span
           aria-hidden="true"
@@ -59,7 +59,7 @@ export function HealthStatus() {
         />
         {LABELS[state]}
       </p>
-      {db && <p className="mt-1 ml-6 text-sm text-stone-600">Database: {db}</p>}
+      {db && <p className="mt-1 ml-6 text-sm text-muted">Database: {db}</p>}
     </section>
   );
 }

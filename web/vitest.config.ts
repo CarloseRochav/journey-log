@@ -6,5 +6,7 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
+    // Otherwise styles.css is empty, and styles.test.ts reads its colors
+    css: { include: [/styles\.css/] },
   },
 });

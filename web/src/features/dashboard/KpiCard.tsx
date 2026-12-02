@@ -16,9 +16,9 @@ import { PartError, PartLoading } from "./PartError";
 import { ProgressBar } from "./ProgressBar";
 
 const STATE_STYLES = {
-  met: "bg-green-100 text-green-900",
-  not_met: "bg-amber-100 text-amber-900",
-  no_data: "bg-stone-200 text-stone-700",
+  met: "bg-success-subtle text-success-text",
+  not_met: "bg-warning-subtle text-warning-text",
+  no_data: "bg-subtle text-muted",
 } satisfies Record<keyof typeof KPI_STATES, string>;
 
 interface KpiCardProps {
@@ -40,7 +40,7 @@ export function KpiCard({ kpi, metric, today }: KpiCardProps) {
   return (
     <>
       <h3 className="font-medium wrap-anywhere">{kpi.name || metricName}</h3>
-      <p className="text-sm wrap-anywhere text-stone-600">
+      <p className="text-sm wrap-anywhere text-muted">
         {kpi.name && `${metricName} · `}
         {describeKpi(kpi, unit)}
       </p>
@@ -72,7 +72,7 @@ function Status({ status, unit }: { status: KpiStatusOut; unit: string }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="min-w-0 wrap-anywhere">
           <span className="text-2xl">{formatValue(status.value, unit)}</span>{" "}
-          <span className="text-sm text-stone-600">
+          <span className="text-sm text-muted">
             / {formatValue(status.target, unit)}
           </span>
         </p>
@@ -83,7 +83,7 @@ function Status({ status, unit }: { status: KpiStatusOut; unit: string }) {
       {percent !== undefined && (
         <ProgressBar label="Progress to the target" percent={percent} />
       )}
-      <p className="text-sm text-stone-600">
+      <p className="text-sm text-muted">
         {formatPeriod(status.period_start, status.period_end)}
       </p>
     </div>

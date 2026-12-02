@@ -56,13 +56,16 @@ interface TextAreaProps {
   label: string;
 }
 
-/** Grows with its text: the hidden copy below it gives the height. */
+/**
+ * The entry editor. Grows with its text: the hidden copy below it gives the height.
+ * Light in both themes; its label and error follow the app.
+ */
 export function TextAreaField({ field, label }: TextAreaProps) {
   const text = field.state.value;
   return (
     <Field label={label} error={field.state.meta.errors.find(Boolean)}>
       {({ className, ...control }: ControlProps) => (
-        <div className="grid grid-cols-1">
+        <div data-theme="light" className="grid grid-cols-1">
           <div
             aria-hidden
             className={`${className} invisible col-start-1 row-start-1 min-h-40 wrap-break-word whitespace-pre-wrap`}

@@ -112,7 +112,7 @@ function Sections({ data, ...view }: SectionsProps) {
             ))}
           </ul>
         ) : (
-          <p className="mt-4 text-stone-600">{empty}</p>
+          <p className="mt-4 text-muted">{empty}</p>
         )}
       </section>
     );

@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-router";
 
 import { NotFound } from "../components/NotFound";
+import { ThemeControl } from "../components/ThemeControl";
 
 interface RouterContext {
   queryClient: QueryClient;
@@ -18,15 +19,18 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 
 function RootLayout() {
   return (
-    <div className="min-h-screen bg-stone-50 text-stone-900">
-      <header className="border-b border-stone-200 bg-white">
+    <div className="min-h-screen bg-page text-text">
+      <header className="border-b border-border bg-surface">
         <div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-3">
           <Link to="/" className="font-semibold">
             Journey Log
           </Link>
-          <Link to="/status" className="text-sm text-stone-600 underline">
-            Status
-          </Link>
+          <div className="flex items-center gap-4">
+            <ThemeControl />
+            <Link to="/status" className="text-sm text-muted underline">
+              Status
+            </Link>
+          </div>
         </div>
       </header>
       <main className="mx-auto max-w-3xl px-4 py-8">

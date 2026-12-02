@@ -44,7 +44,7 @@ export function EntriesTable({ entries }: { entries: EntrySummary[] }) {
   });
 
   return (
-    <table className="mt-4 w-full border border-stone-200 bg-white text-left">
+    <table className="mt-4 w-full border border-border bg-surface text-left">
       <caption className="sr-only">Entries, newest first</caption>
       <thead>
         {table.getHeaderGroups().map((group) => (
@@ -59,7 +59,7 @@ export function EntriesTable({ entries }: { entries: EntrySummary[] }) {
       </thead>
       <tbody>
         {table.getRowModel().rows.map((row) => (
-          <tr key={row.id} className="border-t border-stone-200 align-top">
+          <tr key={row.id} className="border-t border-border align-top">
             {row.getAllCells().map((cell) => (
               <td key={cell.id} className="px-3 py-2 wrap-anywhere">
                 <table.FlexRender cell={cell} />

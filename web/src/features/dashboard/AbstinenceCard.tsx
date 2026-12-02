@@ -42,7 +42,7 @@ export function AbstinenceCard({
       {status.data ? (
         <>
           <p className="text-2xl">{days(status.data.current_days)}</p>
-          <p className="text-sm text-stone-600">
+          <p className="text-sm text-muted">
             Longest: {days(status.data.longest_days)} · Lapses:{" "}
             {status.data.lapses}
           </p>
@@ -60,7 +60,7 @@ export function AbstinenceCard({
       )}
       {cravingMetric && (
         <div className="mt-4">
-          <h4 className="text-sm wrap-anywhere text-stone-600">
+          <h4 className="text-sm wrap-anywhere text-muted">
             Craving: {nameOf(cravingMetric)}
           </h4>
           <SeriesChart
@@ -88,8 +88,8 @@ function MilestoneList({ current }: { current: number }) {
               key={milestone}
               className={`rounded border px-2 py-0.5 ${
                 reached
-                  ? "border-green-100 bg-green-100 text-green-900"
-                  : "border-stone-300 text-stone-600"
+                  ? "border-success-subtle bg-success-subtle text-success-text"
+                  : "border-border-strong text-muted"
               }`}
             >
               {reached && <span aria-hidden="true">✓ </span>}
@@ -107,12 +107,12 @@ function MilestoneList({ current }: { current: number }) {
             label={`Progress to ${days(next.days)}`}
             percent={percentOf(next.progress) ?? 0}
           />
-          <p className="text-sm text-stone-600">
+          <p className="text-sm text-muted">
             {days(next.left)} to {days(next.days)}
           </p>
         </>
       ) : (
-        <p className="text-sm text-stone-600">Every milestone reached.</p>
+        <p className="text-sm text-muted">Every milestone reached.</p>
       )}
     </div>
   );

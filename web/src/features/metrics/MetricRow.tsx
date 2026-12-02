@@ -12,7 +12,7 @@ import { EditMetricForm } from "./EditMetricForm";
 import { AGGREGATIONS, KINDS } from "./metricForm";
 
 const BUTTON =
-  "rounded border border-stone-300 bg-white px-3 py-1 text-sm disabled:opacity-50";
+  "rounded border border-border-strong bg-surface px-3 py-1 text-sm disabled:opacity-50";
 
 export function MetricRow({ metric }: { metric: MetricOut }) {
   const [editing, setEditing] = useState(false);
@@ -52,17 +52,17 @@ export function MetricRow({ metric }: { metric: MetricOut }) {
     <li className="flex flex-wrap items-center justify-between gap-3 p-4">
       <div className="min-w-0">
         <p className="font-medium break-words">{metric.name}</p>
-        <p className="text-sm break-words text-stone-600">
+        <p className="text-sm break-words text-muted">
           <code>{metric.key}</code> · {describe(metric)}
         </p>
         {failed && (
-          <p role="alert" className="text-sm text-red-700">
+          <p role="alert" className="text-sm text-danger">
             Could not {metric.archived ? "restore" : "archive"} the metric. Try
             again.
           </p>
         )}
         {showFailed && (
-          <p role="alert" className="text-sm text-red-700">
+          <p role="alert" className="text-sm text-danger">
             Could not change whether the dashboard shows the metric. Try again.
           </p>
         )}

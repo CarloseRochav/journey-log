@@ -19,14 +19,14 @@ export function LapseList({ trackerId, voided }: LapseListProps) {
     return lapses.data.length > 0 ? (
       <ul
         aria-label={voided ? "Voided lapses" : "Lapses"}
-        className="mt-4 divide-y divide-stone-200 rounded-lg border border-stone-200 bg-white"
+        className="mt-4 divide-y divide-border rounded-lg border border-border bg-surface"
       >
         {lapses.data.map((lapse) => (
           <LapseRow key={lapse.id} lapse={lapse} />
         ))}
       </ul>
     ) : (
-      <p className="mt-4 text-stone-600">
+      <p className="mt-4 text-muted">
         {voided ? "There are no voided lapses." : "There are no lapses."}
       </p>
     );

@@ -85,7 +85,7 @@ function Toast({ logged: { lapse, trackerName }, onClose }: ToastProps) {
   const failed = undo.isError && !isNotAuthenticated(undo.error);
 
   return (
-    <div className="pointer-events-auto flex max-w-full flex-wrap items-center gap-3 rounded-lg bg-stone-900 px-4 py-3 text-white shadow-lg">
+    <div className="pointer-events-auto flex max-w-full flex-wrap items-center gap-3 rounded-lg bg-primary px-4 py-3 text-on-primary shadow-lg">
       <span className="min-w-0 wrap-anywhere">
         {expired ? (
           <>
@@ -118,7 +118,7 @@ function Toast({ logged: { lapse, trackerName }, onClose }: ToastProps) {
             undoing.current = true;
             undo.mutate({ path: { lapse_id: lapse.id } });
           }}
-          className="rounded border border-stone-400 px-3 py-1 text-sm disabled:opacity-50"
+          className="rounded border border-on-primary/40 px-3 py-1 text-sm disabled:opacity-50"
         >
           {undo.isPending ? "Undoing…" : "Undo"}
         </button>
@@ -129,7 +129,7 @@ function Toast({ logged: { lapse, trackerName }, onClose }: ToastProps) {
           onClick={() => {
             onClose(lapse.id);
           }}
-          className="rounded border border-stone-400 px-3 py-1 text-sm"
+          className="rounded border border-on-primary/40 px-3 py-1 text-sm"
         >
           Dismiss
         </button>

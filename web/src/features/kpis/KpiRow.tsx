@@ -12,7 +12,7 @@ import { EditKpiForm } from "./EditKpiForm";
 import { describeKpi } from "./kpiForm";
 
 const BUTTON =
-  "rounded border border-stone-300 bg-white px-3 py-1 text-sm disabled:opacity-50";
+  "rounded border border-border-strong bg-surface px-3 py-1 text-sm disabled:opacity-50";
 
 interface KpiRowProps {
   kpi: KpiOut;
@@ -68,12 +68,12 @@ export function KpiRow({ kpi, metric }: KpiRowProps) {
     <li className="flex flex-wrap items-center justify-between gap-3 p-4">
       <div className="min-w-0">
         <p className="font-medium wrap-anywhere">{title}</p>
-        <p className="text-sm wrap-anywhere text-stone-600">
+        <p className="text-sm wrap-anywhere text-muted">
           {kpi.name && `${metricName} · `}
           {summary}
         </p>
         {failed && (
-          <p role="alert" className="text-sm text-red-700">
+          <p role="alert" className="text-sm text-danger">
             Could not delete the KPI. Try again.
           </p>
         )}
@@ -89,7 +89,7 @@ export function KpiRow({ kpi, metric }: KpiRowProps) {
             type="button"
             disabled={remove.isPending}
             onClick={submit}
-            className="rounded bg-red-700 px-3 py-1 text-sm text-white disabled:opacity-50"
+            className="rounded bg-danger px-3 py-1 text-sm text-on-danger disabled:opacity-50"
           >
             {remove.isPending ? "Deleting…" : "Yes, delete"}
           </button>

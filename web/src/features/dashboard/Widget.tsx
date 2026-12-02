@@ -77,7 +77,7 @@ export function Widget({ widget, data, range, bucket, today }: WidgetProps) {
 
 function Card({ children }: { children: ReactNode }) {
   return (
-    <li className="min-w-0 rounded-lg border border-stone-200 bg-white p-4">
+    <li className="min-w-0 rounded-lg border border-border bg-surface p-4">
       {children}
     </li>
   );

@@ -85,7 +85,7 @@ export function EntryFilters({ search, onChange }: EntryFiltersProps) {
       <div className="flex gap-2">
         <button
           type="submit"
-          className="rounded border border-stone-300 bg-white px-3 py-1 text-sm"
+          className="rounded border border-border-strong bg-surface px-3 py-1 text-sm"
         >
           Apply
         </button>
@@ -95,7 +95,7 @@ export function EntryFilters({ search, onChange }: EntryFiltersProps) {
             onClick={() => {
               onChange({});
             }}
-            className="rounded border border-stone-300 bg-white px-3 py-1 text-sm"
+            className="rounded border border-border-strong bg-surface px-3 py-1 text-sm"
           >
             Clear
           </button>

@@ -10,7 +10,7 @@ import { trackerProblemOf } from "./trackerForm";
 import { VoidLapseForm } from "./VoidLapseForm";
 
 const BUTTON =
-  "rounded border border-stone-300 bg-white px-3 py-1 text-sm disabled:opacity-50";
+  "rounded border border-border-strong bg-surface px-3 py-1 text-sm disabled:opacity-50";
 
 export function LapseRow({ lapse }: { lapse: LapseOut }) {
   const [mode, setMode] = useState<"view" | "edit" | "void">("view");
@@ -48,17 +48,17 @@ export function LapseRow({ lapse }: { lapse: LapseOut }) {
       <div className="min-w-0">
         <time dateTime={lapse.lapse_on}>{date}</time>
         {lapse.note && (
-          <p className="text-sm wrap-anywhere whitespace-pre-wrap text-stone-600">
+          <p className="text-sm wrap-anywhere whitespace-pre-wrap text-muted">
             {lapse.note}
           </p>
         )}
         {lapse.void_reason && (
-          <p className="text-sm wrap-anywhere whitespace-pre-wrap text-stone-600">
+          <p className="text-sm wrap-anywhere whitespace-pre-wrap text-muted">
             Voided: {lapse.void_reason}
           </p>
         )}
         {problem && (
-          <p role="alert" className="text-sm text-red-700">
+          <p role="alert" className="text-sm text-danger">
             {problem.message}
           </p>
         )}

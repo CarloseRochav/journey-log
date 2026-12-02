@@ -51,7 +51,7 @@ function Lists({ kpis, metrics }: ListsProps) {
       {kpis.length > 0 ? (
         <ul
           aria-label="KPIs"
-          className="mt-4 divide-y divide-stone-200 rounded-lg border border-stone-200 bg-white"
+          className="mt-4 divide-y divide-border rounded-lg border border-border bg-surface"
         >
           {kpis.map((kpi) => (
             <KpiRow
@@ -62,13 +62,13 @@ function Lists({ kpis, metrics }: ListsProps) {
           ))}
         </ul>
       ) : (
-        <p className="mt-4 text-stone-600">There are no KPIs.</p>
+        <p className="mt-4 text-muted">There are no KPIs.</p>
       )}
       <h2 className="mt-8 mb-4 text-xl font-semibold">Add a KPI</h2>
       {active.length > 0 ? (
         <AddKpiForm metrics={active} />
       ) : (
-        <p className="text-stone-600">
+        <p className="text-muted">
           A KPI needs an active metric.{" "}
           <Link to="/settings/metrics" className="underline">
             Add one

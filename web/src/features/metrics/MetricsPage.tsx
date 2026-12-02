@@ -40,7 +40,7 @@ function Lists({ metrics }: { metrics: MetricOut[] }) {
       {active.length > 0 ? (
         <MetricList label="Active metrics" metrics={active} />
       ) : (
-        <p className="mt-4 text-stone-600">There are no active metrics.</p>
+        <p className="mt-4 text-muted">There are no active metrics.</p>
       )}
       <h2 className="mt-8 mb-4 text-xl font-semibold">Add a metric</h2>
       <AddMetricForm />
@@ -63,7 +63,7 @@ function MetricList({ label, metrics }: MetricListProps) {
   return (
     <ul
       aria-label={label}
-      className="mt-4 divide-y divide-stone-200 rounded-lg border border-stone-200 bg-white"
+      className="mt-4 divide-y divide-border rounded-lg border border-border bg-surface"
     >
       {metrics.map((metric) => (
         <MetricRow key={metric.id} metric={metric} />

@@ -31,7 +31,7 @@ export function EntriesPage() {
         <h1 className="text-2xl font-semibold">Entries</h1>
         <Link
           to="/entries/new"
-          className="rounded bg-stone-900 px-4 py-2 text-white"
+          className="rounded bg-primary px-4 py-2 text-on-primary"
         >
           New entry
         </Link>
@@ -48,7 +48,7 @@ export function EntriesPage() {
         entries.length > 0 ? (
           <EntriesTable entries={entries} />
         ) : (
-          <p className="mt-4 text-stone-600">
+          <p className="mt-4 text-muted">
             {isFiltered(search)
               ? "No entry matches."
               : "There are no entries yet."}
@@ -65,7 +65,7 @@ export function EntriesPage() {
         <Loading />
       )}
       {query.isFetchNextPageError && !isNotAuthenticated(query.error) && (
-        <p role="alert" className="mt-4 text-red-700">
+        <p role="alert" className="mt-4 text-danger">
           Older entries could not be loaded. Try again.
         </p>
       )}
@@ -76,7 +76,7 @@ export function EntriesPage() {
           onClick={() => {
             void query.fetchNextPage();
           }}
-          className="mt-4 rounded border border-stone-300 bg-white px-4 py-2 disabled:opacity-50"
+          className="mt-4 rounded border border-border-strong bg-surface px-4 py-2 disabled:opacity-50"
         >
           {query.isFetchingNextPage ? "Loading…" : "Load older"}
         </button>
