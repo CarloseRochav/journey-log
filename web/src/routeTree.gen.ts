@@ -17,6 +17,7 @@ import { Route as AuthedDashboardRouteImport } from './routes/_authed/dashboard'
 import { Route as AuthedEntriesIndexRouteImport } from './routes/_authed/entries/index'
 import { Route as AuthedEntriesEntryIdRouteImport } from './routes/_authed/entries/$entryId'
 import { Route as AuthedEntriesNewRouteImport } from './routes/_authed/entries/new'
+import { Route as AuthedSettingsDataRouteImport } from './routes/_authed/settings/data'
 import { Route as AuthedSettingsKpisRouteImport } from './routes/_authed/settings/kpis'
 import { Route as AuthedSettingsMetricsRouteImport } from './routes/_authed/settings/metrics'
 import { Route as AuthedTrackersIndexRouteImport } from './routes/_authed/trackers/index'
@@ -61,6 +62,11 @@ const AuthedEntriesNewRoute = AuthedEntriesNewRouteImport.update({
   path: '/entries/new',
   getParentRoute: () => AuthedRoute,
 } as any)
+const AuthedSettingsDataRoute = AuthedSettingsDataRouteImport.update({
+  id: '/settings/data',
+  path: '/settings/data',
+  getParentRoute: () => AuthedRoute,
+} as any)
 const AuthedSettingsKpisRoute = AuthedSettingsKpisRouteImport.update({
   id: '/settings/kpis',
   path: '/settings/kpis',
@@ -89,6 +95,7 @@ export interface FileRoutesByFullPath {
   '/dashboard': typeof AuthedDashboardRoute
   '/entries/$entryId': typeof AuthedEntriesEntryIdRoute
   '/entries/new': typeof AuthedEntriesNewRoute
+  '/settings/data': typeof AuthedSettingsDataRoute
   '/settings/kpis': typeof AuthedSettingsKpisRoute
   '/settings/metrics': typeof AuthedSettingsMetricsRoute
   '/trackers/$trackerId': typeof AuthedTrackersTrackerIdRoute
@@ -102,6 +109,7 @@ export interface FileRoutesByTo {
   '/': typeof AuthedIndexRoute
   '/entries/$entryId': typeof AuthedEntriesEntryIdRoute
   '/entries/new': typeof AuthedEntriesNewRoute
+  '/settings/data': typeof AuthedSettingsDataRoute
   '/settings/kpis': typeof AuthedSettingsKpisRoute
   '/settings/metrics': typeof AuthedSettingsMetricsRoute
   '/trackers/$trackerId': typeof AuthedTrackersTrackerIdRoute
@@ -117,6 +125,7 @@ export interface FileRoutesById {
   '/_authed/': typeof AuthedIndexRoute
   '/_authed/entries/$entryId': typeof AuthedEntriesEntryIdRoute
   '/_authed/entries/new': typeof AuthedEntriesNewRoute
+  '/_authed/settings/data': typeof AuthedSettingsDataRoute
   '/_authed/settings/kpis': typeof AuthedSettingsKpisRoute
   '/_authed/settings/metrics': typeof AuthedSettingsMetricsRoute
   '/_authed/trackers/$trackerId': typeof AuthedTrackersTrackerIdRoute
@@ -132,6 +141,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/entries/$entryId'
     | '/entries/new'
+    | '/settings/data'
     | '/settings/kpis'
     | '/settings/metrics'
     | '/trackers/$trackerId'
@@ -145,6 +155,7 @@ export interface FileRouteTypes {
     | '/'
     | '/entries/$entryId'
     | '/entries/new'
+    | '/settings/data'
     | '/settings/kpis'
     | '/settings/metrics'
     | '/trackers/$trackerId'
@@ -159,6 +170,7 @@ export interface FileRouteTypes {
     | '/_authed/'
     | '/_authed/entries/$entryId'
     | '/_authed/entries/new'
+    | '/_authed/settings/data'
     | '/_authed/settings/kpis'
     | '/_authed/settings/metrics'
     | '/_authed/trackers/$trackerId'
@@ -230,6 +242,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedEntriesNewRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/settings/data': {
+      id: '/_authed/settings/data'
+      path: '/settings/data'
+      fullPath: '/settings/data'
+      preLoaderRoute: typeof AuthedSettingsDataRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/settings/kpis': {
       id: '/_authed/settings/kpis'
       path: '/settings/kpis'
@@ -266,6 +285,7 @@ interface AuthedRouteChildren {
   AuthedIndexRoute: typeof AuthedIndexRoute
   AuthedEntriesEntryIdRoute: typeof AuthedEntriesEntryIdRoute
   AuthedEntriesNewRoute: typeof AuthedEntriesNewRoute
+  AuthedSettingsDataRoute: typeof AuthedSettingsDataRoute
   AuthedSettingsKpisRoute: typeof AuthedSettingsKpisRoute
   AuthedSettingsMetricsRoute: typeof AuthedSettingsMetricsRoute
   AuthedTrackersTrackerIdRoute: typeof AuthedTrackersTrackerIdRoute
@@ -278,6 +298,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedIndexRoute: AuthedIndexRoute,
   AuthedEntriesEntryIdRoute: AuthedEntriesEntryIdRoute,
   AuthedEntriesNewRoute: AuthedEntriesNewRoute,
+  AuthedSettingsDataRoute: AuthedSettingsDataRoute,
   AuthedSettingsKpisRoute: AuthedSettingsKpisRoute,
   AuthedSettingsMetricsRoute: AuthedSettingsMetricsRoute,
   AuthedTrackersTrackerIdRoute: AuthedTrackersTrackerIdRoute,

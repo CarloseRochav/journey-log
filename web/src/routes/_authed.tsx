@@ -83,6 +83,9 @@ function AuthedLayout() {
           <Link to="/settings/kpis" className="underline">
             KPIs
           </Link>
+          <Link to="/settings/data" className="underline">
+            Data
+          </Link>
         </nav>
         <span className="break-all text-muted">{user.email}</span>
         <button
