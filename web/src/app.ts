@@ -2,7 +2,7 @@ import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
 import { createRouter, type RouterHistory } from "@tanstack/react-router";
 
 import { RouteError } from "./components/RouteError";
-import { isNotAuthenticated } from "./lib/api";
+import { isNotAuthenticated, shouldRetry } from "./lib/api";
 import { meOptions } from "./lib/me";
 import { routeTree } from "./routeTree.gen";
 
@@ -15,7 +15,7 @@ export function createApp(history?: RouterHistory) {
       queries: {
         // By default an offline browser pauses the query, which would look like loading
         networkMode: "always",
-        retry: (failures, error) => !isNotAuthenticated(error) && failures < 3,
+        retry: shouldRetry,
       },
       mutations: { networkMode: "always" },
     },

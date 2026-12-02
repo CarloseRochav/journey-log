@@ -1,6 +1,6 @@
 import { type ErrorComponentProps, useRouter } from "@tanstack/react-router";
 
-import { Unreachable } from "../lib/api";
+import { isUnavailable } from "../lib/api";
 import { reloadPage } from "../lib/reload";
 
 export type ErrorKind = "unavailable" | "stale" | "unexpected";
@@ -25,19 +25,6 @@ function chain(error: unknown): unknown[] {
     errors.push(current);
   }
   return errors;
-}
-
-function detailOf(error: unknown): unknown {
-  return typeof error === "object" && error !== null && "detail" in error
-    ? error.detail
-    : undefined;
-}
-
-function isUnavailable(error: unknown): boolean {
-  if (error instanceof Unreachable) return true;
-  // The client throws a body that is not JSON as text: a proxy's own page
-  if (typeof error === "string") return true;
-  return detailOf(error) === "unavailable";
 }
 
 function isStaleScript(error: unknown): boolean {

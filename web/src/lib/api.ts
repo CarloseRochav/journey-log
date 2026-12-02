@@ -37,3 +37,25 @@ export function isNotAuthenticated(error: unknown): error is NotAuthenticated {
     error.detail === ("not_authenticated" satisfies NotAuthenticated["detail"])
   );
 }
+
+/**
+ * The server said it is unavailable (the API's 503, nginx's 502 and 504), or did not answer.
+ * The client throws a body that is not JSON as text: a proxy's own page.
+ */
+export function isUnavailable(error: unknown): boolean {
+  if (error instanceof Unreachable || typeof error === "string") return true;
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "detail" in error &&
+    error.detail === "unavailable"
+  );
+}
+
+/**
+ * The retry rule of queries. Not after a 401, which ends the session, nor when the server is
+ * unavailable: each attempt can wait 10 to 15 s, and the error offers a retry of its own.
+ */
+export function shouldRetry(failures: number, error: unknown): boolean {
+  return !isNotAuthenticated(error) && !isUnavailable(error) && failures < 3;
+}

@@ -7,7 +7,7 @@ import {
   listEntriesQueryKey,
 } from "../../client/@tanstack/react-query.gen";
 import type { EntryOut, GetEntryError } from "../../client/types.gen";
-import { isNotAuthenticated } from "../../lib/api";
+import { shouldRetry } from "../../lib/api";
 import { dayOptions } from "./quickLog";
 
 type DayEntry =
@@ -25,7 +25,7 @@ export function useDayEntry(date: string): DayEntry {
     ...getEntryOptions({ path: { entry_id: id ?? "" } }),
     enabled: id !== undefined,
     retry: (failures, error) =>
-      !isDeleted(error) && !isNotAuthenticated(error) && failures < 3,
+      !isDeleted(error) && shouldRetry(failures, error),
   });
 
   // Deleted, or moved to another date, elsewhere: the list is out of date
