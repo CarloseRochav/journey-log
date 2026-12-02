@@ -234,7 +234,11 @@ async def test_unexpected_database_error_is_500(a: Session, owner: psycopg.Conne
     finally:
         owner.execute("ALTER FUNCTION app.metrics_list_gone(boolean) RENAME TO metrics_list")
 
-    assert (response.status_code, response.text) == (500, "Internal Server Error")
+    assert response.status_code == 500
+    assert response.json() == {
+        "detail": "internal_error",
+        "request_id": response.headers["x-request-id"],
+    }
     assert (await a.send("GET", METRICS)).status_code == 200
 
 

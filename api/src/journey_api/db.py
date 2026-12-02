@@ -8,6 +8,10 @@ from pydantic import BaseModel
 
 type Pool = AsyncConnectionPool[AsyncConnection]
 
+# How long a request waits for a connection before its 503. Below the browser's 15 s, so
+# the page gets the answer; psycopg's default of 30 s is above it.
+POOL_TIMEOUT_SECONDS = 10
+
 
 def create_pool(database_url: str) -> Pool:
     """A closed pool that recovers within seconds once the database is back."""
@@ -21,6 +25,7 @@ def create_pool(database_url: str) -> Pool:
         min_size=1,
         max_size=5,
         open=False,
+        timeout=POOL_TIMEOUT_SECONDS,
         # Replaces connections that died while idle, e.g. in a database restart
         check=AsyncConnectionPool.check_connection,
         # The retry delay doubles until this limit. The default of 5 minutes would
