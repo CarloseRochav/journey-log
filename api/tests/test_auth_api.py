@@ -45,7 +45,12 @@ def user(owner: psycopg.Connection, stored_hash: str) -> Iterator[Tenant]:
 
 
 async def log_in(client: AsyncClient, email: str, password: str = PASSWORD) -> Response:
-    return await client.post("/api/auth/login", json={"email": email, "password": password})
+    # The same request ID each time, so that responses can be compared header by header
+    return await client.post(
+        "/api/auth/login",
+        json={"email": email, "password": password},
+        headers={"X-Request-ID": "0" * 32},
+    )
 
 
 def session_cookie(response: Response) -> Morsel[str]:

@@ -1,5 +1,6 @@
 import asyncio
 import hashlib
+import logging
 import secrets
 from dataclasses import dataclass
 from uuid import UUID
@@ -12,6 +13,8 @@ from journey_api.db import Pool
 
 # For unknown and locked emails, so that they take as long as a wrong password
 _DUMMY_HASH = hash_password(secrets.token_urlsafe(32))
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -36,6 +39,8 @@ async def log_in(pool: Pool, email: str, password: str) -> tuple[User, str] | No
             await users.execute("SELECT * FROM app.user_get_by_email(%s)", (email,))
             stored = await users.fetchone()
     if not allowed:
+        # Without the email or its hash: either names the person
+        logger.info("login_locked", extra={"event": "login_locked"})
         stored = None
 
     # In a thread, and without a connection: this takes long, by design

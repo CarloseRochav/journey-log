@@ -23,7 +23,7 @@ async def database_is_healthy(pool: Pool) -> bool:
     done, _ = await asyncio.wait({task}, timeout=TIMEOUT_SECONDS)
     if not done:
         task.cancel()
-        logger.warning("Health check failed: no answer in %s s", TIMEOUT_SECONDS)
+        logger.warning("health_check_timeout", extra={"event": "health_check_timeout"})
         return False
     return task.result()
 
@@ -34,6 +34,8 @@ async def _check(pool: Pool) -> bool:
             cursor = await conn.execute("SELECT app.health_check()")
             return await cursor.fetchone() == (True,)
     except psycopg.Error as error:
-        # The reason stays in the log; the public response does not reveal it
-        logger.warning("Health check failed: %r", error)
+        # Type and SQLSTATE only: the formatter drops the text, which can quote a row
+        logger.warning(
+            "health_check_failed", exc_info=error, extra={"event": "health_check_failed"}
+        )
         return False

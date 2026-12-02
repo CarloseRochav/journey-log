@@ -1,23 +1,25 @@
 from collections.abc import AsyncGenerator
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import APIKeyCookie
 from psycopg import AsyncConnection
 from psycopg.pq import TransactionStatus
 
 from journey_api.auth.service import User, act_as, session_user
 from journey_api.db import PoolDep
+from journey_api.request_log import set_log_user
 
 COOKIE_NAME = "journey_session"
 
 SessionToken = Annotated[str | None, Depends(APIKeyCookie(name=COOKIE_NAME, auto_error=False))]
 
 
-async def current_user(pool: PoolDep, token: SessionToken) -> User:
+async def current_user(request: Request, pool: PoolDep, token: SessionToken) -> User:
     user = await session_user(pool, token) if token else None
     if user is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "not_authenticated")
+    set_log_user(request, user.id)
     return user
 
 

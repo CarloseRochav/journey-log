@@ -1,10 +1,13 @@
 import hashlib
+import io
 import json
+import logging
 import os
 import secrets
 from collections.abc import AsyncGenerator, AsyncIterator, Generator, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
+from typing import Any
 from uuid import UUID, uuid4
 
 import psycopg
@@ -15,6 +18,7 @@ from psycopg.types.json import Jsonb
 
 from database import TEST_DATABASE, rebuild_database, require_test_database, upgrade_to_head
 from journey_api import main
+from journey_api.logs import JsonFormatter
 
 COOKIE = "journey_session"
 
@@ -234,3 +238,39 @@ def declared_details(operation: str, status: int) -> set[str]:
         if "const" in detail:
             codes.add(detail["const"])
     return codes
+
+
+class Logs:
+    """What the app logged, formatted as in production."""
+
+    def __init__(self) -> None:
+        self.stream = io.StringIO()
+
+    @property
+    def text(self) -> str:
+        return self.stream.getvalue()
+
+    def lines(self) -> list[dict[str, Any]]:
+        """Each line parsed; a line that is not JSON fails the test."""
+        return [json.loads(line) for line in self.text.splitlines()]
+
+    def requests(self) -> list[dict[str, Any]]:
+        return [line for line in self.lines() if line["logger"] == "journey_api.request"]
+
+
+@pytest.fixture
+def logs() -> Iterator[Logs]:
+    captured = Logs()
+    handler = logging.StreamHandler(captured.stream)
+    handler.setFormatter(JsonFormatter())
+    # The test client's own lines; the API does not use httpx
+    handler.addFilter(lambda record: record.name != "httpx")
+    root = logging.getLogger()
+    level = root.level
+    root.addHandler(handler)
+    root.setLevel(logging.INFO)
+    try:
+        yield captured
+    finally:
+        root.removeHandler(handler)
+        root.setLevel(level)
