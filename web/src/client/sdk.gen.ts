@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { ArchiveMetricData, ArchiveMetricErrors, ArchiveMetricResponses, CreateEntryData, CreateEntryErrors, CreateEntryResponses, CreateKpiData, CreateKpiErrors, CreateKpiResponses, CreateLapseData, CreateLapseErrors, CreateLapseResponses, CreateTrackerData, CreateTrackerErrors, CreateTrackerResponses, DefineMetricData, DefineMetricErrors, DefineMetricResponses, DeleteEntryData, DeleteEntryErrors, DeleteEntryResponses, DeleteKpiData, DeleteKpiErrors, DeleteKpiResponses, GetEntryData, GetEntryErrors, GetEntryResponses, GetHealthData, GetHealthErrors, GetHealthResponses, GetKpiStatusData, GetKpiStatusErrors, GetKpiStatusResponses, GetMeData, GetMeErrors, GetMeResponses, GetMetricCompareData, GetMetricCompareErrors, GetMetricCompareResponses, GetMetricSeriesData, GetMetricSeriesErrors, GetMetricSeriesResponses, GetMetricStreakData, GetMetricStreakErrors, GetMetricStreakResponses, GetMetricSummaryData, GetMetricSummaryErrors, GetMetricSummaryResponses, GetTrackerStatusData, GetTrackerStatusErrors, GetTrackerStatusResponses, ListEntriesData, ListEntriesErrors, ListEntriesResponses, ListKpisData, ListKpisErrors, ListKpisResponses, ListLapsesData, ListLapsesErrors, ListLapsesResponses, ListMetricsData, ListMetricsErrors, ListMetricsResponses, ListTagsData, ListTagsErrors, ListTagsResponses, ListTrackersData, ListTrackersErrors, ListTrackersResponses, LogEntryData, LogEntryErrors, LogEntryResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutErrors, LogoutResponses, UndoLapseData, UndoLapseErrors, UndoLapseResponses, UnvoidLapseData, UnvoidLapseErrors, UnvoidLapseResponses, UpdateEntryData, UpdateEntryErrors, UpdateEntryResponses, UpdateKpiData, UpdateKpiErrors, UpdateKpiResponses, UpdateLapseData, UpdateLapseErrors, UpdateLapseResponses, UpdateMetricData, UpdateMetricErrors, UpdateMetricResponses, UpdateTrackerData, UpdateTrackerErrors, UpdateTrackerResponses, VoidLapseData, VoidLapseErrors, VoidLapseResponses } from './types.gen';
+import type { ArchiveMetricData, ArchiveMetricErrors, ArchiveMetricResponses, CreateEntryData, CreateEntryErrors, CreateEntryResponses, CreateKpiData, CreateKpiErrors, CreateKpiResponses, CreateLapseData, CreateLapseErrors, CreateLapseResponses, CreateTrackerData, CreateTrackerErrors, CreateTrackerResponses, DefineMetricData, DefineMetricErrors, DefineMetricResponses, DeleteEntryData, DeleteEntryErrors, DeleteEntryResponses, DeleteKpiData, DeleteKpiErrors, DeleteKpiResponses, ExportCsvData, ExportCsvErrors, ExportCsvResponses, ExportJsonData, ExportJsonErrors, ExportJsonResponses, GetEntryData, GetEntryErrors, GetEntryResponses, GetHealthData, GetHealthErrors, GetHealthResponses, GetKpiStatusData, GetKpiStatusErrors, GetKpiStatusResponses, GetMeData, GetMeErrors, GetMeResponses, GetMetricCompareData, GetMetricCompareErrors, GetMetricCompareResponses, GetMetricSeriesData, GetMetricSeriesErrors, GetMetricSeriesResponses, GetMetricStreakData, GetMetricStreakErrors, GetMetricStreakResponses, GetMetricSummaryData, GetMetricSummaryErrors, GetMetricSummaryResponses, GetTrackerStatusData, GetTrackerStatusErrors, GetTrackerStatusResponses, ListEntriesData, ListEntriesErrors, ListEntriesResponses, ListKpisData, ListKpisErrors, ListKpisResponses, ListLapsesData, ListLapsesErrors, ListLapsesResponses, ListMetricsData, ListMetricsErrors, ListMetricsResponses, ListTagsData, ListTagsErrors, ListTagsResponses, ListTrackersData, ListTrackersErrors, ListTrackersResponses, LogEntryData, LogEntryErrors, LogEntryResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutErrors, LogoutResponses, UndoLapseData, UndoLapseErrors, UndoLapseResponses, UnvoidLapseData, UnvoidLapseErrors, UnvoidLapseResponses, UpdateEntryData, UpdateEntryErrors, UpdateEntryResponses, UpdateKpiData, UpdateKpiErrors, UpdateKpiResponses, UpdateLapseData, UpdateLapseErrors, UpdateLapseResponses, UpdateMetricData, UpdateMetricErrors, UpdateMetricResponses, UpdateTrackerData, UpdateTrackerErrors, UpdateTrackerResponses, VoidLapseData, VoidLapseErrors, VoidLapseResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -500,5 +500,31 @@ export const undoLapse = <ThrowOnError extends boolean = false>(options: Options
             type: 'apiKey'
         }],
     url: '/api/abstinence/lapses/{lapse_id}/undo',
+    ...options
+});
+
+/**
+ * Export Json
+ */
+export const exportJson = <ThrowOnError extends boolean = false>(options?: Options<ExportJsonData, ThrowOnError>): RequestResult<ExportJsonResponses, ExportJsonErrors, ThrowOnError> => (options?.client ?? client).get<ExportJsonResponses, ExportJsonErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'journey_session',
+            type: 'apiKey'
+        }],
+    url: '/api/export/json',
+    ...options
+});
+
+/**
+ * Export Csv
+ */
+export const exportCsv = <ThrowOnError extends boolean = false>(options?: Options<ExportCsvData, ThrowOnError>): RequestResult<ExportCsvResponses, ExportCsvErrors, ThrowOnError> => (options?.client ?? client).get<ExportCsvResponses, ExportCsvErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'journey_session',
+            type: 'apiKey'
+        }],
+    url: '/api/export/csv',
     ...options
 });

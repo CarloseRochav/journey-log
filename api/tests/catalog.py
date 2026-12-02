@@ -196,3 +196,15 @@ def tables_with_a_user(conn: Conn) -> set[str]:
           AND a.attname = 'user_id' AND NOT a.attisdropped
         """,
     )
+
+
+def columns(conn: Conn, table: str) -> set[str]:
+    rows = conn.execute(
+        b"""
+        SELECT a.attname FROM pg_attribute a
+        WHERE a.attrelid = ('app.' || quote_ident(%s))::regclass
+          AND a.attnum > 0 AND NOT a.attisdropped
+        """,
+        (table,),
+    )
+    return {str(row[0]) for row in rows}

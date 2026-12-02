@@ -1,0 +1,89 @@
+"""A user with something in every table, made through app.* functions, for the export tests."""
+
+import json
+from dataclasses import dataclass
+from datetime import date, timedelta
+from decimal import Decimal
+from uuid import UUID
+
+import psycopg
+from psycopg.types.json import Jsonb
+
+from conftest import Tenant, Tenants
+from metrics import WATER, archive, define, query
+
+# More digits than a float holds
+PRECISE = Decimal("1.123456789012345678901234567")
+# Starts with a formula character; a text with a line break, quotes and a comma
+FORMULA_TITLE = "=HYPERLINK(1)"
+TRICKY_BODY = 'line one\nline "two", with a comma\r\nend'
+# Metric keys that are also the names of daily.csv's fixed columns, in lowercase
+FIXED_NAMES = ("date", "title", "tags", "note")
+
+
+@dataclass(frozen=True)
+class Data:
+    user: Tenant
+    name: str
+    day: date
+    full: UUID  # the entry with every kind of value
+    empty: UUID  # an entry without values or tags
+    archived: UUID  # an archived metric with a value on full
+    voided: UUID  # a voided lapse
+
+
+def set_values(conn: psycopg.Connection, entry: UUID, values: dict[UUID, Decimal]) -> None:
+    """Decimals as JSON numbers, which Jsonb cannot write."""
+    payload = "{" + ", ".join(f'"{metric}": {value}' for metric, value in values.items()) + "}"
+    query(conn, b"SELECT * FROM app.entry_metrics_set(%s, %s::jsonb)", entry, payload)
+
+
+def new(conn: psycopg.Connection, statement: bytes, *args: object) -> UUID:
+    (row,) = query(conn, statement, *args)
+    return row["id"]
+
+
+def fill(tenants: Tenants, user: Tenant, name: str, day: date) -> Data:
+    with tenants.as_user(user) as conn:
+        number = {**WATER, "kind": "number", "min": None, "max": None}
+        precise = define(conn, **{**number, "key": "precise", "name": f"Precise {name}"})["id"]
+        signed = define(conn, **{**number, "key": "signed", "name": "Signed"})["id"]
+        zero = define(conn, **{**number, "key": "zero", "name": "Zero"})["id"]
+        archived = define(conn, **{**number, "key": "old", "name": "Old"})["id"]
+        fixed = [define(conn, **{**number, "key": key, "name": key})["id"] for key in FIXED_NAMES]
+
+        texts = {"title": FORMULA_TITLE, "body": f"{TRICKY_BODY} {name}"}
+        payload = {"entry_date": day.isoformat(), **texts, "tags": [f"tag {name}", "a, b"]}
+        full = new(conn, b"SELECT * FROM app.entry_create(%s)", Jsonb(payload))
+        values = {precise: PRECISE, signed: Decimal(-3), zero: Decimal(0), archived: Decimal(7)}
+        set_values(conn, full, values | dict.fromkeys(fixed, Decimal(1)))
+        later = {"entry_date": (day + timedelta(days=1)).isoformat()}
+        empty = new(conn, b"SELECT * FROM app.entry_create(%s)", Jsonb(later))
+        assert archive(conn, archived, True) != []
+
+        kpi = {
+            "metric_id": str(precise),
+            "period": "week",
+            "agg": "sum",
+            "target": 5,
+            "direction": "higher_is_better",
+        }
+        query(conn, b"SELECT * FROM app.kpi_create(%s)", Jsonb(kpi))
+        tracker = Jsonb({"name": f"Tracker {name}", "started_on": day.isoformat()})
+        tracker_id = new(conn, b"SELECT * FROM app.tracker_create(%s)", tracker)
+        lapse = Jsonb({"lapse_on": day.isoformat(), "note": f"Lapse {name}"})
+        new(conn, b"SELECT * FROM app.lapse_create(%s, %s)", tracker_id, lapse)
+        voided = new(conn, b"SELECT * FROM app.lapse_create(%s, %s)", tracker_id, lapse)
+        query(conn, b"SELECT * FROM app.lapse_void(%s, %s)", voided, f"Reason {name}")
+    return Data(user, name, day, full, empty, archived, voided)
+
+
+def export_text(tenants: Tenants, user: Tenant) -> str:
+    with tenants.as_user(user) as conn:
+        row = conn.execute("SELECT app.export_user_data()::text").fetchone()
+    assert row is not None
+    return row[0]
+
+
+def parse(text: str) -> dict[str, object]:
+    return json.loads(text, parse_float=Decimal)

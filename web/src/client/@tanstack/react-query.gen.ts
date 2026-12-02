@@ -3,8 +3,8 @@
 import { type InfiniteData, infiniteQueryOptions, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { archiveMetric, createEntry, createKpi, createLapse, createTracker, defineMetric, deleteEntry, deleteKpi, getEntry, getHealth, getKpiStatus, getMe, getMetricCompare, getMetricSeries, getMetricStreak, getMetricSummary, getTrackerStatus, listEntries, listKpis, listLapses, listMetrics, listTags, listTrackers, logEntry, login, logout, type Options, undoLapse, unvoidLapse, updateEntry, updateKpi, updateLapse, updateMetric, updateTracker, voidLapse } from '../sdk.gen';
-import type { ArchiveMetricData, ArchiveMetricError, ArchiveMetricResponse, CreateEntryData, CreateEntryError, CreateEntryResponse, CreateKpiData, CreateKpiError, CreateKpiResponse, CreateLapseData, CreateLapseError, CreateLapseResponse, CreateTrackerData, CreateTrackerError, CreateTrackerResponse, DefineMetricData, DefineMetricError, DefineMetricResponse, DeleteEntryData, DeleteEntryError, DeleteEntryResponse, DeleteKpiData, DeleteKpiError, DeleteKpiResponse, GetEntryData, GetEntryError, GetEntryResponse, GetHealthData, GetHealthError, GetHealthResponse, GetKpiStatusData, GetKpiStatusError, GetKpiStatusResponse, GetMeData, GetMeError, GetMeResponse, GetMetricCompareData, GetMetricCompareError, GetMetricCompareResponse, GetMetricSeriesData, GetMetricSeriesError, GetMetricSeriesResponse, GetMetricStreakData, GetMetricStreakError, GetMetricStreakResponse, GetMetricSummaryData, GetMetricSummaryError, GetMetricSummaryResponse, GetTrackerStatusData, GetTrackerStatusError, GetTrackerStatusResponse, ListEntriesData, ListEntriesError, ListEntriesResponse, ListKpisData, ListKpisError, ListKpisResponse, ListLapsesData, ListLapsesError, ListLapsesResponse, ListMetricsData, ListMetricsError, ListMetricsResponse, ListTagsData, ListTagsError, ListTagsResponse, ListTrackersData, ListTrackersError, ListTrackersResponse, LogEntryData, LogEntryError, LogEntryResponse, LoginData, LoginError, LoginResponse, LogoutData, LogoutError, LogoutResponse, UndoLapseData, UndoLapseError, UndoLapseResponse, UnvoidLapseData, UnvoidLapseError, UnvoidLapseResponse, UpdateEntryData, UpdateEntryError, UpdateEntryResponse, UpdateKpiData, UpdateKpiError, UpdateKpiResponse, UpdateLapseData, UpdateLapseError, UpdateLapseResponse, UpdateMetricData, UpdateMetricError, UpdateMetricResponse, UpdateTrackerData, UpdateTrackerError, UpdateTrackerResponse, VoidLapseData, VoidLapseError, VoidLapseResponse } from '../types.gen';
+import { archiveMetric, createEntry, createKpi, createLapse, createTracker, defineMetric, deleteEntry, deleteKpi, exportCsv, exportJson, getEntry, getHealth, getKpiStatus, getMe, getMetricCompare, getMetricSeries, getMetricStreak, getMetricSummary, getTrackerStatus, listEntries, listKpis, listLapses, listMetrics, listTags, listTrackers, logEntry, login, logout, type Options, undoLapse, unvoidLapse, updateEntry, updateKpi, updateLapse, updateMetric, updateTracker, voidLapse } from '../sdk.gen';
+import type { ArchiveMetricData, ArchiveMetricError, ArchiveMetricResponse, CreateEntryData, CreateEntryError, CreateEntryResponse, CreateKpiData, CreateKpiError, CreateKpiResponse, CreateLapseData, CreateLapseError, CreateLapseResponse, CreateTrackerData, CreateTrackerError, CreateTrackerResponse, DefineMetricData, DefineMetricError, DefineMetricResponse, DeleteEntryData, DeleteEntryError, DeleteEntryResponse, DeleteKpiData, DeleteKpiError, DeleteKpiResponse, ExportCsvData, ExportCsvError, ExportCsvResponse, ExportJsonData, ExportJsonError, ExportJsonResponse, GetEntryData, GetEntryError, GetEntryResponse, GetHealthData, GetHealthError, GetHealthResponse, GetKpiStatusData, GetKpiStatusError, GetKpiStatusResponse, GetMeData, GetMeError, GetMeResponse, GetMetricCompareData, GetMetricCompareError, GetMetricCompareResponse, GetMetricSeriesData, GetMetricSeriesError, GetMetricSeriesResponse, GetMetricStreakData, GetMetricStreakError, GetMetricStreakResponse, GetMetricSummaryData, GetMetricSummaryError, GetMetricSummaryResponse, GetTrackerStatusData, GetTrackerStatusError, GetTrackerStatusResponse, ListEntriesData, ListEntriesError, ListEntriesResponse, ListKpisData, ListKpisError, ListKpisResponse, ListLapsesData, ListLapsesError, ListLapsesResponse, ListMetricsData, ListMetricsError, ListMetricsResponse, ListTagsData, ListTagsError, ListTagsResponse, ListTrackersData, ListTrackersError, ListTrackersResponse, LogEntryData, LogEntryError, LogEntryResponse, LoginData, LoginError, LoginResponse, LogoutData, LogoutError, LogoutResponse, UndoLapseData, UndoLapseError, UndoLapseResponse, UnvoidLapseData, UnvoidLapseError, UnvoidLapseResponse, UpdateEntryData, UpdateEntryError, UpdateEntryResponse, UpdateKpiData, UpdateKpiError, UpdateKpiResponse, UpdateLapseData, UpdateLapseError, UpdateLapseResponse, UpdateMetricData, UpdateMetricError, UpdateMetricResponse, UpdateTrackerData, UpdateTrackerError, UpdateTrackerResponse, VoidLapseData, VoidLapseError, VoidLapseResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -690,3 +690,39 @@ export const undoLapseMutation = (options?: Partial<Options<UndoLapseData>>): Us
     };
     return mutationOptions;
 };
+
+export const exportJsonQueryKey = (options?: Options<ExportJsonData>) => createQueryKey('exportJson', options);
+
+/**
+ * Export Json
+ */
+export const exportJsonOptions = (options?: Options<ExportJsonData>) => queryOptions<ExportJsonResponse, ExportJsonError, ExportJsonResponse, ReturnType<typeof exportJsonQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await exportJson({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: exportJsonQueryKey(options)
+});
+
+export const exportCsvQueryKey = (options?: Options<ExportCsvData>) => createQueryKey('exportCsv', options);
+
+/**
+ * Export Csv
+ */
+export const exportCsvOptions = (options?: Options<ExportCsvData>) => queryOptions<ExportCsvResponse, ExportCsvError, ExportCsvResponse, ReturnType<typeof exportCsvQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await exportCsv({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: exportCsvQueryKey(options)
+});

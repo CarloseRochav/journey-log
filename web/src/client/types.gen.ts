@@ -2265,3 +2265,55 @@ export type UndoLapseResponses = {
 };
 
 export type UndoLapseResponse = UndoLapseResponses[keyof UndoLapseResponses];
+
+export type ExportJsonData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/export/json';
+};
+
+export type ExportJsonErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+};
+
+export type ExportJsonError = ExportJsonErrors[keyof ExportJsonErrors];
+
+export type ExportJsonResponses = {
+    /**
+     * Everything, as one document
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type ExportJsonResponse = ExportJsonResponses[keyof ExportJsonResponses];
+
+export type ExportCsvData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/export/csv';
+};
+
+export type ExportCsvErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+};
+
+export type ExportCsvError = ExportCsvErrors[keyof ExportCsvErrors];
+
+export type ExportCsvResponses = {
+    /**
+     * A zip with one CSV per table and daily.csv
+     */
+    200: Blob | File;
+};
+
+export type ExportCsvResponse = ExportCsvResponses[keyof ExportCsvResponses];
