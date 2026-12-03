@@ -104,6 +104,16 @@ def test_bootstrap_can_run_twice(migrated_db: TestDatabase) -> None:
         with psycopg.connect(url) as conn:
             for role in ROLES:
                 assert role_attributes(conn, role) == (False, False, False, False)
+            # LOGIN and BYPASSRLS only; journey_restore exists only during a restore
+            assert role_attributes(conn, "journey_backup") == (False, True, False, False)
+            login = conn.execute(
+                "SELECT rolcanlogin FROM pg_roles WHERE rolname = 'journey_backup'"
+            ).fetchone()
+            assert login == (True,)
+            restore = conn.execute(
+                "SELECT 1 FROM pg_roles WHERE rolname = 'journey_restore'"
+            ).fetchone()
+            assert restore is None
 
 
 @pytest.mark.parametrize(

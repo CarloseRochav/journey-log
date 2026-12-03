@@ -77,3 +77,22 @@ jobs:
         run: |
           docker compose --profile prod ps --all
           docker compose --profile prod logs --no-color --tail 100
+
+  # just backup, just restore-test and just release-migrate, end to end, on a scratch database
+  backup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The recipes run on the host, as in production
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
+
+      - name: Backup, restore and release-migrate
+        run: bash .github/scripts/backup-test.sh
+
+      - name: Logs
+        if: failure()
+        run: docker compose logs --no-color --tail 100 db

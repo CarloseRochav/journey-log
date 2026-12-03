@@ -16,6 +16,7 @@ Review the diff of the current branch. You did not write it; check it, do not fi
    - Every new tenant table or function that reads one has a cross-tenant test.
    - SECURITY DEFINER functions set search_path = app, pg_temp.
    - No personal data or secrets, and nothing under api/seeds/local/ is tracked. Do not read that folder.
+   - `journey_backup` stays read only: it can read every `app` table and has no write privilege and no EXECUTE (rules in api/backup/checks.sql). No grant to PUBLIC, to `journey_backup` or to `journey_restore` slips into a migration. No dump, manifest or row reaches a log, an artifact or the repo.
 
 `users`, `sessions` and `login_attempts` are outside tenant RLS by design. Phase 1 has no tenant tables: say the RLS checks do not apply rather than inventing findings.
 

@@ -6,6 +6,9 @@
 # Personal seed data, never published
 api/seeds/local/
 
+# Encrypted dumps (just backup); they hold the journal
+backups/
+
 # Python
 .venv/
 __pycache__/
