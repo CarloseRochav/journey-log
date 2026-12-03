@@ -146,7 +146,7 @@ One GitHub issue, one branch and one PR each, in order. Each depends on the one 
 
 ### 01 · Topic tree
 
-**Branch** `phase-7/01-topic-tree` · **Depends on** phase 6, backup and disaster recovery
+**Branch** `phase-7/01-topic-tree` · **Depends on** phase 6, backup and disaster recovery (`#83`) · **Issue** `#84`
 
 - Migration: `study_topics`, RLS, indexes, the `study_topic_*` functions and `study_topics_tree`; `export_user_data` with `study_topics`.
 - Routes under `/api/study/topics`; `just gen-client`; the sidebar tree and `/study/$topicId`.
@@ -164,7 +164,7 @@ One GitHub issue, one branch and one PR each, in order. Each depends on the one 
 
 ### 02 · Notes in a topic
 
-**Branch** `phase-7/02-notes` · **Depends on** 01
+**Branch** `phase-7/02-notes` · **Depends on** 01 · **Issue** `#85`
 
 - Migration: `study_notes`, RLS, `study_unaccent`, the generated `search` column and its GIN index, the note functions; `export_user_data` with `study_notes`. The bootstrap script creates `unaccent`.
 - Routes; the topic page, the plain-text editor, the include-subtopics toggle, the stale-copy dialog, draft recovery, the trash page.
@@ -181,7 +181,7 @@ One GitHub issue, one branch and one PR each, in order. Each depends on the one 
 
 ### 03 · Backup and restore coverage for notes
 
-**Branch** `phase-7/03-backup-coverage` · **Depends on** 02
+**Branch** `phase-7/03-backup-coverage` · **Depends on** 02 · **Issue** `#86`
 
 - A test that `journey_backup` reads every row of both tables, every user's, and cannot write.
 - `just restore-test` adds: row counts per user and table; an md5 over every note body, trashed and in archived topics included, equal before and after; a search that finds a known note after the restore; RLS still enabled and forced on both tables.
@@ -193,7 +193,7 @@ One GitHub issue, one branch and one PR each, in order. Each depends on the one 
 
 ### 04 · Markdown for notes
 
-**Branch** `phase-7/04-markdown` · **Depends on** 03
+**Branch** `phase-7/04-markdown` · **Depends on** 03 · **Issue** `#87`
 
 - The entries' `MarkdownBody` becomes a shared component; notes add `remark-math` and `rehype-katex` (with KaTeX's CSS) and code blocks. Never `rehype-raw`.
 
@@ -204,7 +204,7 @@ One GitHub issue, one branch and one PR each, in order. Each depends on the one 
 
 ### 05 · Full-text search
 
-**Branch** `phase-7/05-search` · **Depends on** 04
+**Branch** `phase-7/05-search` · **Depends on** 04 · **Issue** `#88`
 
 - `study_search`, its route, and the search box and results.
 
@@ -216,7 +216,7 @@ One GitHub issue, one branch and one PR each, in order. Each depends on the one 
 
 ### 06 · Study log and stats
 
-**Branch** `phase-7/06-study-log` · **Depends on** 05
+**Branch** `phase-7/06-study-log` · **Depends on** 05 · **Issue** `#89`
 
 - `study_log`, `study_week_totals`, `study_streak`; a study page with notes by date and weekly minutes; a dashboard card (this week's minutes and notes, current and longest streak).
 
@@ -226,7 +226,7 @@ One GitHub issue, one branch and one PR each, in order. Each depends on the one 
 
 ### 07 · Markdown export
 
-**Branch** `phase-7/07-markdown-export` · **Depends on** 06
+**Branch** `phase-7/07-markdown-export` · **Depends on** 06 · **Issue** `#90`
 
 - `GET /api/export/notes`, the button on `/settings/data`, and `just export-notes <email> [dir]`; `exports/` in `.gitignore`.
 
