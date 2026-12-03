@@ -11,7 +11,7 @@ GitHub secrets. None goes into the repo, a chat or a shell history: the commands
 
 ### 1. Secrets
 
-Generate four, for example with `openssl rand -base64 32`, and keep them:
+Generate four with `openssl rand -hex 32` (letters and digits only: they go into URLs), and keep them:
 
 - the backup passphrase (`JOURNEY_BACKUP_PASSPHRASE`): **without it, no dump can be read**;
 - the passwords of `journey_owner`, `journey_api` and `journey_backup`.
