@@ -1,12 +1,16 @@
 #!/usr/bin/env bash
-# The session flow, the journal and analytics through a running stack: acceptance.sh <base URL>
-# ACCEPTANCE_EMAIL and ACCEPTANCE_OTHER_EMAIL are two users in Etc/UTC, with the same
-# ACCEPTANCE_PASSWORD: the emails in lowercase, none with JSON special characters.
+# The session flow, the journal, analytics, the exports and the login lock through a running
+# stack: acceptance.sh <base URL>
+# ACCEPTANCE_EMAIL, ACCEPTANCE_OTHER_EMAIL and ACCEPTANCE_LOCKED_EMAIL are three users in
+# Etc/UTC, with the same ACCEPTANCE_PASSWORD: the emails in lowercase, none with JSON special
+# characters. The third one is locked out, then unlocked with set-password, through
+# `docker compose`: run it from the repository on the stack's host.
 # Writes to the first user's journal: not for a stack with real data.
 set -euo pipefail
 
 base=${1:?usage: acceptance.sh <base URL>}
-: "${ACCEPTANCE_EMAIL:?}" "${ACCEPTANCE_OTHER_EMAIL:?}" "${ACCEPTANCE_PASSWORD:?}"
+: "${ACCEPTANCE_EMAIL:?}" "${ACCEPTANCE_OTHER_EMAIL:?}" "${ACCEPTANCE_LOCKED_EMAIL:?}"
+: "${ACCEPTANCE_PASSWORD:?}"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
@@ -27,6 +31,10 @@ request() {
         head -c 1000 "$tmp/body" >&2 || true
         echo >&2
         fail "$path: expected $expected, got $status"
+    fi
+    # nginx's $request_id, which the API answers with
+    if [[ $path == /api/* ]] && ! [[ $(header x-request-id) =~ ^[0-9a-f]{32}$ ]]; then
+        fail "$path: no request ID"
     fi
 }
 
@@ -55,10 +63,15 @@ user_json() {
     echo "{\"email\":\"$1\",\"timezone\":\"Etc/UTC\"}"
 }
 
+# login_json <email> <password>: the body of a login, in a file
+login_json() {
+    printf '{"email":"%s","password":"%s"}' "$1" "$2" >"$tmp/login"
+}
+
 # log_in <email>: leaves the session in $cookie
 log_in() {
     local token
-    printf '{"email":"%s","password":"%s"}' "$1" "$ACCEPTANCE_PASSWORD" >"$tmp/login"
+    login_json "$1" "$ACCEPTANCE_PASSWORD"
     send 200 /api/auth/login "@$tmp/login"
     expect_body "$(user_json "$1")"
     token=$(header set-cookie | sed -n 's/^journey_session=\([^;]*\);.*/\1/p')
@@ -71,8 +84,50 @@ header() {
     tr -d '\r' <"$tmp/headers" | sed -n "s/^$1: //Ip"
 }
 
-[ "$ACCEPTANCE_EMAIL" != "$ACCEPTANCE_OTHER_EMAIL" ] || fail "the two users are the same"
+# download <extension> <media type>: the headers of an export
+download() {
+    local name="^attachment; filename=\"journey-log-[0-9]{4}-[0-9]{2}-[0-9]{2}\\.$1\"\$"
+    [[ $(header content-type) == "$2"* ]] || fail "the $1 export is not $2"
+    [[ $(header content-disposition) =~ $name ]] || fail "the $1 export is not a download"
+    [ "$(header cache-control)" = no-store ]  || fail "the $1 export may be cached"
+}
+
+# exports <has|lacks>: both exports of the session in $cookie, with or without the entry, the
+# metric and the metric's key of this run
+exports() {
+    local file
+    request 200 /api/export/json --header "$cookie"
+    download json application/json
+    rm -rf "$tmp/export"
+    mkdir "$tmp/export"
+    mv "$tmp/body" "$tmp/export/export.json"
+    request 200 /api/export/csv --header "$cookie"
+    download zip application/zip
+    python3 -I -m zipfile -e "$tmp/body" "$tmp/export/csv" || fail "the CSV export is not a zip"
+    for file in entries.csv entry_metrics.csv metric_definitions.csv daily.csv; do
+        [ -f "$tmp/export/csv/$file" ] || fail "the CSV export has no $file"
+    done
+    if [ "$1" = has ]; then
+        for file in export.json csv/entries.csv csv/entry_metrics.csv; do
+            grep --quiet --fixed-strings "$entry" "$tmp/export/$file" \
+                || fail "$file has not the entry"
+        done
+        for file in export.json csv/metric_definitions.csv csv/entry_metrics.csv; do
+            grep --quiet --fixed-strings "$measured" "$tmp/export/$file" \
+                || fail "$file has not the metric"
+        done
+        grep --quiet --fixed-strings "$measured_key" "$tmp/export/csv/daily.csv" \
+            || fail "daily.csv has not the metric's column"
+    elif grep --recursive --quiet --fixed-strings \
+        --regexp "$entry" --regexp "$measured" --regexp "$measured_key" "$tmp/export"; then
+        fail "the export has the first user's data"
+    fi
+}
+
+users=$(printf '%s\n' "$ACCEPTANCE_EMAIL" "$ACCEPTANCE_OTHER_EMAIL" "$ACCEPTANCE_LOCKED_EMAIL")
+[ "$(sort --unique <<<"$users" | wc -l)" = 3 ] || fail "the three users are not different"
 no_session='{"detail":"not_authenticated"}'
+no_login='{"detail":"invalid_credentials"}'
 not_found='{"detail":"not_found"}'
 
 echo "me without a cookie: 401"
@@ -85,6 +140,11 @@ log_in "$ACCEPTANCE_EMAIL"
 echo "me with the cookie: 200"
 request 200 /api/auth/me --header "$cookie"
 expect_body "$(user_json "$ACCEPTANCE_EMAIL")"
+
+echo "a request ID of the client: replaced by nginx's"
+mine=00000000000000000000000000000000
+request 200 /api/auth/me --header "$cookie" --header "X-Request-ID: $mine"
+[ "$(header x-request-id)" != "$mine" ] || fail "the client's request ID was kept"
 
 echo "a deep path: the app, its script and the theme script"
 request 200 /some/deep/path --header "$cookie"
@@ -104,8 +164,9 @@ done
 
 echo "a metric: 201"
 # Of this run only, so its values are known
+measured_key=acceptance_$(date +%s%N)
 send 201 /api/metrics \
-    "{\"key\":\"acceptance_$(date +%s%N)\",\"name\":\"Acceptance\",\"kind\":\"number\",\"default_agg\":\"avg\"}" \
+    "{\"key\":\"$measured_key\",\"name\":\"Acceptance\",\"kind\":\"number\",\"default_agg\":\"avg\"}" \
     --header "$cookie"
 measured=$(body_id)
 
@@ -201,6 +262,9 @@ change+=",\"previous_start\":\"$last_month\",\"previous_end\":\"$last_month_end\
 change+=",\"previous_value\":6.0,\"previous_samples\":1,\"delta\":1.5,\"pct_change\":25.0}"
 expect_body "$change"
 
+echo "both exports: 200, downloads with the entry and the metric"
+exports has
+
 echo "a second user: 200 for themselves, 404 for the first user's IDs"
 first_cookie=$cookie
 log_in "$ACCEPTANCE_OTHER_EMAIL"
@@ -219,6 +283,8 @@ send 404 "/api/kpis/$kpi" '{"target":1}' --request PATCH --header "$cookie"
 expect_body "$not_found"
 request 404 "/api/kpis/$kpi" --request DELETE --header "$cookie"
 expect_body "$not_found"
+echo "the second user's exports: 200, none of the first user's data"
+exports lacks
 request 204 /api/auth/logout --request POST --header "$cookie"
 
 echo "the first user: still 200, and the KPI and the values as before"
@@ -240,5 +306,22 @@ echo "me with the old cookie: 401"
 # Sent by hand: a cookie jar is empty by now, and would get the 401 from a live session too
 request 401 /api/auth/me --header "$cookie"
 expect_body "$no_session"
+
+echo "a third user: 401 for 5 wrong passwords, then for the right one too"
+login_json "$ACCEPTANCE_LOCKED_EMAIL" "not-$ACCEPTANCE_PASSWORD"
+for _ in 1 2 3 4 5; do
+    send 401 /api/auth/login "@$tmp/login"
+    expect_body "$no_login"
+done
+login_json "$ACCEPTANCE_LOCKED_EMAIL" "$ACCEPTANCE_PASSWORD"
+send 401 /api/auth/login "@$tmp/login"
+expect_body "$no_login"
+header set-cookie | grep --quiet . && fail "a refused login set a cookie"
+
+echo "set-password, then the right password: 200"
+docker compose run --rm -T migrate journey set-password "$ACCEPTANCE_LOCKED_EMAIL" \
+    <<<"$ACCEPTANCE_PASSWORD" || fail "set-password failed"
+log_in "$ACCEPTANCE_LOCKED_EMAIL"
+request 204 /api/auth/logout --request POST --header "$cookie"
 
 echo "OK"

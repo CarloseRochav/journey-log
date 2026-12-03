@@ -41,6 +41,7 @@ jobs:
       # Exist only in this runner's database
       ACCEPTANCE_EMAIL: acceptance@example.com
       ACCEPTANCE_OTHER_EMAIL: other@example.com
+      ACCEPTANCE_LOCKED_EMAIL: locked@example.com
       ACCEPTANCE_PASSWORD: only-for-this-runner
     steps:
       - uses: actions/checkout@v7
@@ -57,14 +58,18 @@ jobs:
           echo "$body"
           jq --exit-status '. == {"status": "ok", "db": "ok"}' <<< "$body"
 
-      - name: Create two users
+      - name: Create three users
         run: |
-          for email in "$ACCEPTANCE_EMAIL" "$ACCEPTANCE_OTHER_EMAIL"; do
+          for email in "$ACCEPTANCE_EMAIL" "$ACCEPTANCE_OTHER_EMAIL" "$ACCEPTANCE_LOCKED_EMAIL"; do
             docker compose run --rm -T migrate journey create-user "$email" \
               <<< "$ACCEPTANCE_PASSWORD"
           done
 
-      - name: Session, journal and analytics through nginx
+      - name: Session, journal, analytics, exports and the login lock through nginx
+        run: bash .github/scripts/acceptance.sh http://localhost:8080
+
+      # The lock lasts 15 minutes: a second run must not find the third user locked
+      - name: The same again, within 15 minutes
         run: bash .github/scripts/acceptance.sh http://localhost:8080
 
       - name: Logs
