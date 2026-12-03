@@ -4,7 +4,7 @@ Nov 28, 2026
 
 ## Overview
 
-Build a single-user journal API in typed Python (FastAPI + Pydantic + Pyright strict) over Postgres, where every read and write goes through a Postgres function, with a React/TanStack dashboard on top. Production (Neon + Azure Container Apps) is the last phase; everything before it runs in Docker on your machine.
+Build a single-user journal API in typed Python (FastAPI + Pydantic + Pyright strict) over Postgres, where every read and write goes through a Postgres function, with a React/TanStack dashboard on top. Production (Neon + Azure Container Apps) is phase 6; everything before it runs in Docker on your machine, and phase 7 (study notes) builds on it.
 
 **What the app does**
 
@@ -12,6 +12,7 @@ Build a single-user journal API in typed Python (FastAPI + Pydantic + Pyright st
 - Metrics you define yourself (sleep hours, mood 1-5, study minutes, gym yes/no) and log on each entry.
 - KPIs on top of metrics: an aggregation, a period and a target, e.g. "average sleep per week >= 7 h".
 - Dashboards: time series, streaks, period comparisons, all computed in SQL.
+- Study notes (phase 7): a tree of fields, topics and subtopics (e.g. Networking > Transport layer > TCP handshake) with dated notes in markdown under any node, full-text search, and an export to Markdown files.
 
 **Guiding decisions**
 
@@ -157,6 +158,19 @@ If you started on Mar 1 with no lapses, on Mar 28 this returns `current_days = 2
 
 This is the most sensitive data in the app: it gets the same per-user isolation as everything else, and the Blob backup container must stay private.
 
+### Study notes (phase 7)
+
+A place to study instead of a separate note tool: topics form a tree, and each note is dated and written under any node. Details are in [spec 07](specs/07-study-notes.md).
+
+| Table | Key columns | Purpose |
+| --- | --- | --- |
+| `study_topics` | id, user\_id, parent\_id (null at the root), title, status, position, archived\_at, created\_at | The tree. `UNIQUE (user_id, id)` and `FOREIGN KEY (user_id, parent_id)` to the same user's rows; titles unique among siblings, ignoring case, at the root too; a maximum depth. A topic is archived, never deleted |
+| `study_notes` | id, user\_id, topic\_id, note\_date `date`, title, body (markdown), source\_label, source\_url, minutes, created\_at, updated\_at, deleted\_at, search `tsvector` | Many notes per topic and day; `note_date` defaults to today in your time zone. `FOREIGN KEY (user_id, topic_id)`; `deleted_at` is a trash; `updated_at` guards against editing a stale copy |
+
+- **Search** is a `tsvector` over title and body with the `'simple'` configuration and `unaccent`, behind a GIN index. `unaccent` is not `IMMUTABLE`, so a generated column needs an `IMMUTABLE` wrapper (or a trigger fills the column), with a test.
+- **Moving a topic** refuses to place it under its own descendant (`topic_cycle`) or deeper than the limit (`topic_too_deep`).
+- **Later:** `note_links` (user\_id, from\_note\_id, to\_note\_id, label) for labeled backlinks, then a concept map.
+
 **Rules that save pain later:** `entry_date` is a `date` in your local timezone (a journal day is not a UTC instant); timestamps are `timestamptz`; a `CHECK` trigger rejects values outside a metric's min/max; IDs are `uuid` (`gen_random_uuid()`).
 
 ### Function catalog (schema `app`)
@@ -171,6 +185,7 @@ This is the most sensitive data in the app: it gets the same per-user isolation 
 | KPIs | `kpi_create(jsonb)`, `kpi_update(id, jsonb)`, `kpi_delete(id)`, `kpis_list()` |
 | Analytics | `metric_series(metric_id, bucket, from, to, agg)`, `metric_summary(metric_id, from, to)`, `metric_streak(metric_id, min_value)`, `kpi_status(kpi_id, at)`, `period_compare(metric_id, bucket, at, agg)` |
 | Export | `export_user_data()` |
+| Study notes | `study_topic_*` (create, rename, move, archive, restore, tree), `study_note_*` (save, the only content write; get, trash, restore, list), `study_search`, study log and streak: names and signatures in [spec 07](specs/07-study-notes.md) |
 
 No function takes a user ID: each reads the tenant from `app.current_user_id()`, which the API sets per transaction (see Multi-user isolation below). Write functions take one `jsonb` payload so Python passes a dumped Pydantic model and adding a field does not change the signature.
 
@@ -237,6 +252,7 @@ async def metric_series(conn, metric_id: UUID,
 | --- | --- | --- |
 | `journey_owner` | Owns schema, tables, functions | Alembic only |
 | `journey_api` | `EXECUTE` on `app.*` functions; no table grants | FastAPI at runtime |
+| `journey_backup` (phase 6) | Read only: `pg_read_all_data` and `BYPASSRLS`, so `pg_dump` sees every user's rows under `FORCE` RLS; no writes, no `EXECUTE` | `just backup` and the nightly dump |
 
 Functions are `SECURITY DEFINER` with `SET search_path = app, pg_temp`, so they run as the owner while the API role cannot touch tables directly. This is the real payoff of the functions-only rule: even a SQL-injection bug in the API could only call your functions, never query tables directly.
 
@@ -340,9 +356,9 @@ journey-log/
 
 ## Roadmap
 
-Seven phases, each ending in something you can use; you start journaling, with metrics from day one, at the end of phase 3, so later phases are shaped by actual data.
+Eight phases, each ending in something you can use; you start journaling, with metrics from day one, at the end of phase 3, so later phases are shaped by actual data. Phase 7 comes after production: its notes are worth keeping only once backups and a restore test exist.
 
-&#91;embedded content: roadmap · 7 phases, production last\]
+&#91;embedded content: roadmap · 7 phases, production last\] (drawn before phase 7 was added)
 
 Every phase after 1 is a vertical slice: SQL function → migration → FastAPI route → regenerated client → UI, with tests at each layer.
 
@@ -354,7 +370,8 @@ Every phase after 1 is a vertical slice: SQL function → migration → FastAPI 
 | 3 · Journal + metrics | Entries, tags, `metric_definitions`, `entry_metrics`, range-check trigger, all under RLS; abstinence tracker + lapses, `abstinence_status`; seeded starter metrics; `just seed-local <email>` applying the gitignored personal seed file; CRUD routes with cursor pagination; metrics settings page; entry list (TanStack Table); entry editor (TanStack Form) with metric inputs, bodies as plain text; "quick log" form with a "log a lapse" action | You log today's entry and metrics in under a minute; the abstinence tracker shows days since your start date; a second test user gets 404 on your entry IDs |
 | 4 · Analytics + KPIs | `metric_series`, `metric_summary`, `metric_streak`, `kpi_status`, `period_compare`; KPI CRUD; rendered markdown on the entry page; dashboard with Recharts charts, KPI cards, an abstinence card (days, longest streak, milestones at 7/30/90/180/365, craving trend); date range in the URL | A dashboard answers "how did I sleep this month vs last month" and "how many days am I at" with no manual work |
 | 5 · Hardening | SQL function tests in pytest, each with a cross-tenant case; login rate limit per email; app theme (system, light, dark); JSON/CSV export; structured logging; error pages | `just check` covers every function; you can export all your data |
-| 6 · Production | Neon project + roles (verify no `BYPASSRLS`); Bicep for the Container Apps environment and two apps; GHCR images; deploy workflow with migrations; private backups to Blob; login rate limit per IP, behind the trusted client IP of Azure's ingress | Pushing to `main` deploys; the app works from your phone over HTTPS |
+| 6 · Production | **First, backup and disaster recovery:** the `journey_backup` role (read only, `BYPASSRLS`, `pg_read_all_data`); a nightly encrypted plain-SQL `pg_dump` to private Blob storage; `just backup`; `just restore-test`, which restores into a throwaway container and checks every tenant table, the study tables of phase 7 included; `docs/RECOVERY.md`. Then: Neon project + roles (verify `journey_owner` and `journey_api` have no `BYPASSRLS`); Bicep for the Container Apps environment and two apps; GHCR images; deploy workflow that runs `just backup` before `alembic upgrade`; login rate limit per IP, behind the trusted client IP of Azure's ingress | A restore from last night's dump passes `just restore-test`; pushing to `main` backs up, migrates and deploys; the app works from your phone over HTTPS |
+| 7 · Study notes | Topic tree (`study_topics`, move with cycle and depth checks, archive and restore, sidebar tree, `/study/$topicId`); notes in a topic as plain text, with subtopics included, a stale-copy check (409 `stale_note`), local draft recovery and a trash; backup and restore coverage of the new tables; markdown rendering with math; full-text search with snippets and topic paths; study log, weekly minutes and a learning-day streak on the dashboard; Markdown export as a zip and `just export-notes <email> <dir>`. Each table is in `export_user_data()` from the slice that adds it | You study from the app alone: find any note by a word, accents ignored; a deleted note comes back from the trash; last night's dump restores every note; the Markdown export opens in any editor |
 
 ## Python for a TypeScript / C# developer
 
@@ -531,7 +548,9 @@ The Consumption plan's monthly free grant per subscription is 180,000 vCPU-secon
 ### Risks and open questions
 
 - **Cold starts stack.** After idle time, the first request waits for the container to start and Neon to wake. Acceptable for a journal; if not, set the `api` app to min replicas 1 (costs money).
-- **Backups.** Add a weekly `pg_dump` to Azure Blob Storage; the "download my data" export (JSON/CSV) comes in phase 5 — it is your life log.
+- **Backups.** The first slice of phase 6, before any real data reaches production: a nightly encrypted plain-SQL `pg_dump` by `journey_backup` to private Blob storage, `just backup` before every production migration, and `just restore-test` to prove a dump restores. The JSON/CSV export of phase 5 is a second, portable copy, not a way back: nothing imports it.
+- **Backups of study notes (phase 7).** The nightly dump covers the study tables once `journey_backup` can read them, and the restore test checks them. The trash keeps a deleted note for 30 days, which covers a mistake made between two dumps. The JSON and Markdown exports are the portable copy, pulled monthly. Changing any of these numbers needs your approval.
+- **Check on Neon before phase 6:** a role with `BYPASSRLS` and `pg_read_all_data` can be created for `journey_backup`, and the `unaccent` extension is available for phase 7's search.
 - **Login hardening.** Rate-limit `/auth/login` (phase 5: count failures per email in a table, lock for 15 min after 5; phase 6: per IP) and set cookies `HttpOnly; Secure; SameSite=Lax`.
 - **Decided:** day one starts with the seeded starter metrics (Data model section); adjust after the first weeks of real use.
 - **Open:** a custom domain, or the default `*.azurecontainerapps.io` URL?
