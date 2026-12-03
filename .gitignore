@@ -9,6 +9,9 @@ api/seeds/local/
 # Encrypted dumps (just backup); they hold the journal
 backups/
 
+# Local reports and guides, never published
+reports/
+
 # Python
 .venv/
 __pycache__/
