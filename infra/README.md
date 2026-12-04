@@ -129,7 +129,9 @@ answer from.
 
 ### 1. Images, pushed once by hand
 
-From slice 03 the deploy workflow pushes them. The first time, from a clean `main`:
+From slice 03 the deploy workflow pushes them. The first time, from a clean checkout that has
+this slice's `web/nginx.conf` (`Host $proxy_host`): its branch before the merge, `main` after.
+An older web image sends `/api/` back to `web`.
 
 ```bash
 gh auth refresh --scopes write:packages
