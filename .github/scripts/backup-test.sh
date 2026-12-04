@@ -1,0 +1,188 @@
+#!/usr/bin/env bash
+# Tests just backup, just restore-test and just release-migrate end to end (spec 06, slice 01).
+# Runs on the host, locally or in CI, against a scratch database journey_backup_test of the
+# Compose db, never the journal: two users, an extension, the revision before head.
+#
+#   bash .github/scripts/backup-test.sh
+set -euo pipefail
+
+cd "$(dirname "$0")/../.."
+export DEV_UID=${DEV_UID:-$(id -u)}
+
+scratch=journey_backup_test
+owner_password=${JOURNEY_OWNER_PASSWORD:-dev}
+head_rev=$(ls api/migrations/versions | sed -n 's/^\([0-9]\{4\}\)_.*\.py$/\1/p' | sort | tail -n 1)
+prev_rev=$(ls api/migrations/versions | sed -n 's/^\([0-9]\{4\}\)_.*\.py$/\1/p' | sort | tail -n 2 | head -n 1)
+
+# Everything the recipes read, pointed at the scratch database; nothing is uploaded
+export JOURNEY_BACKUP_DATABASE_URL="postgresql://journey_backup@db:5432/$scratch"
+export JOURNEY_MIGRATION_DATABASE_URL="postgresql://journey_owner:$owner_password@db:5432/$scratch"
+JOURNEY_BACKUP_PASSPHRASE=$(head -c 24 /dev/urandom | base64)
+export JOURNEY_BACKUP_PASSPHRASE
+unset JOURNEY_BACKUP_BLOB_URL JOURNEY_BACKUP_DB_PASSWORD
+
+work=$(mktemp -d)
+made=()
+failures=0
+superuser() { docker compose exec -T db psql --no-psqlrc --quiet --set ON_ERROR_STOP=1 \
+  --username postgres "$@"; }
+cleanup() {
+  status=$?
+  for file in "${made[@]}"; do rm -f "$file"; done
+  [ -n "${target:-}" ] && docker rm --force "$target" >/dev/null 2>&1
+  rm -rf "$work"
+  superuser --dbname postgres --command "DROP DATABASE IF EXISTS $scratch WITH (FORCE)" \
+    >/dev/null 2>&1 || true
+  exit "$status"
+}
+trap cleanup EXIT
+
+pass() { echo "ok   - $*"; }
+fail() { echo "FAIL - $*"; failures=$((failures + 1)); }
+revision() {
+  superuser --dbname "$scratch" --no-align --tuples-only \
+    --command "SELECT version_num FROM public.alembic_version"
+}
+# The newest archive under backups/<prefix>/, and how many there are
+newest() { { ls -t backups/"$1"/*.gpg 2>/dev/null || true; } | head -n 1; }
+count() { { find backups/"$1" -name '*.gpg' 2>/dev/null || true; } | wc -l; }
+
+echo "# setup: $scratch at $prev_rev, two users, an extension"
+docker compose up --build --wait --quiet-pull db >/dev/null
+docker compose exec -T --env PGOPTIONS="-c client_min_messages=warning" db \
+  bash /docker-entrypoint-initdb.d/00_roles.sh
+superuser --dbname postgres <<SQL >/dev/null
+SET client_min_messages = warning;
+DROP DATABASE IF EXISTS $scratch WITH (FORCE);
+CREATE DATABASE $scratch OWNER journey_owner;
+REVOKE ALL ON DATABASE $scratch FROM PUBLIC;
+GRANT CONNECT ON DATABASE $scratch TO journey_api, journey_backup;
+SQL
+docker compose run --build --quiet-build --rm --no-deps -T migrate \
+  alembic upgrade "$prev_rev" >/dev/null 2>&1
+superuser --dbname "$scratch" <<'SQL' >/dev/null
+-- Its COMMENT ON EXTENSION would need its owner; the dump must leave it out
+CREATE EXTENSION IF NOT EXISTS unaccent;
+SET ROLE journey_owner;
+SELECT app.user_create('{"email": "a@backup-test.example", "password_hash": "x", "timezone": "Etc/UTC"}');
+SELECT app.user_create('{"email": "b@backup-test.example", "password_hash": "x", "timezone": "Europe/Madrid"}');
+SQL
+
+echo "# release-migrate stops when the backup fails"
+before=$(count pre-migration)
+if JOURNEY_BACKUP_DB_PASSWORD=wrong just release-migrate >"$work/out" 2>&1; then
+  fail "release-migrate succeeded with a failing backup"
+else
+  pass "release-migrate exits non-zero when the backup fails"
+fi
+[ "$(revision)" = "$prev_rev" ] && pass "Alembic was not invoked (still $prev_rev)" \
+  || fail "the revision changed to $(revision) after a failed backup"
+[ "$(count pre-migration)" = "$before" ] \
+  && pass "a failed backup leaves no archive" || fail "a failed backup left an archive"
+
+echo "# release-migrate backs up, then migrates"
+if just release-migrate >"$work/out" 2>&1; then
+  pass "release-migrate succeeds"
+else
+  fail "release-migrate failed"; sed -n '1,20p' "$work/out"
+fi
+pre=$(newest pre-migration); made+=("$pre")
+[[ "$pre" == *"-from-$prev_rev.tar.gz.gpg" ]] && pass "the archive is named from $prev_rev" \
+  || fail "unexpected archive name: $pre"
+[ "$(revision)" = "$head_rev" ] && pass "the database is at $head_rev" \
+  || fail "the database is at $(revision), not $head_rev"
+if just restore-test "$pre" >"$work/out" 2>&1 && grep -qx "revision $prev_rev" "$work/out"; then
+  pass "the pre-migration archive restores, at $prev_rev: the dump came first"
+else
+  fail "the pre-migration archive does not restore at $prev_rev"; cat "$work/out"
+fi
+
+echo "# backup, then restore-test"
+just backup >"$work/out" 2>&1 || { fail "just backup failed"; cat "$work/out"; }
+nightly=$(newest nightly); made+=("$nightly")
+if just restore-test "$nightly" >"$work/out" 2>&1; then
+  pass "restore-test passes"
+else
+  fail "restore-test fails on a good archive"; cat "$work/out"
+fi
+grep -qx "users 2 ok" "$work/out" && pass "both users are restored" \
+  || fail "the restore does not show 2 users"
+grep -Eqx "metric_definitions [1-9][0-9]* ok" "$work/out" \
+  && pass "a tenant table has its rows" || fail "metric_definitions has no rows after the restore"
+
+echo "# restore-test refuses damaged archives"
+size=$(stat -c %s "$nightly")
+cp "$nightly" "$work/flipped.gpg"
+offset=$((size / 2))
+byte=$(od -An -tu1 -j "$offset" -N1 "$work/flipped.gpg" | tr -d ' ')
+printf "$(printf '\\%03o' $(((byte + 1) % 256)))" \
+  | dd of="$work/flipped.gpg" bs=1 seek="$offset" conv=notrunc status=none
+just restore-test "$work/flipped.gpg" >"$work/out" 2>&1 \
+  && fail "a flipped byte passed" || pass "a flipped byte fails"
+head -c $((size / 2)) "$nightly" >"$work/truncated.gpg"
+just restore-test "$work/truncated.gpg" >"$work/out" 2>&1 \
+  && fail "a truncated file passed" || pass "a truncated file fails"
+
+# One row changed and encrypted again with the right passphrase: only the manifest can tell
+docker run --rm --interactive --network none --env JOURNEY_BACKUP_PASSPHRASE \
+  journey-log-backup bash -c '
+    set -euo pipefail; cd "$(mktemp -d)"
+    export GNUPGHOME="$PWD/gnupg"; mkdir -m 700 "$GNUPGHOME"
+    gpg --batch --quiet --decrypt --passphrase-fd 5 --pinentry-mode loopback 5<<<"$JOURNEY_BACKUP_PASSPHRASE" | tar -xz
+    grep -q "a@backup-test.example" dump.sql
+    sed -i "s/a@backup-test.example/z@backup-test.example/" dump.sql
+    tar -cz dump.sql manifest.jsonl | gpg --batch --quiet --symmetric --cipher-algo AES256 \
+      --passphrase-fd 5 --pinentry-mode loopback 5<<<"$JOURNEY_BACKUP_PASSPHRASE"
+  ' <"$nightly" >"$work/edited.gpg"
+if just restore-test "$work/edited.gpg" >"$work/out" 2>&1; then
+  fail "a changed row passed"
+else
+  grep -q "differs from the manifest: users" "$work/out" \
+    && pass "a changed row fails on the manifest, naming users" \
+    || { fail "a changed row failed for another reason"; cat "$work/out"; }
+fi
+
+echo "# just restore: into an empty server, never over data"
+target=journey-restore-target-$$
+docker run --detach --quiet --name "$target" \
+  --env POSTGRES_PASSWORD=admin --env JOURNEY_DATABASES=journey \
+  --env JOURNEY_OWNER_PASSWORD=owner --env JOURNEY_API_PASSWORD=api \
+  --env JOURNEY_BACKUP_PASSWORD=backup --env JOURNEY_RESTORE_PASSWORD=restore \
+  --volume "$PWD/api/bootstrap:/docker-entrypoint-initdb.d:ro" postgres:17 >/dev/null
+stop_target() { docker rm --force "$target" >/dev/null 2>&1 || true; }
+for _ in $(seq 60); do
+  docker exec "$target" pg_isready --quiet --host 127.0.0.1 && break
+  sleep 1
+done
+restore_into_target() {
+  PGHOST=$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$target") \
+    PGUSER=postgres PGPASSWORD=admin PGDATABASE=postgres PGSSLMODE=disable \
+    JOURNEY_RESTORE_PASSWORD=restore JOURNEY_BACKUP_PASSWORD=backup \
+    just restore "$nightly"
+}
+if restore_into_target >"$work/out" 2>&1 && grep -qx "users 2 ok" "$work/out"; then
+  pass "just restore fills an empty server and checks it"
+else
+  fail "just restore failed on an empty server"; cat "$work/out"
+fi
+gone=$(docker exec "$target" psql --username postgres --no-align --tuples-only \
+  --command "SELECT count(*) FROM pg_roles WHERE rolname = 'journey_restore'")
+[ "$gone" = 0 ] && pass "journey_restore is dropped after the restore" \
+  || fail "journey_restore still exists"
+# A second attempt starts, like the first, with the bootstrap making journey_restore
+docker exec "$target" bash /docker-entrypoint-initdb.d/00_roles.sh >/dev/null 2>&1
+if restore_into_target >"$work/out" 2>&1; then
+  fail "just restore restored over data"
+else
+  grep -q "already has schema app" "$work/out" && pass "just restore refuses a database with data" \
+    || { fail "just restore failed for another reason"; cat "$work/out"; }
+fi
+stop_target
+
+echo
+if [ "$failures" -eq 0 ]; then
+  echo "backup-test: all passed"
+else
+  echo "backup-test: $failures failed"
+  exit 1
+fi

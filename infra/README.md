@@ -1,0 +1,119 @@
+# Infrastructure
+
+Set up by hand, once, from your machine. Spec: [06-production.md](../docs/specs/06-production.md).
+Recovery: [RECOVERY.md](../docs/RECOVERY.md).
+
+Every password, URL and passphrase below goes into your password manager, and from there into
+GitHub secrets. None goes into the repo, a chat or a shell history: the commands read them with
+`read -rs` or `gh secret set`, which prompts.
+
+## Backups (slice 01)
+
+### 1. Secrets
+
+Generate four with `openssl rand -hex 32` (letters and digits only: they go into URLs), and keep them:
+
+- the backup passphrase (`JOURNEY_BACKUP_PASSPHRASE`): **without it, no dump can be read**;
+- the passwords of `journey_owner`, `journey_api` and `journey_backup`.
+
+### 2. Neon
+
+1. Create the project `journey-log` on Postgres **17**, in the region closest to the Azure
+   region you will use.
+2. Note the owner role (usually `neondb_owner`), its password and the **direct** host (the one
+   without `-pooler`).
+3. Create the roles and the database `journey`, with the image of the backup tools:
+
+   ```bash
+   docker compose build backup
+   read -rp "Neon direct host: " PGHOST; export PGHOST
+   read -rp "Neon owner role: " PGUSER; export PGUSER
+   for v in PGPASSWORD JOURNEY_OWNER_PASSWORD JOURNEY_API_PASSWORD JOURNEY_BACKUP_PASSWORD; do
+     read -rsp "$v: " "$v"; echo; export "$v"
+   done
+   docker run --rm --env PGHOST --env PGUSER --env PGPASSWORD \
+     --env PGDATABASE=neondb --env PGSSLMODE=require --env JOURNEY_DATABASES=journey \
+     --env JOURNEY_OWNER_PASSWORD --env JOURNEY_API_PASSWORD --env JOURNEY_BACKUP_PASSWORD \
+     journey-log-backup bash /opt/backup/00_roles.sh
+   ```
+
+4. Check, in Neon's SQL Editor:
+
+   ```sql
+   SELECT rolname, rolsuper, rolbypassrls, rolcreaterole, rolcreatedb
+   FROM pg_roles WHERE rolname LIKE 'journey%';
+   -- journey_backup: only rolbypassrls; journey_owner and journey_api: all false
+   SELECT name FROM pg_available_extensions WHERE name = 'unaccent';  -- one row (phase 7)
+   ```
+
+   If Neon refuses `BYPASSRLS` for `journey_backup`, or `GRANT pg_read_all_data` fails with
+   "Only roles with the ADMIN option…", stop: the design comes back for a decision. The owner role
+   must have `BYPASSRLS` itself and `ADMIN` on `pg_read_all_data` to hand them on.
+
+5. Check that a restore role is accepted too. Run step 3 again with
+   `--env JOURNEY_RESTORE_PASSWORD` (any long value) added, then drop it in the SQL Editor:
+   `DROP ROLE journey_restore;`
+
+6. First migration, with a backup before it (of an empty database, which tests the path):
+
+   ```bash
+   export JOURNEY_BACKUP_DATABASE_URL="postgresql://journey_backup@$PGHOST/journey?sslmode=require"
+   export JOURNEY_BACKUP_DB_PASSWORD=$JOURNEY_BACKUP_PASSWORD
+   read -rsp "Backup passphrase: " JOURNEY_BACKUP_PASSPHRASE; echo; export JOURNEY_BACKUP_PASSPHRASE
+   read -rsp "journey_owner password: " pw; echo
+   export JOURNEY_MIGRATION_DATABASE_URL="postgresql://journey_owner:$pw@$PGHOST/journey?sslmode=require"
+   just release-migrate
+   just db-checks
+   ```
+
+### 3. Azure storage
+
+```bash
+az login
+az group create --name rg-journey-backup --location <region>
+az deployment group create --resource-group rg-journey-backup \
+  --template-file infra/backup.bicep --parameters storageAccountName=<unique name>
+```
+
+The outputs are `clientId`, `tenantId` and `blobUrl`. The resource group gets a `CanNotDelete`
+lock: removing a resource from it, or the group, needs the lock removed first, by hand.
+
+The account has no keys: you read blobs with your own Entra identity, which needs a role on the
+container. Give yourself read access, for recoveries:
+
+```bash
+az role assignment create --role "Storage Blob Data Reader" \
+  --assignee "$(az ad signed-in-user show --query id -o tsv)" \
+  --scope "$(az storage account show -n <unique name> --query id -o tsv)/blobServices/default/containers/backups"
+```
+
+### 4. Dead-man's switch
+
+On healthchecks.io (free plan): a check `journey-backup nightly`, period **1 day**, grace
+**2 hours**, notifications by email. Its ping URL is a secret.
+
+### 5. GitHub environment `backup`
+
+Settings → Environments → New environment `backup`; deployment branches: **Selected branches**,
+`main`; no required reviewers (the nightly run would wait). Then:
+
+```bash
+gh variable set AZURE_CLIENT_ID --env backup         # output clientId
+gh variable set AZURE_TENANT_ID --env backup         # output tenantId
+gh variable set AZURE_SUBSCRIPTION_ID --env backup   # az account show --query id -o tsv
+gh variable set JOURNEY_BACKUP_BLOB_URL --env backup # output blobUrl
+gh secret set JOURNEY_BACKUP_DATABASE_URL --env backup
+#   postgresql://journey_backup@<direct host>/journey?sslmode=require   (no password in it)
+gh secret set JOURNEY_BACKUP_DB_PASSWORD --env backup
+gh secret set JOURNEY_BACKUP_PASSPHRASE --env backup
+gh secret set JOURNEY_BACKUP_PING_URL --env backup
+```
+
+### 6. First run
+
+```bash
+gh workflow run backup.yml && sleep 5 && gh run watch "$(gh run list -w backup.yml -L1 --json databaseId -q '.[0].databaseId')"
+```
+
+It is green, a blob is in `backups/nightly/`, and the check on healthchecks.io is up. Then
+rehearse a recovery once: [RECOVERY.md](../docs/RECOVERY.md).

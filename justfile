@@ -47,6 +47,57 @@ seed-local email:
         --volume "$PWD/api/seeds/local:/seeds:ro" migrate \
         journey seed-local "$1" /seeds/personal.toml
 
+# Dump the database encrypted into backups/<prefix>/ (spec 06); uploads when JOURNEY_BACKUP_BLOB_URL is set
+backup prefix="nightly":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # Made here, or Docker would create the bind mount as root
+    mkdir -p backups
+    file=$(docker compose run --build --quiet-build --rm --no-deps -T \
+        --user "$(id -u):$(id -g)" backup bash /opt/backup/backup.sh {{ quote(prefix) }} | tail -n 1)
+    [ -s "backups/$file" ] || { echo "backup: no archive was written" >&2; exit 1; }
+    echo "backups/$file"
+    if [ -n "${JOURNEY_BACKUP_BLOB_URL:-}" ]; then
+        az storage blob upload --auth-mode login --only-show-errors --no-progress \
+            --overwrite false --blob-url "${JOURNEY_BACKUP_BLOB_URL%/}/$file" \
+            --file "backups/$file" >/dev/null \
+            || { rm -f "backups/$file"; echo "backup: the upload failed" >&2; exit 1; }
+        echo "backup: uploaded $file"
+    fi
+
+# Restore an archive into a throwaway server without network, and check it: <file>
+restore-test file:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    : "${JOURNEY_BACKUP_PASSPHRASE:?must be set}"
+    [ -f {{ quote(file) }} ] || { echo "restore-test: no file {{ file }}" >&2; exit 1; }
+    docker compose build --quiet backup
+    docker run --rm --interactive --network none --user postgres \
+        --env JOURNEY_BACKUP_PASSPHRASE journey-log-backup \
+        bash /opt/backup/restore-test.sh - < {{ quote(file) }}
+
+# Recovery: restore an archive into the empty database at PGHOST (docs/RECOVERY.md): <file>
+restore file:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    [ -f {{ quote(file) }} ] || { echo "restore: no file {{ file }}" >&2; exit 1; }
+    docker compose build --quiet backup
+    docker run --rm --interactive \
+        --env PGHOST --env PGPORT --env PGSSLMODE --env PGUSER --env PGPASSWORD --env PGDATABASE \
+        --env JOURNEY_RESTORE_PASSWORD --env JOURNEY_BACKUP_PASSWORD --env JOURNEY_BACKUP_PASSPHRASE \
+        journey-log-backup bash /opt/backup/restore.sh - < {{ quote(file) }}
+
+# Run api/backup/checks.sql as journey_backup against JOURNEY_BACKUP_DATABASE_URL
+db-checks:
+    docker compose run --build --quiet-build --rm --no-deps -T backup bash /opt/backup/checks.sh
+
+# The only way a production migration runs: a backup into pre-migration/, then alembic upgrade head
+release-migrate:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    just backup pre-migration
+    docker compose run --build --quiet-build --rm --no-deps -T migrate alembic upgrade head
+
 # Compose decides on a terminal from stdout alone, but the password comes from stdin. Without
 # -T a piped password fails; without the refusal a typed one is echoed.
 [no-exit-message]

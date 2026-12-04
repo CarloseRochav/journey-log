@@ -1,0 +1,107 @@
+# Recovery
+
+How to get the journal back from a dump into a new database. Design: [spec 06](specs/06-production.md).
+Setup: [infra/README.md](../infra/README.md).
+
+## What exists
+
+| What | Where | Kept |
+| --- | --- | --- |
+| Nightly dump | Blob container `backups`, `nightly/` | 8 days |
+| Sunday's dump | `weekly/` | 35 days |
+| The dump of the 1st | `monthly/` | 400 days |
+| Before each production migration | `pre-migration/`, named `…-from-<revision>` | 60 days |
+
+- Every blob is immutable for 7 days after it is written, and a deleted one stays recoverable for
+  7 more (soft delete).
+- A dump is a `.tar.gz.gpg`: a plain-SQL `pg_dump` and its manifest, encrypted with AES256 under
+  **the backup passphrase**. It is in your password manager and in the GitHub environments
+  `backup` (and `deploy`). Without it, no dump can be read.
+- Every night the workflow restores the dump it stored into a throwaway server and checks it, so
+  the latest nightly dump is known to restore. A red run, or an email from healthchecks.io, means
+  it is not.
+- The JSON/CSV export of the app is a second, portable copy, not a way back: nothing imports it.
+
+## Restore into a new database
+
+You need: the passphrase, the passwords of `journey_owner`, `journey_api` and `journey_backup`
+(or new ones), Docker, `just`, `az` with read access to the container.
+
+### 1. Pick and download a dump
+
+```bash
+az login
+url=<blobUrl of the storage deployment>
+az storage blob list --auth-mode login --container-name backups \
+  --account-name "$(echo "$url" | sed 's|https://\([^.]*\).*|\1|')" --prefix nightly/ \
+  --query "[].name" -o tsv | sort | tail -n 5
+mkdir -p backups/restore
+az storage blob download --auth-mode login --blob-url "$url/nightly/<name>" \
+  --file "backups/restore/<name>"
+```
+
+Check it first, without touching any database:
+
+```bash
+read -rsp "Backup passphrase: " JOURNEY_BACKUP_PASSPHRASE; echo; export JOURNEY_BACKUP_PASSPHRASE
+just restore-test "backups/restore/<name>"
+```
+
+### 2. An empty database
+
+- **A new Neon project:** create it on Postgres 17, then run the bootstrap as in
+  [infra/README.md](../infra/README.md), step 2.3, **adding** `--env JOURNEY_RESTORE_PASSWORD`
+  (any long value, kept for the next step).
+- **A new branch of the existing project** (also how to rehearse): the branch copies the data, so
+  first empty it. In the SQL Editor on the branch, as the owner role, on `neondb`:
+  `DROP DATABASE journey WITH (FORCE);`. Then run the bootstrap on the branch's direct host, as
+  above, with `JOURNEY_RESTORE_PASSWORD`.
+
+The bootstrap makes `journey_restore`: `BYPASSRLS`, a member of `journey_owner`. It exists only for
+this restore. Never restore as a superuser or as `journey_owner`: the owner cannot load rows
+under `FORCE ROW LEVEL SECURITY`.
+
+### 3. Restore
+
+```bash
+read -rp "Direct host of the new database: " PGHOST; export PGHOST
+read -rp "Owner role (neondb_owner): " PGUSER; export PGUSER
+for v in PGPASSWORD JOURNEY_RESTORE_PASSWORD JOURNEY_BACKUP_PASSWORD; do
+  read -rsp "$v: " "$v"; echo; export "$v"
+done
+PGDATABASE=neondb PGSSLMODE=require just restore "backups/restore/<name>"
+```
+
+If it fails, it drops `journey_restore` itself, or says to. To do it by hand, as the owner
+role on `neondb`: `REASSIGN OWNED BY journey_restore TO journey_owner;` in `journey`, then
+`DROP ROLE journey_restore;`. Fix the cause, then start again at step 2.
+
+It refuses a database that already has data. It loads the dump as `journey_restore` in one
+transaction, gives everything to `journey_owner`, drops `journey_restore`, compares the result with
+the dump's manifest and runs `checks.sql`. It ends with one line per table and `restore: done`.
+
+### 4. Point the app at it
+
+- Container Apps: set the `api` app's secret `JOURNEY_DATABASE_URL` to the new **pooled** URL
+  (as `journey_api`), and restart the revision.
+- The nightly backup: set `JOURNEY_BACKUP_DATABASE_URL` in the `backup` environment to the new
+  **direct** URL.
+- Deploys: the owner URL in the `deploy` environment (slice 03).
+
+### 5. Check
+
+- `/api/health` answers `{"status": "ok", "db": "ok"}`.
+- Log in and open a recent entry you remember.
+- `just db-checks` against the new database passes.
+- Run the `Backup` workflow by hand: green, with a new blob in `nightly/`.
+
+Then remove `backups/restore/`: it holds the journal.
+
+## Rehearsal
+
+Do the whole procedure once into a new Neon branch after the setup, and again after any change
+to the backup tools. Note the date here:
+
+| Date | Dump | Into | Result |
+| --- | --- | --- | --- |
+| | | | |

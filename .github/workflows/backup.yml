@@ -1,0 +1,102 @@
+name: Backup
+
+# Every night: production's rules, an encrypted dump uploaded to Blob, and a restore test of the
+# blob as stored. The monitor hears from it only when the restore passed (spec 06, docs/RECOVERY.md).
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # Protected, limited to main: its secrets reach no other branch
+    environment: backup
+    env:
+      JOURNEY_BACKUP_BLOB_URL: ${{ vars.JOURNEY_BACKUP_BLOB_URL }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
+
+      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Rules of the production database
+        env:
+          JOURNEY_BACKUP_DATABASE_URL: ${{ secrets.JOURNEY_BACKUP_DATABASE_URL }}
+          JOURNEY_BACKUP_DB_PASSWORD: ${{ secrets.JOURNEY_BACKUP_DB_PASSWORD }}
+        run: just db-checks
+
+      - name: Dump and upload to nightly/
+        id: dump
+        env:
+          JOURNEY_BACKUP_DATABASE_URL: ${{ secrets.JOURNEY_BACKUP_DATABASE_URL }}
+          JOURNEY_BACKUP_DB_PASSWORD: ${{ secrets.JOURNEY_BACKUP_DB_PASSWORD }}
+          JOURNEY_BACKUP_PASSPHRASE: ${{ secrets.JOURNEY_BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          just backup nightly | tee "$RUNNER_TEMP/backup.out"
+          file=$(grep -m1 '^backups/nightly/' "$RUNNER_TEMP/backup.out")
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+          echo "name=$(basename "$file")" >> "$GITHUB_OUTPUT"
+
+      # The same archive again under a longer retention; the lifecycle rules keep each prefix
+      - name: Weekly and monthly copies
+        env:
+          FILE: ${{ steps.dump.outputs.file }}
+          NAME: ${{ steps.dump.outputs.name }}
+        run: |
+          set -euo pipefail
+          copy() {
+            az storage blob upload --auth-mode login --only-show-errors --no-progress \
+              --overwrite false --blob-url "${JOURNEY_BACKUP_BLOB_URL%/}/$1/$NAME" \
+              --file "$FILE" >/dev/null
+            echo "copied to $1/$NAME"
+          }
+          [ "$(date -u +%u)" = 7 ] && copy weekly
+          [ "$(date -u +%d)" = 01 ] && copy monthly
+          true
+
+      # What is tested is what is stored, not the runner's file
+      - name: Restore test of the uploaded blob
+        env:
+          NAME: ${{ steps.dump.outputs.name }}
+          JOURNEY_BACKUP_PASSPHRASE: ${{ secrets.JOURNEY_BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/stored"
+          az storage blob download --auth-mode login --only-show-errors --no-progress \
+            --blob-url "${JOURNEY_BACKUP_BLOB_URL%/}/nightly/$NAME" \
+            --file "$RUNNER_TEMP/stored/$NAME" >/dev/null
+          just restore-test "$RUNNER_TEMP/stored/$NAME"
+
+      - name: Tell the monitor
+        env:
+          PING_URL: ${{ secrets.JOURNEY_BACKUP_PING_URL }}
+        run: curl --fail --silent --show-error --max-time 10 --retry 3 --output /dev/null "$PING_URL"
+
+      - name: Tell the monitor it failed
+        if: failure()
+        env:
+          PING_URL: ${{ secrets.JOURNEY_BACKUP_PING_URL }}
+        run: curl --fail --silent --show-error --max-time 10 --retry 3 --output /dev/null "$PING_URL/fail"
+
+      # A dump is the journal: it leaves the runner only to Blob, never as an artifact
+      - name: Remove the dumps
+        if: always()
+        run: rm -rf backups "$RUNNER_TEMP/stored"

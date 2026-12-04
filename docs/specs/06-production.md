@@ -49,6 +49,8 @@ A small image, `api/backup/Dockerfile`: `postgres:17` with `gnupg`. Its client t
 | --- | --- |
 | `backup.sh` | Dump, manifest, archive, encrypt |
 | `restore-test.sh` | Restore into a throwaway server and check it |
+| `restore.sh` | The same restore into a real, empty database: the recovery (`just restore`) |
+| `checks.sh` | `checks.sql` against a live database (`just db-checks`) |
 | `manifest.sql` | The manifest query, run by both scripts |
 | `checks.sql` | Structural checks after a restore |
 
@@ -59,13 +61,13 @@ It is the Compose service `backup`, under the `tools` profile. The justfile runs
 `prefix` is `nightly` (the default) or `pre-migration`.
 
 1. **One snapshot.** As `journey_backup`, open a `REPEATABLE READ READ ONLY` transaction and call `pg_export_snapshot()`. Both the manifest and `pg_dump --snapshot=<id>` read that snapshot, so the manifest describes exactly the rows in the dump, even if someone writes during the backup. This needs the **direct** URL, not the pooler.
-2. **Manifest** (`manifest.json`), from `manifest.sql`:
+2. **Manifest** (`manifest.jsonl`, one JSON object per line), from `manifest.sql`:
    - the Alembic revision;
-   - for every table in schema `app`, its row count, the row count per `user_id` for tables that have one, and an md5 over its rows in primary-key order (`md5(string_agg(t::text, E'\n' ORDER BY <pk>))`).
+   - for every table in schema `app`, its row count, the row count per `user_id` for tables that have one, and an md5 over its rows (`md5(string_agg(r, E'\n' ORDER BY r COLLATE "C"))`, `r` being the row's text).
    - Generated columns are excluded from the md5: Postgres computes them again on restore (phase 7's `search`).
-   - The text form must not depend on the server: `manifest.sql` first sets `TimeZone = 'UTC'`, `DateStyle = 'ISO, YMD'`, `IntervalStyle = 'postgres'`, `extra_float_digits = 1` and `bytea_output = 'hex'` (`SET LOCAL`), and orders text keys with `COLLATE "C"`. Neon and the throwaway container then give the same md5 for the same rows.
-3. **Dump.** `pg_dump --format=plain --quote-all-identifiers` of the database, without `--no-owner` or `--no-privileges`: owners and grants are in the dump, so a restore gives the same privileges. Extensions are left out (`--exclude-extension`, one per extension the bootstrap creates, such as phase 7's `unaccent`): the bootstrap creates them before every restore, and a dumped `COMMENT ON EXTENSION` needs the extension's owner, which the restore role is not.
-4. **Archive.** `tar` of `dump.sql` and `manifest.json` | `gzip` | `gpg --batch --symmetric --cipher-algo AES256 --passphrase-fd 3`. The passphrase comes from `JOURNEY_BACKUP_PASSPHRASE` on file descriptor 3, never on the command line.
+   - The text form must not depend on the server: `manifest.sql` first sets `TimeZone = 'UTC'`, `DateStyle = 'ISO, YMD'`, `IntervalStyle = 'postgres'`, `extra_float_digits = 1` and `bytea_output = 'hex'` (`SET LOCAL`), and orders rows by their own text in the `C` collation. Neon and the throwaway container then give the same md5 for the same rows.
+3. **Dump.** `pg_dump --format=plain --quote-all-identifiers` of the database, without `--no-owner` or `--no-privileges`: owners and grants are in the dump, so a restore gives the same privileges. Extensions are left out (`--exclude-extension='*'`; the bootstrap creates every extension the app needs, such as phase 7's `unaccent`): the bootstrap creates them before every restore, and a dumped `COMMENT ON EXTENSION` needs the extension's owner, which the restore role is not.
+4. **Archive.** `tar` of `dump.sql` and `manifest.jsonl` | `gzip` | `gpg --batch --symmetric --cipher-algo AES256 --passphrase-fd 5`. The passphrase comes from `JOURNEY_BACKUP_PASSPHRASE` on file descriptor 5, never on the command line.
 5. **Name.**
    - nightly: `backups/nightly/journey-<UTC yyyymmddThhmmssZ>.tar.gz.gpg`
    - pre-migration: `backups/pre-migration/journey-<ts>-from-<revision>.tar.gz.gpg`
@@ -76,10 +78,10 @@ Every step runs under `set -euo pipefail`. A failure anywhere exits non-zero and
 
 #### `just restore-test <file>`
 
-1. Start a throwaway `postgres:17` container: `--rm`, no volume, `--network none`, a random name. Run the same bootstrap in it with random passwords.
+1. Start a throwaway container of the backup image (`postgres:17`): `--rm`, no volume, `--network none`. The archive comes in on stdin, so its file mode never matters. The script starts a server of its own on a socket (`initdb`, `pg_ctl`) and runs the same bootstrap in it with random passwords.
 2. Decrypt, unpack, and restore `dump.sql` with `psql --set ON_ERROR_STOP=1` as **`journey_restore`**, into the empty `journey` database that `journey_owner` owns: the same role and steps as a recovery on Neon, which has no superuser. `journey_owner` alone cannot restore: it is `NOBYPASSRLS`, the tables are `FORCE ROW LEVEL SECURITY`, and the dump sets `row_security = off`, so loading the first tenant row would fail. A wrong passphrase, a truncated file or a changed byte fails here, through gpg's integrity check (MDC). A statement the owner cannot run, such as a grant to a role that only Neon has, fails here too, so it is found by the nightly test and not during a recovery.
-3. Finish as a recovery does: `REASSIGN OWNED BY journey_restore TO journey_owner; DROP ROLE journey_restore`, as the container's superuser. If anything stops the drop, the test fails.
-4. Compute `manifest.sql` on the restored database **as `journey_backup`**, the role `backup.sh` used, and compare it with the archive's `manifest.json`. Any difference fails, with the table named, never its rows.
+3. Finish as a recovery does: `REASSIGN OWNED BY journey_restore TO journey_owner` as `journey_restore` itself (Neon's admin role need not hold the owner's privileges), then `DROP ROLE journey_restore`. If anything stops the drop, the test fails.
+4. Compute `manifest.sql` on the restored database **as `journey_backup`**, the role `backup.sh` used, and compare it with the archive's `manifest.jsonl`. Any difference fails, with the table named, never its rows.
 5. `checks.sql`, including the role rules, so `journey_restore` must be gone here too:
    - the rules of `api/tests/catalog.py`, with the same exclusion list (`users`, `sessions`, `login_attempts`, and `login_ip_attempts` from slice 04) and the same predicates: every other `app` table has RLS enabled and forced and exactly the `tenant_isolation` policy; `journey_api` has no privilege on any `app` table; no function is executable by `PUBLIC`; every `SECURITY DEFINER` function sets `search_path`; `journey_owner` owns every object;
    - the role rules below.
@@ -126,7 +128,8 @@ Every lifecycle rule is longer than the immutability window, so no rule deletes 
 
 - `on: schedule` (every day at 03:17 UTC, off the hour to avoid queue peaks) and `workflow_dispatch`.
 - `environment: backup`, a protected environment limited to the `main` branch. Its secrets:
-  - `JOURNEY_BACKUP_DATABASE_URL`: Neon's **direct** URL for `journey_backup`
+  - `JOURNEY_BACKUP_DATABASE_URL`: Neon's **direct** URL for `journey_backup`, **without** the password, which an argument of `psql` or `pg_dump` would show in the process list
+  - `JOURNEY_BACKUP_DB_PASSWORD`: its password, passed as `PGPASSWORD`
   - `JOURNEY_BACKUP_PASSPHRASE`
   - `JOURNEY_BACKUP_PING_URL`
 - Its variables: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `JOURNEY_BACKUP_BLOB_URL`.
@@ -138,7 +141,7 @@ Steps:
 1. `actions/checkout`, then `azure/login` through OIDC.
 2. The role rules of `checks.sql` against production: attributes, memberships, and `journey_backup`'s missing write and `EXECUTE` privileges. A `GRANT journey_owner TO journey_backup`, or a membership added in Neon's console, fails the night.
 3. `just backup nightly`, with upload.
-4. On Sundays, a server-side copy to `weekly/`; on the 1st, to `monthly/` (`az storage blob copy start --auth-mode login`).
+4. On Sundays, the same file uploaded again to `weekly/`; on the 1st, to `monthly/`.
 5. Download the uploaded blob again into a clean folder, and run `just restore-test` on that copy, so the test covers what is stored, not the local file.
 6. Success: `curl` the ping URL. Failure (`if: failure()`): `curl` its `/fail` URL.
 
@@ -208,9 +211,9 @@ One GitHub issue, one branch and one PR each, in order. Each depends on the one 
 
 - The `journey_backup` role and `JOURNEY_DATABASES` in the bootstrap; `JOURNEY_BACKUP_PASSWORD` and a test URL for the role in Compose.
 - A catalog rule: every `app` table is readable by `journey_backup`, which has no write privilege on any table and no `EXECUTE` on any function. `.claude/agents/tenant-reviewer.md` gets the same rule.
-- `api/backup/`, and the recipes `just backup`, `just restore-test` and `just release-migrate`. `backups/` is gitignored.
+- `api/backup/`, and the recipes `just backup`, `just restore-test`, `just release-migrate`, `just restore` and `just db-checks`. `backups/` is gitignored.
 - `.github/scripts/backup-test.sh` and a CI job `backup` that runs it.
-- `.github/workflows/backup.yml`, `infra/backup.bicep`, `docs/RECOVERY.md`.
+- `.github/workflows/backup.yml`, `infra/backup.bicep`, `infra/README.md` (the one-time setup), `docs/RECOVERY.md`.
 - The Neon project and its roles (by you, with the checks in [Roles](#roles)).
 
 `docs/RECOVERY.md` covers:
@@ -314,7 +317,10 @@ The user approved the plan this spec is written from.
 | The IP limit fails closed in production | A missing header would otherwise switch it off silently (found by the review of this spec) |
 | The throwaway server has no network | The restore never reaches anything but itself |
 | `release-migrate` backs up even with nothing pending | Simpler and always safe; a dump costs seconds |
-| Weekly and monthly copies are made server-side | One dump a night, kept under three retentions |
+| Weekly and monthly copies are a second upload of the night's file | One dump a night, kept under three retentions; a second upload is simpler than an asynchronous server-side copy |
+| The database URL never holds the password | psql and pg_dump take the URL as an argument, visible in the process list; the password goes in `PGPASSWORD` |
+| Rows are ordered by their own text in the manifest | No dependence on primary keys or collations; equal rows give equal text, so ties do not matter |
+| `just restore` refuses a database that has schema `app` | A recovery can never write over data, production's included |
 | `allowSharedKeyAccess: false` | No account key exists that could leak; only the federated identity writes |
 | Public GHCR images | The images hold code, not secrets; no registry credential to rotate |
 | The IP limit is 20 failures in 15 minutes and is not cleared by a success | Looser than the email's 5, so a shared address is rarely blocked; not cleared, so one valid account cannot reset a guessing run. Changing it needs your approval |
