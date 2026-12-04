@@ -117,3 +117,71 @@ gh workflow run backup.yml && sleep 5 && gh run watch "$(gh run list -w backup.y
 
 It is green, a blob is in `backups/nightly/`, and the check on healthchecks.io is up. Then
 rehearse a recovery once: [RECOVERY.md](../docs/RECOVERY.md).
+
+## The app (slice 02)
+
+`infra/main.bicep`: a Container Apps environment (Consumption plan, Log Analytics kept 30 days),
+`web` with a public HTTPS URL and `api` with none. Both scale to zero; the first request after a
+quiet spell waits for `web`, `api` and Neon to wake.
+
+Before it: Neon's roles and the first migration (slice 01, section 2), so the API has a schema to
+answer from.
+
+### 1. Images, pushed once by hand
+
+From slice 03 the deploy workflow pushes them. The first time, from a clean `main`:
+
+```bash
+gh auth refresh --scopes write:packages
+gh auth token | docker login ghcr.io --username "$(gh api user --jq .login)" --password-stdin
+sha=$(git rev-parse --short=12 HEAD)
+src=org.opencontainers.image.source=https://github.com/CarloseRochav/journey-log
+docker build --label "$src" -t "ghcr.io/carloserochav/journey-api:$sha" api
+docker build --label "$src" --target prod -t "ghcr.io/carloserochav/journey-web:$sha" web
+docker push "ghcr.io/carloserochav/journey-api:$sha"
+docker push "ghcr.io/carloserochav/journey-web:$sha"
+docker logout ghcr.io
+```
+
+Then, on GitHub, for each of `journey-api` and `journey-web`: your profile → Packages → the
+package → Package settings → Change visibility → **Public**. The images hold code, never a
+secret; public, Container Apps pulls them with no credential to store or rotate.
+
+### 2. Deploy
+
+The Neon URL is a parameter that `az` prompts for, without echo, when it is left out: it then
+never reaches the shell history. It is Neon's **pooled** URL (the host with `-pooler`), as
+`journey_api`, with its password:
+`postgresql://journey_api:<password>@<pooled host>/journey?sslmode=require`.
+
+```bash
+az group create --name rg-journey --location <region>   # the region of the backups
+az deployment group what-if --resource-group rg-journey \
+  --template-file infra/main.bicep --parameters imageTag=$sha
+# Expected: a Log Analytics workspace, the environment cae-journey, the apps api and web
+az deployment group create --resource-group rg-journey \
+  --template-file infra/main.bicep --parameters imageTag=$sha \
+  --query properties.outputs.url.value -o tsv
+```
+
+The last line prints the public URL, `https://web.<…>.azurecontainerapps.io`.
+
+### 3. Check
+
+```bash
+url=https://web.<…>.azurecontainerapps.io
+curl -sS -o /dev/null -w '%{http_code}\n' "$url/"         # 200: the login page (the first call waits for the apps to wake)
+curl -sS "$url/api/health"                                # {"status":"ok","db":"ok"}
+curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' "http://${url#https://}/"  # 301 to https
+az containerapp show -g rg-journey -n api --query properties.configuration.ingress.external
+# false: the api has no public URL
+```
+
+Open the URL on your phone: the login page loads, with the padlock. Logging in needs a user in
+the production database, which this slice does not create.
+
+### What it costs
+
+Scaled to zero, nothing per second. Each app at work is billed per second of CPU and memory,
+after Container Apps' monthly free grant, which one person's use should stay within; Log
+Analytics charges per GB ingested. Check the first month's bill in Cost Management.

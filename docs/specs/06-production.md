@@ -325,3 +325,7 @@ The user approved the plan this spec is written from.
 | Public GHCR images | The images hold code, not secrets; no registry credential to rotate |
 | The IP limit is 20 failures in 15 minutes and is not cleared by a success | Looser than the email's 5, so a shared address is rarely blocked; not cleared, so one valid account cannot reset a guessing run. Changing it needs your approval |
 | The acceptance script runs against production only by hand | A scheduled run would write test data into the real database |
+| Only the API's startup probe calls `/api/health`; liveness and readiness check the port | The health route answers 503 while Neon is down. On liveness that restarts the app in a loop, and on readiness the ingress answers instead of the API, so the browser loses the API's own 503 (slice 02) |
+| nginx sends the upstream's own Host (`$proxy_host`), not the browser's | Container Apps' internal ingress picks the app by Host; the browser's would route `/api/` back to `web`. The API reads no Host header (slice 02) |
+| `api` accepts plain HTTP on its internal ingress | Only apps of the environment reach it; the browser's leg to `web` is HTTPS. Otherwise nginx would need TLS to the upstream for no gain (slice 02) |
+| `api` gets 0.5 CPU and 1 GiB, `web` 0.25 CPU and 0.5 GiB | Argon2 needs memory and CPU at each login; nginx serves files (slice 02) |

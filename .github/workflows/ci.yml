@@ -78,6 +78,29 @@ jobs:
           docker compose --profile prod ps --all
           docker compose --profile prod logs --no-color --tail 100
 
+  # Every Bicep file builds, with no warning. No Azure login: nothing is deployed from here
+  infra:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: az bicep build
+        run: |
+          az bicep install
+          status=0
+          for f in infra/*.bicep; do
+            out=$(az bicep build --file "$f" --stdout 2>&1 >/dev/null) || { echo "$out"; status=1; continue; }
+            if [ -n "$out" ]; then
+              echo "::error file=$f::Bicep warnings"
+              echo "$out"
+              status=1
+            fi
+          done
+          exit $status
+
   # just backup, just restore-test and just release-migrate, end to end, on a scratch database
   backup:
     runs-on: ubuntu-24.04
