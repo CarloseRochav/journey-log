@@ -146,13 +146,14 @@ UNION ALL
 SELECT 'backup_can_write', c.relname::text
 FROM app_tables c, backup_role b
 WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f')
-  AND (has_table_privilege(b.oid, c.oid, 'INSERT, UPDATE, DELETE, TRUNCATE')
+  -- TRIGGER lets the role attach a trigger that changes later writes
+  AND (has_table_privilege(b.oid, c.oid, 'INSERT, UPDATE, DELETE, TRUNCATE, TRIGGER')
        OR has_any_column_privilege(b.oid, c.oid, 'INSERT, UPDATE'))
--- UPDATE on a sequence lets setval change it
+-- UPDATE on a sequence lets setval change it, USAGE lets nextval advance it
 UNION ALL
 SELECT 'backup_can_write', c.relname::text
 FROM app_tables c, backup_role b
-WHERE c.relkind = 'S' AND has_sequence_privilege(b.oid, c.oid, 'UPDATE')
+WHERE c.relkind = 'S' AND has_sequence_privilege(b.oid, c.oid, 'UPDATE, USAGE')
 UNION ALL
 SELECT 'backup_can_write', 'schema app'
 FROM app, backup_role b

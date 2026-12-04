@@ -215,3 +215,9 @@ def test_backup_with_create_on_schema_app_is_a_violation(rolled_back: psycopg.Co
     rolled_back.execute("GRANT CREATE ON SCHEMA app TO journey_backup")
 
     assert "backup_can_write: schema app" in catalog.role_violations(rolled_back)
+
+
+def test_backup_with_trigger_on_a_table_is_a_violation(rolled_back: psycopg.Connection) -> None:
+    rolled_back.execute("GRANT TRIGGER ON app.entries TO journey_backup")
+
+    assert "backup_can_write: entries" in catalog.role_violations(rolled_back)
