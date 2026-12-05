@@ -3,9 +3,13 @@
 Set up by hand, once, from your machine. Spec: [06-production.md](../docs/specs/06-production.md).
 Recovery: [RECOVERY.md](../docs/RECOVERY.md).
 
-Every password, URL and passphrase below goes into your password manager, and from there into
-GitHub secrets. None goes into the repo, a chat or a shell history: the commands read them with
-`read -rs` or `gh secret set`, which prompts.
+Every password, URL and passphrase below is kept in your encrypted vault, a gpg file outside the
+repo with a copy off the machine. Each value goes from the vault into GitHub by a pipe
+(`<read one value> | gh secret set NAME`), never pasted by hand. None goes into the repo, a
+chat or a shell history: the commands read them with `read -rs` or from the vault.
+
+Run these commands in a terminal of your own: a hidden prompt needs one, and a shell without it
+(such as an agent's) saves an empty secret.
 
 ## Backups (slice 01)
 
@@ -102,12 +106,33 @@ gh variable set AZURE_CLIENT_ID --env backup         # output clientId
 gh variable set AZURE_TENANT_ID --env backup         # output tenantId
 gh variable set AZURE_SUBSCRIPTION_ID --env backup   # az account show --query id -o tsv
 gh variable set JOURNEY_BACKUP_BLOB_URL --env backup # output blobUrl
-gh secret set JOURNEY_BACKUP_DATABASE_URL --env backup
-#   postgresql://journey_backup@<direct host>/journey?sslmode=require   (no password in it)
-gh secret set JOURNEY_BACKUP_DB_PASSWORD --env backup
-gh secret set JOURNEY_BACKUP_PASSPHRASE --env backup
-gh secret set JOURNEY_BACKUP_PING_URL --env backup
 ```
+
+The secrets, each piped from the vault (`vault-get NAME` stands for however your vault prints one
+value, with no newline):
+
+```bash
+vault-get JOURNEY_BACKUP_PASSPHRASE | gh secret set JOURNEY_BACKUP_PASSPHRASE --env backup
+vault-get JOURNEY_BACKUP_PASSWORD   | gh secret set JOURNEY_BACKUP_DB_PASSWORD --env backup
+vault-get JOURNEY_BACKUP_PING_URL   | gh secret set JOURNEY_BACKUP_PING_URL --env backup
+printf 'postgresql://journey_backup@%s/journey?sslmode=require' "$(vault-get NEON_HOST)" \
+  | gh secret set JOURNEY_BACKUP_DATABASE_URL --env backup
+```
+
+- `JOURNEY_BACKUP_DB_PASSWORD` is the password the bootstrap gave `journey_backup` (step 2.3):
+  the same vault value, or Neon answers `password authentication failed`.
+- The database URL holds no password (`journey_backup@`, not `journey_backup:…@`) and the
+  **direct** host; `checks.sh` and `backup.sh` refuse a URL with a password.
+- The passphrase is the one `just release-migrate` used in step 2.6, so every dump opens with the
+  copy in your vault.
+
+A name missing from the vault prints nothing, and `gh secret set` saves that empty value without
+an error. Check `vault-names` first; `gh secret list --env backup` then shows the 4 names, and
+only the first run (section 6) proves their values.
+
+The federated credential's subject is GitHub's immutable one, with the owner and repository IDs
+(`backup.bicep`, `githubSubjectPrefix`). If `azure/login` fails with `AADSTS700213`, compare it
+with `gh api repos/CarloseRochav/journey-log/actions/oidc/customization/sub --jq .sub_claim_prefix`.
 
 ### 6. First run
 

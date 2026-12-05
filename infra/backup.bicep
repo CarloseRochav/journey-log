@@ -15,8 +15,11 @@ param storageAccountName string
 
 param location string = resourceGroup().location
 
-@description('owner/name of the repository whose GitHub environments may write backups')
-param githubRepository string = 'CarloseRochav/journey-log'
+// The repository's subject prefix, with its owner and repository IDs: GitHub's immutable subject,
+// so a repository renamed or made again under the same name never gets the identity. Read it with
+//   gh api repos/CarloseRochav/journey-log/actions/oidc/customization/sub --jq .sub_claim_prefix
+@description('Subject prefix of the repository whose GitHub environments may write backups')
+param githubSubjectPrefix string = 'repo:CarloseRochav@78558271/journey-log@1476204471'
 
 @description('GitHub environments that may write: backup (nightly); deploy from slice 03')
 param githubEnvironments array = ['backup']
@@ -114,7 +117,7 @@ resource federated 'Microsoft.ManagedIdentity/userAssignedIdentities/federatedId
     name: 'github-${environment}'
     properties: {
       issuer: 'https://token.actions.githubusercontent.com'
-      subject: 'repo:${githubRepository}:environment:${environment}'
+      subject: '${githubSubjectPrefix}:environment:${environment}'
       audiences: ['api://AzureADTokenExchange']
     }
   }

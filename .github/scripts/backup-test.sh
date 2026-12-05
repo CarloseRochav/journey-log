@@ -60,6 +60,27 @@ GRANT CONNECT ON DATABASE $scratch TO journey_api, journey_backup;
 SQL
 docker compose run --build --quiet-build --rm --no-deps -T migrate \
   alembic upgrade "$prev_rev" >/dev/null 2>&1
+
+# The nightly workflow runs db-checks first, on a checkout without backups/: if Docker made the
+# bind mount, it would be root's and the backup after it could not write there. Before the
+# extension below, which checks.sql rightly counts as an object outside app
+echo "# db-checks, the nightly workflow's first step"
+fresh=true; [ -e backups ] && fresh=false
+if just db-checks >"$work/out" 2>&1; then
+  pass "db-checks passes"
+else
+  fail "db-checks failed"; cat "$work/out"
+fi
+# Proves something only where backups/ did not exist yet, as in CI; never removed here, as a
+# developer's backups/ may hold dumps
+if ! $fresh; then
+  pass "backups/ existed before; its owner is checked on a fresh checkout (CI)"
+elif [ -O backups ]; then
+  pass "db-checks made backups/ as this user"
+else
+  fail "backups/ is not this user's after db-checks"
+fi
+
 superuser --dbname "$scratch" <<'SQL' >/dev/null
 -- Its COMMENT ON EXTENSION would need its owner; the dump must leave it out
 CREATE EXTENSION IF NOT EXISTS unaccent;
