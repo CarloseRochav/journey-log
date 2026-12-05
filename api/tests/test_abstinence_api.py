@@ -180,6 +180,72 @@ def local_day(offset: timedelta) -> date:
     return (datetime.now(UTC) + offset).date()
 
 
+async def runs(user: Session, tracker: object) -> list[dict[str, object]]:
+    response = await user.send("GET", f"{TRACKERS}/{tracker}/runs")
+    assert response.status_code == 200
+    return response.json()
+
+
+async def test_lapse_time_is_kept_set_and_cleared(a: Session) -> None:
+    tracker = (await create(a))["id"]
+    lapse = await log(a, tracker, "2026-03-05", lapse_time="21:40")
+    path = f"{LAPSES}/{lapse['id']}"
+    assert lapse["lapse_time"] == "21:40:00"
+    assert (await log(a, tracker, "2026-03-05"))["lapse_time"] is None
+
+    response = await a.send("PATCH", path, {"note": "x"})
+    assert answer(response) == (200, {**lapse, "note": "x"})
+    response = await a.send("PATCH", path, {"lapse_time": "07:05:00"})
+    assert answer(response) == (200, {**lapse, "note": "x", "lapse_time": "07:05:00"})
+    # Null clears the time; for the date and the note it keeps them
+    response = await a.send("PATCH", path, {"lapse_on": None, "note": None, "lapse_time": None})
+    assert answer(response) == (200, {**lapse, "note": "x", "lapse_time": None})
+
+
+async def test_time_in_the_future_today(a: Session) -> None:
+    # UTC: the test user's time zone
+    tracker = (await create(a))["id"]
+    now = datetime.now(UTC)
+    if now.hour == 23 and now.minute >= 49:
+        pytest.skip("midnight is too close")
+    # More than the 5 minutes allowed for a fast clock
+    later = (now + timedelta(minutes=10)).strftime("%H:%M")
+    body = {"lapse_on": now.date().isoformat(), "lapse_time": later}
+
+    response = await a.send("POST", f"{TRACKERS}/{tracker}/lapses", body)
+    assert answer(response) == (422, {"detail": "time_in_future"})
+    lapse = await log(a, tracker, now.date().isoformat(), lapse_time="00:00")
+    response = await a.send("PATCH", f"{LAPSES}/{lapse['id']}", {"lapse_time": later})
+    assert answer(response) == (422, {"detail": "time_in_future"})
+
+
+async def test_runs(a: Session) -> None:
+    tracker = (await create(a))["id"]
+    [first] = await runs(a, tracker)
+    assert (first["started_on"], first["ended_on"], first["is_current"]) == (START, None, True)
+
+    lapse = await log(a, tracker, "2026-03-05", lapse_time="21:40")
+    current, before = await runs(a, tracker)
+    assert before == {
+        "started_on": START,
+        "started_time": None,
+        "started_by": None,
+        "ended_on": "2026-03-05",
+        "ended_time": "21:40:00",
+        "ended_by": lapse["id"],
+        "days": 4,
+        "minutes": None,
+        "is_current": False,
+        "is_longest": before["is_longest"],
+    }
+    assert (current["started_by"], current["started_time"]) == (lapse["id"], "21:40:00")
+    assert isinstance(current["minutes"], int) and current["minutes"] > 0
+
+    await a.send("POST", f"{LAPSES}/{lapse['id']}/void", {})
+    assert len(await runs(a, tracker)) == 1
+    assert answer(await a.send("GET", f"{TRACKERS}/{uuid4()}/runs")) == NOT_FOUND
+
+
 async def test_tracker_exists(a: Session, b: Session) -> None:
     await create(a)
     other = await create(a, "Other")
@@ -277,6 +343,10 @@ async def test_unusable_tracker(a: Session, field: str, value: bytes) -> None:
             ("note", value)
             for value in (b'"a\\u0000"', b'"a\\ud800"', b'"%s"' % (b"a" * 1001), b"1")
         ),
+        *(
+            ("lapse_time", value)
+            for value in (b'"21:40:05"', b'"21:40:00.5"', b'"21:40+02:00"', b'"24:00"', b'"x"')
+        ),
         ("tracker_id", b'"x"'),
         ("voided_at", b"null"),
     ],
@@ -348,12 +418,12 @@ def test_errors_are_declared() -> None:
         assert declared_details(operation, 409) == codes
         if operation != "undo_lapse":
             tracker = operation in {"create_tracker", "update_tracker"}
-            models = {"UnknownMetric"} if tracker else set[str]()
+            models = {"UnknownMetric"} if tracker else {"TimeInFuture"}
             assert declared_models(operation, 422) == {"InvalidRequest", "DateInFuture"} | models
-            details = {"unknown_metric"} if tracker else set[str]()
+            details = {"unknown_metric"} if tracker else {"time_in_future"}
             assert declared_details(operation, 422) == {"date_in_future"} | details
     assert declared_models("void_lapse", 422) == {"InvalidRequest"}
-    with_id = {"update_tracker", "get_tracker_status", "list_lapses", "create_lapse"}
+    with_id = {"update_tracker", "get_tracker_status", "list_lapses", "list_runs", "create_lapse"}
     with_id |= {"update_lapse", "void_lapse", "unvoid_lapse", "undo_lapse"}
     for operation in with_id:
         assert declared_details(operation, 404) == {"not_found"}

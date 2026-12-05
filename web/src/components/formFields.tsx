@@ -13,7 +13,7 @@ interface TextProps {
   hint?: string;
   /** An error of the API, shown when the form has none */
   error?: string | undefined;
-  type?: "text" | "number" | "date";
+  type?: "text" | "number" | "date" | "time";
   required?: boolean;
 }
 

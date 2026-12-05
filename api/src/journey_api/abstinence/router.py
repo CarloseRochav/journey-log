@@ -9,7 +9,9 @@ from journey_api.abstinence.schemas import (
     LapseChanges,
     LapseIn,
     LapseOut,
+    RunOut,
     StatusOut,
+    TimeInFuture,
     TrackerChanges,
     TrackerExists,
     TrackerIn,
@@ -87,13 +89,26 @@ async def list_lapses(tracker_id: UUID, conn: DbConn, voided: bool = False) -> l
     return lapses
 
 
+@router.get(
+    "/trackers/{tracker_id}/runs",
+    responses={status.HTTP_404_NOT_FOUND: {"model": NotFound}},
+)
+async def list_runs(tracker_id: UUID, conn: DbConn) -> list[RunOut]:
+    runs = await service.runs(conn, tracker_id)
+    if runs is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "not_found")
+    return runs
+
+
 @router.post(
     "/trackers/{tracker_id}/lapses",
     status_code=status.HTTP_201_CREATED,
     responses={
         status.HTTP_404_NOT_FOUND: {"model": NotFound},
         status.HTTP_409_CONFLICT: {"model": LapseBeforeStart},
-        status.HTTP_422_UNPROCESSABLE_CONTENT: {"model": InvalidRequest | DateInFuture},
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {
+            "model": InvalidRequest | DateInFuture | TimeInFuture
+        },
     },
 )
 async def create_lapse(tracker_id: UUID, lapse: LapseIn, conn: DbConn) -> LapseOut:
@@ -108,7 +123,9 @@ async def create_lapse(tracker_id: UUID, lapse: LapseIn, conn: DbConn) -> LapseO
     responses={
         status.HTTP_404_NOT_FOUND: {"model": NotFound},
         status.HTTP_409_CONFLICT: {"model": LapseBeforeStart},
-        status.HTTP_422_UNPROCESSABLE_CONTENT: {"model": InvalidRequest | DateInFuture},
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {
+            "model": InvalidRequest | DateInFuture | TimeInFuture
+        },
     },
 )
 async def update_lapse(lapse_id: UUID, changes: LapseChanges, conn: DbConn) -> LapseOut:
@@ -137,7 +154,9 @@ async def void_lapse(lapse_id: UUID, body: VoidIn, conn: DbConn) -> LapseOut:
     responses={
         status.HTTP_404_NOT_FOUND: {"model": NotFound},
         status.HTTP_409_CONFLICT: {"model": LapseBeforeStart},
-        status.HTTP_422_UNPROCESSABLE_CONTENT: {"model": InvalidRequest | DateInFuture},
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {
+            "model": InvalidRequest | DateInFuture | TimeInFuture
+        },
     },
 )
 async def unvoid_lapse(lapse_id: UUID, conn: DbConn) -> LapseOut:

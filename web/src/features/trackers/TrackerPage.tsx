@@ -13,6 +13,7 @@ import { nameOf } from "../metrics/metricForm";
 import { EditTrackerForm } from "./EditTrackerForm";
 import { LapseForm } from "./LapseForm";
 import { LapseList } from "./LapseList";
+import { RunTimeline } from "./RunTimeline";
 import { TrackerDays } from "./TrackerDays";
 import { days, useTrackerStatus } from "./useTrackerStatus";
 
@@ -84,6 +85,8 @@ function TrackerView({ tracker }: { tracker: TrackerOut }) {
         <TrackerDays trackerId={tracker.id} />
         <History trackerId={tracker.id} />
       </div>
+      <h2 className="mt-8 text-xl font-semibold">Streaks</h2>
+      <RunTimeline trackerId={tracker.id} />
       <h2 className="mt-8 text-xl font-semibold">Log a lapse</h2>
       <LapseForm tracker={tracker} />
       <div className="mt-8 flex flex-wrap items-center justify-between gap-3">

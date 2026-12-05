@@ -68,6 +68,7 @@ def test_archived_and_voided_are_in_and_secrets_are_out(
     lapses = {row["id"]: row for row in rows(document, "abstinence_lapses")}
     assert lapses[str(a.voided)]["void_reason"] == "Reason of_a"
     assert lapses[str(a.voided)]["voided_at"] is not None
+    assert lapses[str(a.voided)]["lapse_time"] == "21:40:00"
 
     for secret in [password_hash(owner, a.user), a.user.email, token_hash.hex()]:
         assert secret not in text

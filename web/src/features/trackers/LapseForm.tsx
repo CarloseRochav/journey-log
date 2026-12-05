@@ -1,11 +1,14 @@
 import { useForm } from "@tanstack/react-form";
+import { useState } from "react";
 
 import type { TrackerOut } from "../../client/types.gen";
 import { TextField } from "../../components/formFields";
-import { useToday } from "../../lib/today";
+import { useNowTime, useToday } from "../../lib/today";
 import {
   checkNote,
   checkPastDate,
+  checkPastTime,
+  defaultLapseTime,
   toLapseIn,
   trackerProblemOf,
 } from "./trackerForm";
@@ -13,12 +16,16 @@ import { useLogLapse } from "./useLogLapse";
 
 export function LapseForm({ tracker }: { tracker: TrackerOut }) {
   const today = useToday();
+  const now = useNowTime();
+  // Once: a default that changed each minute could replace what is typed
+  const [openedAt] = useState(now);
   const lapse = useLogLapse(tracker);
   const form = useForm({
-    defaultValues: { lapse_on: today, note: "" },
+    defaultValues: { lapse_on: today, lapse_time: openedAt, note: "" },
     onSubmit: ({ value }) => {
       lapse.log(toLapseIn(value), () => {
         form.reset();
+        form.setFieldValue("lapse_time", now());
       });
     },
   });
@@ -44,6 +51,14 @@ export function LapseForm({ tracker }: { tracker: TrackerOut }) {
             validators={{
               onSubmit: ({ value }) => checkPastDate(value, today),
             }}
+            listeners={{
+              onChange: ({ value }) => {
+                form.setFieldValue(
+                  "lapse_time",
+                  defaultLapseTime(value, today, now()),
+                );
+              },
+            }}
           >
             {(field) => (
               <TextField
@@ -52,6 +67,27 @@ export function LapseForm({ tracker }: { tracker: TrackerOut }) {
                 type="date"
                 error={problem?.place === "date" ? problem.message : undefined}
                 required
+              />
+            )}
+          </form.Field>
+          <form.Field
+            name="lapse_time"
+            validators={{
+              onSubmit: ({ value, fieldApi }) =>
+                checkPastTime(
+                  value,
+                  fieldApi.form.getFieldValue("lapse_on"),
+                  today,
+                  now(),
+                ),
+            }}
+          >
+            {(field) => (
+              <TextField
+                field={field}
+                label="Time (optional)"
+                type="time"
+                error={problem?.place === "time" ? problem.message : undefined}
               />
             )}
           </form.Field>

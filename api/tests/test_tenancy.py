@@ -76,6 +76,7 @@ def test_catalog_has_no_violations(owner: psycopg.Connection) -> None:
 
 def test_api_can_execute_only_these_functions(owner: psycopg.Connection) -> None:
     assert catalog.functions_open_to_api(owner) == {
+        "app.abstinence_runs(uuid)",
         "app.abstinence_status(uuid)",
         "app.entries_list(date,date,text,date,integer)",
         "app.entry_create(jsonb)",

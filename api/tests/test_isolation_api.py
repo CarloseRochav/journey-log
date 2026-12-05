@@ -38,6 +38,7 @@ BODIES: dict[str, object] = {
     "update_tracker": {"name": "Taken over"},
     "get_tracker_status": None,
     "list_lapses": None,
+    "list_runs": None,
     "create_lapse": {"lapse_on": "2026-03-02"},
     "update_lapse": {"note": "Taken over"},
     "void_lapse": {"reason": "Taken over"},

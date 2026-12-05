@@ -110,6 +110,7 @@ TAKEN = Jsonb({"name": "Taken"})
 
 # Every call would do something if a row of a could be reached
 CASES: dict[str, list[Case]] = {
+    "app.abstinence_runs(uuid)": [case(NO_ROW, lambda w: [w.a.tracker])],
     "app.abstinence_status(uuid)": [case(NO_ROW, lambda w: [w.a.tracker])],
     "app.entries_list(date,date,text,date,integer)": [
         case(OWN, lambda w: [None, None, None, None, None]),
@@ -146,7 +147,9 @@ CASES: dict[str, list[Case]] = {
     "app.kpi_status(uuid,date)": [case(NO_ROW, lambda w: [w.a.kpi, DAY_A])],
     "app.kpi_update(uuid,jsonb)": [case(NO_ROW, lambda w: [w.a.kpi, TAKEN])],
     "app.kpis_list()": [case(OWN, lambda w: [])],
-    "app.lapse_check(uuid,date)": [case(FALSE, lambda w: [w.a.tracker, DAY_A])],
+    "app.lapse_check(uuid,date,time without time zone)": [
+        case(FALSE, lambda w: [w.a.tracker, DAY_A, None])
+    ],
     "app.lapse_create(uuid,jsonb)": [
         case(NO_ROW, lambda w: [w.a.tracker, Jsonb({"lapse_on": DAY_A.isoformat()})])
     ],

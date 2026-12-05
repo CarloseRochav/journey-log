@@ -7,6 +7,7 @@ from journey_api.abstinence.schemas import (
     LapseChanges,
     LapseIn,
     LapseOut,
+    RunOut,
     StatusOut,
     TrackerChanges,
     TrackerIn,
@@ -49,6 +50,13 @@ async def lapses(conn: AsyncConnection, tracker_id: UUID, voided: bool) -> list[
     )
 
 
+async def runs(conn: AsyncConnection, tracker_id: UUID) -> list[RunOut] | None:
+    # The list is empty for an unknown tracker too
+    if await status(conn, tracker_id) is None:
+        return None
+    return await fetch_all(conn, RunOut, "SELECT * FROM app.abstinence_runs(%s)", tracker_id)
+
+
 async def create_lapse(conn: AsyncConnection, tracker_id: UUID, lapse: LapseIn) -> LapseOut | None:
     payload = Jsonb(lapse.model_dump(mode="json"))
     return await fetch_optional(
@@ -59,7 +67,8 @@ async def create_lapse(conn: AsyncConnection, tracker_id: UUID, lapse: LapseIn) 
 async def update_lapse(
     conn: AsyncConnection, lapse_id: UUID, changes: LapseChanges
 ) -> LapseOut | None:
-    payload = Jsonb(changes.model_dump(mode="json"))
+    # An absent lapse_time is not null, which clears it
+    payload = Jsonb(changes.model_dump(mode="json", exclude_unset=True))
     return await fetch_optional(
         conn, LapseOut, "SELECT * FROM app.lapse_update(%s, %s)", lapse_id, payload
     )

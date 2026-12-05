@@ -479,13 +479,18 @@ export type LapseBeforeStart = {
 /**
  * LapseChanges
  *
- * An absent field, or null, keeps its value. An empty note clears it.
+ * An absent field keeps its value. Null does too, but clears lapse_time. An empty note
+ * clears it.
  */
 export type LapseChanges = {
     /**
      * Lapse On
      */
     lapse_on?: string | null;
+    /**
+     * Lapse Time
+     */
+    lapse_time?: string | null;
     /**
      * Note
      */
@@ -500,6 +505,10 @@ export type LapseIn = {
      * Lapse On
      */
     lapse_on: string;
+    /**
+     * Lapse Time
+     */
+    lapse_time?: string | null;
     /**
      * Note
      */
@@ -522,6 +531,10 @@ export type LapseOut = {
      * Lapse On
      */
     lapse_on: string;
+    /**
+     * Lapse Time
+     */
+    lapse_time: string | null;
     /**
      * Note
      */
@@ -703,6 +716,55 @@ export type NotFound = {
 };
 
 /**
+ * RunOut
+ *
+ * A run without a lapse. ended_* are null for the current run; minutes is null unless
+ * both ends have a time.
+ */
+export type RunOut = {
+    /**
+     * Started On
+     */
+    started_on: string;
+    /**
+     * Started Time
+     */
+    started_time: string | null;
+    /**
+     * Started By
+     */
+    started_by: string | null;
+    /**
+     * Ended On
+     */
+    ended_on: string | null;
+    /**
+     * Ended Time
+     */
+    ended_time: string | null;
+    /**
+     * Ended By
+     */
+    ended_by: string | null;
+    /**
+     * Days
+     */
+    days: number;
+    /**
+     * Minutes
+     */
+    minutes: number | null;
+    /**
+     * Is Current
+     */
+    is_current: boolean;
+    /**
+     * Is Longest
+     */
+    is_longest: boolean;
+};
+
+/**
  * SeriesPoint
  */
 export type SeriesPoint = {
@@ -796,6 +858,16 @@ export type SummaryOut = {
      * Latest Value
      */
     latest_value: number | null;
+};
+
+/**
+ * TimeInFuture
+ */
+export type TimeInFuture = {
+    /**
+     * Detail
+     */
+    detail: 'time_in_future';
 };
 
 /**
@@ -2084,7 +2156,7 @@ export type CreateLapseErrors = {
      *
      * Unprocessable Content
      */
-    422: InvalidRequest | DateInFuture;
+    422: InvalidRequest | DateInFuture | TimeInFuture;
 };
 
 export type CreateLapseError = CreateLapseErrors[keyof CreateLapseErrors];
@@ -2097,6 +2169,46 @@ export type CreateLapseResponses = {
 };
 
 export type CreateLapseResponse = CreateLapseResponses[keyof CreateLapseResponses];
+
+export type ListRunsData = {
+    body?: never;
+    path: {
+        /**
+         * Tracker Id
+         */
+        tracker_id: string;
+    };
+    query?: never;
+    url: '/api/abstinence/trackers/{tracker_id}/runs';
+};
+
+export type ListRunsErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+    /**
+     * Not Found
+     */
+    404: NotFound;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListRunsError = ListRunsErrors[keyof ListRunsErrors];
+
+export type ListRunsResponses = {
+    /**
+     * Response List Runs
+     *
+     * Successful Response
+     */
+    200: Array<RunOut>;
+};
+
+export type ListRunsResponse = ListRunsResponses[keyof ListRunsResponses];
 
 export type UpdateLapseData = {
     body: LapseChanges;
@@ -2128,7 +2240,7 @@ export type UpdateLapseErrors = {
      *
      * Unprocessable Content
      */
-    422: InvalidRequest | DateInFuture;
+    422: InvalidRequest | DateInFuture | TimeInFuture;
 };
 
 export type UpdateLapseError = UpdateLapseErrors[keyof UpdateLapseErrors];
@@ -2210,7 +2322,7 @@ export type UnvoidLapseErrors = {
      *
      * Unprocessable Content
      */
-    422: InvalidRequest | DateInFuture;
+    422: InvalidRequest | DateInFuture | TimeInFuture;
 };
 
 export type UnvoidLapseError = UnvoidLapseErrors[keyof UnvoidLapseErrors];
