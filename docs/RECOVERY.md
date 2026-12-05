@@ -104,4 +104,4 @@ to the backup tools. Note the date here:
 
 | Date | Dump | Into | Result |
 | --- | --- | --- | --- |
-| | | | |
+| 2026-12-05 | `nightly/journey-20261205T053532Z.tar.gz.gpg` (revision 0011, no user yet) | A Neon branch of production, `journey` dropped first | `restore-test` passed; `just restore` done; `db-checks` no violations |
