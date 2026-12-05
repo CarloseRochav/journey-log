@@ -1,4 +1,6 @@
-from datetime import date, timedelta
+from collections.abc import Iterator
+from datetime import date, time, timedelta
+from pathlib import Path
 from uuid import UUID, uuid4
 
 import psycopg
@@ -13,16 +15,18 @@ from psycopg.rows import DictRow
 from psycopg.types.json import Jsonb
 
 from concurrency import race
-from conftest import Tenants, create_user, raises_code
+from conftest import Tenants, TestDatabase, create_user, raises_code
+from database import function_definitions, rebuild_database, upgrade, upgrade_to_head
 from metrics import on, query, set_user
 
 # Before any test that moves the start or a lapse
 START = date(2026, 3, 1)
 TABLES = ["abstinence_trackers", "abstinence_lapses"]
+FUNCTIONS_AT_0011 = Path(__file__).with_name("functions_at_0011.sql")
 
 
 def payload(fields: dict[str, object]) -> Jsonb:
-    return Jsonb({k: v.isoformat() if isinstance(v, date) else v for k, v in fields.items()})
+    return Jsonb({k: v.isoformat() if isinstance(v, date | time) else v for k, v in fields.items()})
 
 
 def today(conn: psycopg.Connection) -> date:
@@ -88,6 +92,17 @@ def status(conn: psycopg.Connection, tracker: UUID) -> tuple[int, int, int, date
 
 def set_time_zone(conn: psycopg.Connection, zone: str) -> None:
     conn.execute("SELECT set_config('TimeZone', %s, true)", (zone,))
+
+
+def set_clock(conn: psycopg.Connection, clock: time) -> None:
+    """A time zone in which it is now this hour and minute. now() is fixed in a transaction."""
+    (utc,) = query(conn, b"SELECT now() AT TIME ZONE 'UTC' AS now")
+    # POSIX counts offsets west of UTC; Postgres takes whole minutes
+    west = utc["now"].hour * 60 + utc["now"].minute - (clock.hour * 60 + clock.minute)
+    sign = "-" if west < 0 else ""
+    set_time_zone(conn, f"<X>{sign}{abs(west) // 60:02}:{abs(west) % 60:02}")
+    (row,) = query(conn, b"SELECT to_char(localtimestamp, 'HH24:MI') AS clock")
+    assert row["clock"] == clock.strftime("%H:%M")
 
 
 # --- Trackers ---
@@ -346,6 +361,7 @@ def test_create_returns_the_lapse(tenants: Tenants) -> None:
             "id": lapse["id"],
             "tracker_id": tracker,
             "lapse_on": date(2026, 3, 9),
+            "lapse_time": None,
             "note": "Cake",
             "created_at": lapse["created_at"],
             "voided_at": None,
@@ -557,6 +573,290 @@ def test_everything_goes_with_its_user(owner: psycopg.Connection, tenants: Tenan
 
     with tenants.as_user(user) as conn:
         assert trackers(conn) == []
+
+
+# --- The time of a lapse ---
+
+
+def test_lapse_time_is_optional(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        tracker = create(conn)["id"]
+        day = date(2026, 3, 9)
+        evening = log(conn, tracker, day, lapse_time=time(20, 0))
+        unknown = log(conn, tracker, day)
+        morning = log(conn, tracker, day, lapse_time=time(8, 15))
+
+        assert evening["lapse_time"] == time(20, 0)
+        assert unknown["lapse_time"] is None
+        also_unknown = log(conn, tracker, day, lapse_time=None)
+        assert also_unknown["lapse_time"] is None
+        # Latest first; the unknown ones last within their day. Logged in one transaction, the
+        # two unknown ones have the same created_at
+        listed = [row["id"] for row in lapses(conn, tracker)]
+        assert listed[:2] == [evening["id"], morning["id"]]
+        assert set(listed[2:]) == {also_unknown["id"], unknown["id"]}
+
+
+def test_edit_keeps_sets_and_clears_the_time(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        tracker = create(conn)["id"]
+        lapse = log(conn, tracker, date(2026, 3, 9), lapse_time=time(21, 40))
+        i = lapse["id"]
+
+        assert edit(conn, i, note="x") == [{**lapse, "note": "x"}]
+        assert edit(conn, i, lapse_time=time(7, 5))[0]["lapse_time"] == time(7, 5)
+        assert edit(conn, i, lapse_on=None)[0]["lapse_time"] == time(7, 5)
+        # Null clears the time, but keeps the date and the note
+        (cleared,) = edit(conn, i, lapse_time=None)
+        assert cleared == {**lapse, "note": "x", "lapse_time": None}
+
+
+def test_time_is_not_after_now_today(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        set_clock(conn, time(12, 0))
+        now = today(conn)
+        tracker = create(conn, now - timedelta(9))["id"]
+
+        # Up to 5 minutes ahead, for a clock a little fast
+        assert log(conn, tracker, now, lapse_time=time(12, 5))["lapse_time"] == time(12, 5)
+        yesterday = log(conn, tracker, now - timedelta(1), lapse_time=time(23, 59))
+        with raises_code("JL422", "time_in_future"), conn.transaction():
+            log(conn, tracker, now, lapse_time=time(12, 6))
+        with raises_code("JL422", "time_in_future"), conn.transaction():
+            edit(conn, yesterday["id"], lapse_on=now)
+        with raises_code("JL422", "time_in_future"), conn.transaction():
+            edit(conn, yesterday["id"], lapse_on=now, lapse_time=time(18, 0))
+        assert edit(conn, yesterday["id"], lapse_on=now, lapse_time=None)[0]["lapse_on"] == now
+
+
+def test_unvoid_refuses_a_time_now_in_the_future(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        set_clock(conn, time(12, 0))
+        now = today(conn)
+        tracker = create(conn, now - timedelta(9))["id"]
+        lapse = log(conn, tracker, now, lapse_time=time(11, 0))
+        void(conn, lapse["id"])
+        set_clock(conn, time(10, 50))
+        if today(conn) != now:
+            pytest.skip("the new clock is on another day")
+
+        with raises_code("JL422", "time_in_future"), conn.transaction():
+            unvoid(conn, lapse["id"])
+
+
+# --- Runs ---
+
+
+def runs(conn: psycopg.Connection, tracker: UUID) -> list[DictRow]:
+    rows = query(conn, b"SELECT * FROM app.abstinence_runs(%s)", tracker)
+    # The same count as abstinence_status, always
+    current_days, longest_days = status(conn, tracker)[:2]
+    assert max((row["days"] for row in rows), default=0) == longest_days
+    if rows:
+        assert [row["is_current"] for row in rows] == [True] + [False] * (len(rows) - 1)
+        assert rows[0]["days"] == current_days
+    return rows
+
+
+def summary(rows: list[DictRow]) -> list[tuple[date, date | None, int]]:
+    return [(row["started_on"], row["ended_on"], row["days"]) for row in rows]
+
+
+def test_one_run_without_lapses(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        now = today(conn)
+        tracker = create(conn, now - timedelta(9))["id"]
+
+        assert runs(conn, tracker) == [
+            {
+                "started_on": now - timedelta(9),
+                "started_time": None,
+                "started_by": None,
+                "ended_on": None,
+                "ended_time": None,
+                "ended_by": None,
+                "days": 10,
+                "minutes": None,
+                "is_current": True,
+                "is_longest": True,
+            }
+        ]
+
+
+def test_a_lapse_ends_one_run_and_begins_the_next(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        now = today(conn)
+        tracker = create(conn, now - timedelta(9))["id"]
+        lapse = log(conn, tracker, now - timedelta(4), lapse_time=time(21, 40))
+
+        current, first = runs(conn, tracker)
+        assert summary([current, first]) == [
+            (now - timedelta(4), None, 4),
+            (now - timedelta(9), now - timedelta(4), 5),
+        ]
+        assert (current["started_by"], current["started_time"]) == (lapse["id"], time(21, 40))
+        assert (first["ended_by"], first["ended_time"]) == (lapse["id"], time(21, 40))
+        assert (first["started_by"], first["started_time"], first["minutes"]) == (None,) * 3
+        assert (current["is_longest"], first["is_longest"]) == (False, True)
+
+
+def test_a_lapse_today_leaves_a_current_run_of_0_days(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        set_clock(conn, time(12, 0))
+        now = today(conn)
+        tracker = create(conn, now - timedelta(9))["id"]
+        log(conn, tracker, now, lapse_time=time(9, 30))
+
+        current, first = runs(conn, tracker)
+        assert summary([current, first]) == [(now, None, 0), (now - timedelta(9), now, 9)]
+        # From 09:30 to 12:00, whatever the seconds
+        assert current["minutes"] == 150
+        assert not current["is_longest"]
+
+
+def test_lapses_on_consecutive_days_leave_no_run_between(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        now = today(conn)
+        tracker = create(conn, now - timedelta(9))["id"]
+        log(conn, tracker, now - timedelta(5))
+        log(conn, tracker, now - timedelta(4))
+
+        assert summary(runs(conn, tracker)) == [
+            (now - timedelta(4), None, 4),
+            (now - timedelta(9), now - timedelta(5), 4),
+        ]
+
+
+def test_lapses_on_one_day_are_one_boundary(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        now = today(conn)
+        tracker = create(conn, now - timedelta(9))["id"]
+        day = now - timedelta(4)
+        log(conn, tracker, day, lapse_time=time(10, 0))
+        unknown = log(conn, tracker, day)
+        last = log(conn, tracker, day, lapse_time=time(20, 0))
+
+        current, first = runs(conn, tracker)
+        # The unknown time is the first of the day
+        assert (first["ended_by"], first["ended_time"]) == (unknown["id"], None)
+        assert (current["started_by"], current["started_time"]) == (last["id"], time(20, 0))
+
+
+def test_minutes_between_two_known_times(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        now = today(conn)
+        tracker = create(conn, now - timedelta(9))["id"]
+        log(conn, tracker, now - timedelta(6), lapse_time=time(10, 0))
+        log(conn, tracker, now - timedelta(3), lapse_time=time(12, 30))
+        log(conn, tracker, now - timedelta(1))
+
+        _, middle, between, _ = runs(conn, tracker)
+        assert (between["days"], between["minutes"]) == (2, 3 * 24 * 60 + 150)
+        # Ended by a lapse of unknown time
+        assert (middle["days"], middle["minutes"]) == (1, None)
+
+
+def test_voiding_merges_runs_and_unvoiding_splits_them(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        now = today(conn)
+        tracker = create(conn, now - timedelta(9))["id"]
+        lapse = log(conn, tracker, now - timedelta(4))
+        split = summary(runs(conn, tracker))
+
+        void(conn, lapse["id"])
+        assert summary(runs(conn, tracker)) == [(now - timedelta(9), None, 10)]
+        unvoid(conn, lapse["id"])
+        assert summary(runs(conn, tracker)) == split
+
+
+def test_ties_are_all_the_longest(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        now = today(conn)
+        tracker = create(conn, now - timedelta(8))["id"]
+        log(conn, tracker, now - timedelta(4))
+
+        assert [(row["days"], row["is_longest"]) for row in runs(conn, tracker)] == [
+            (4, True),
+            (4, True),
+        ]
+
+
+def test_runs_ignore_what_is_after_today(transaction: psycopg.Connection, tenants: Tenants) -> None:
+    set_user(transaction, tenants.a.id)
+    now = today(transaction)
+    tracker = create(transaction, now - timedelta(9))["id"]
+    lapse = log(transaction, tracker, now - timedelta(4))
+    # As after a move west
+    transaction.execute(
+        "UPDATE app.abstinence_lapses SET lapse_on = current_date + 2 WHERE id = %s",
+        (lapse["id"],),
+    )
+    assert summary(runs(transaction, tracker)) == [(now - timedelta(9), None, 10)]
+
+    transaction.execute(
+        "UPDATE app.abstinence_trackers SET started_on = current_date + 1 WHERE id = %s",
+        (tracker,),
+    )
+    assert runs(transaction, tracker) == []
+
+
+def test_runs_of_an_unknown_tracker(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        assert query(conn, b"SELECT * FROM app.abstinence_runs(%s)", uuid4()) == []
+
+
+# --- 0011 -> 0012 in-place upgrade ---
+
+
+@pytest.fixture
+def database_at_0011(migrated_db: TestDatabase) -> Iterator[TestDatabase]:
+    """Rebuilt from zero up to 0011, with its functions. Restores head after the test."""
+    rebuild_database(migrated_db.superuser_url)
+    upgrade(migrated_db.owner_url, "0011")
+    with psycopg.connect(migrated_db.owner_url) as owner:
+        # The files that 0006 applies are those of 0012 by now, with other signatures and
+        # columns: dropped first, as CREATE OR REPLACE cannot change them
+        owner.execute(
+            "DROP FUNCTION app.lapse_check(uuid, date, time), app.lapse_create(uuid, jsonb),"
+            " app.lapse_update(uuid, jsonb), app.lapse_void(uuid, text),"
+            " app.lapse_unvoid(uuid), app.lapses_list(uuid, boolean)"
+        )
+        owner.execute(FUNCTIONS_AT_0011.read_bytes())
+    yield migrated_db
+    rebuild_database(migrated_db.superuser_url)
+    upgrade_to_head(migrated_db.owner_url)
+
+
+def test_upgrade_from_0011_keeps_lapses_without_a_time(database_at_0011: TestDatabase) -> None:
+    db = database_at_0011
+    with psycopg.connect(db.owner_url) as owner:
+        user = create_user(owner, "existing@example.com")
+        set_user(owner, user.id)
+        now = today(owner)
+        tracker = create(owner, now - timedelta(9))["id"]
+        (old,) = query(
+            owner,
+            b"SELECT * FROM app.lapse_create(%s, %s)",
+            tracker,
+            payload({"lapse_on": now - timedelta(4)}),
+        )
+        assert "lapse_time" not in old
+    at_0011 = function_definitions(db.owner_url)
+
+    upgrade_to_head(db.owner_url)
+
+    with psycopg.connect(db.owner_url) as owner:
+        set_user(owner, user.id)
+        assert lapses(owner, tracker) == [{**old, "lapse_time": None}]
+        assert summary(runs(owner, tracker)) == [
+            (now - timedelta(4), None, 4),
+            (now - timedelta(9), now - timedelta(4), 5),
+        ]
+    upgraded = function_definitions(db.owner_url)
+    assert upgraded != at_0011
+    rebuild_database(db.superuser_url)
+    upgrade_to_head(db.owner_url)
+    assert function_definitions(db.owner_url) == upgraded
 
 
 # --- At the same time ---
@@ -796,7 +1096,7 @@ def test_helper_does_not_find_a_tracker_of_another_user(
     for day in (START, date.min, date.max):
         rows = query(
             transaction,
-            b"SELECT app.lapse_check(%s, %s) AS found",
+            b"SELECT app.lapse_check(%s, %s, NULL) AS found",
             lapse_of_a["tracker_id"],
             day,
         )

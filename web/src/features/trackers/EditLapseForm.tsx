@@ -5,11 +5,13 @@ import { useState } from "react";
 import { updateLapseMutation } from "../../client/@tanstack/react-query.gen";
 import type { LapseOut } from "../../client/types.gen";
 import { TextField } from "../../components/formFields";
-import { useToday } from "../../lib/today";
+import { useNowTime, useToday } from "../../lib/today";
 import { invalidateTracker } from "./queries";
 import {
   checkNote,
   checkPastDate,
+  checkPastTime,
+  lapseValuesOf,
   toLapseChanges,
   trackerProblemOf,
 } from "./trackerForm";
@@ -21,6 +23,7 @@ interface EditLapseFormProps {
 
 export function EditLapseForm({ lapse, onClose }: EditLapseFormProps) {
   const today = useToday();
+  const now = useNowTime();
   // As it was when the form opened: a refetch must not change what counts as edited
   const [initial] = useState(lapse);
   const queryClient = useQueryClient();
@@ -37,7 +40,7 @@ export function EditLapseForm({ lapse, onClose }: EditLapseFormProps) {
     },
   });
   const form = useForm({
-    defaultValues: { lapse_on: initial.lapse_on, note: initial.note },
+    defaultValues: lapseValuesOf(initial),
     onSubmit: ({ value }) => {
       const changes = toLapseChanges(initial, value);
       if (Object.keys(changes).length === 0) {
@@ -77,6 +80,28 @@ export function EditLapseForm({ lapse, onClose }: EditLapseFormProps) {
                 type="date"
                 error={problem?.place === "date" ? problem.message : undefined}
                 required
+              />
+            )}
+          </form.Field>
+          <form.Field
+            name="lapse_time"
+            validators={{
+              onSubmit: ({ value, fieldApi }) =>
+                checkPastTime(
+                  value,
+                  fieldApi.form.getFieldValue("lapse_on"),
+                  today,
+                  now(),
+                  lapseValuesOf(initial),
+                ),
+            }}
+          >
+            {(field) => (
+              <TextField
+                field={field}
+                label="Time (optional)"
+                type="time"
+                error={problem?.place === "time" ? problem.message : undefined}
               />
             )}
           </form.Field>

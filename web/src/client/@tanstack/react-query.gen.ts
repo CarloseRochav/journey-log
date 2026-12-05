@@ -3,8 +3,8 @@
 import { type InfiniteData, infiniteQueryOptions, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { archiveMetric, createEntry, createKpi, createLapse, createTracker, defineMetric, deleteEntry, deleteKpi, exportCsv, exportJson, getEntry, getHealth, getKpiStatus, getMe, getMetricCompare, getMetricSeries, getMetricStreak, getMetricSummary, getTrackerStatus, listEntries, listKpis, listLapses, listMetrics, listTags, listTrackers, logEntry, login, logout, type Options, undoLapse, unvoidLapse, updateEntry, updateKpi, updateLapse, updateMetric, updateTracker, voidLapse } from '../sdk.gen';
-import type { ArchiveMetricData, ArchiveMetricError, ArchiveMetricResponse, CreateEntryData, CreateEntryError, CreateEntryResponse, CreateKpiData, CreateKpiError, CreateKpiResponse, CreateLapseData, CreateLapseError, CreateLapseResponse, CreateTrackerData, CreateTrackerError, CreateTrackerResponse, DefineMetricData, DefineMetricError, DefineMetricResponse, DeleteEntryData, DeleteEntryError, DeleteEntryResponse, DeleteKpiData, DeleteKpiError, DeleteKpiResponse, ExportCsvData, ExportCsvError, ExportCsvResponse, ExportJsonData, ExportJsonError, ExportJsonResponse, GetEntryData, GetEntryError, GetEntryResponse, GetHealthData, GetHealthError, GetHealthResponse, GetKpiStatusData, GetKpiStatusError, GetKpiStatusResponse, GetMeData, GetMeError, GetMeResponse, GetMetricCompareData, GetMetricCompareError, GetMetricCompareResponse, GetMetricSeriesData, GetMetricSeriesError, GetMetricSeriesResponse, GetMetricStreakData, GetMetricStreakError, GetMetricStreakResponse, GetMetricSummaryData, GetMetricSummaryError, GetMetricSummaryResponse, GetTrackerStatusData, GetTrackerStatusError, GetTrackerStatusResponse, ListEntriesData, ListEntriesError, ListEntriesResponse, ListKpisData, ListKpisError, ListKpisResponse, ListLapsesData, ListLapsesError, ListLapsesResponse, ListMetricsData, ListMetricsError, ListMetricsResponse, ListTagsData, ListTagsError, ListTagsResponse, ListTrackersData, ListTrackersError, ListTrackersResponse, LogEntryData, LogEntryError, LogEntryResponse, LoginData, LoginError, LoginResponse, LogoutData, LogoutError, LogoutResponse, UndoLapseData, UndoLapseError, UndoLapseResponse, UnvoidLapseData, UnvoidLapseError, UnvoidLapseResponse, UpdateEntryData, UpdateEntryError, UpdateEntryResponse, UpdateKpiData, UpdateKpiError, UpdateKpiResponse, UpdateLapseData, UpdateLapseError, UpdateLapseResponse, UpdateMetricData, UpdateMetricError, UpdateMetricResponse, UpdateTrackerData, UpdateTrackerError, UpdateTrackerResponse, VoidLapseData, VoidLapseError, VoidLapseResponse } from '../types.gen';
+import { archiveMetric, createEntry, createKpi, createLapse, createTracker, defineMetric, deleteEntry, deleteKpi, exportCsv, exportJson, getEntry, getHealth, getKpiStatus, getMe, getMetricCompare, getMetricSeries, getMetricStreak, getMetricSummary, getTrackerStatus, listEntries, listKpis, listLapses, listMetrics, listRuns, listTags, listTrackers, logEntry, login, logout, type Options, undoLapse, unvoidLapse, updateEntry, updateKpi, updateLapse, updateMetric, updateTracker, voidLapse } from '../sdk.gen';
+import type { ArchiveMetricData, ArchiveMetricError, ArchiveMetricResponse, CreateEntryData, CreateEntryError, CreateEntryResponse, CreateKpiData, CreateKpiError, CreateKpiResponse, CreateLapseData, CreateLapseError, CreateLapseResponse, CreateTrackerData, CreateTrackerError, CreateTrackerResponse, DefineMetricData, DefineMetricError, DefineMetricResponse, DeleteEntryData, DeleteEntryError, DeleteEntryResponse, DeleteKpiData, DeleteKpiError, DeleteKpiResponse, ExportCsvData, ExportCsvError, ExportCsvResponse, ExportJsonData, ExportJsonError, ExportJsonResponse, GetEntryData, GetEntryError, GetEntryResponse, GetHealthData, GetHealthError, GetHealthResponse, GetKpiStatusData, GetKpiStatusError, GetKpiStatusResponse, GetMeData, GetMeError, GetMeResponse, GetMetricCompareData, GetMetricCompareError, GetMetricCompareResponse, GetMetricSeriesData, GetMetricSeriesError, GetMetricSeriesResponse, GetMetricStreakData, GetMetricStreakError, GetMetricStreakResponse, GetMetricSummaryData, GetMetricSummaryError, GetMetricSummaryResponse, GetTrackerStatusData, GetTrackerStatusError, GetTrackerStatusResponse, ListEntriesData, ListEntriesError, ListEntriesResponse, ListKpisData, ListKpisError, ListKpisResponse, ListLapsesData, ListLapsesError, ListLapsesResponse, ListMetricsData, ListMetricsError, ListMetricsResponse, ListRunsData, ListRunsError, ListRunsResponse, ListTagsData, ListTagsError, ListTagsResponse, ListTrackersData, ListTrackersError, ListTrackersResponse, LogEntryData, LogEntryError, LogEntryResponse, LoginData, LoginError, LoginResponse, LogoutData, LogoutError, LogoutResponse, UndoLapseData, UndoLapseError, UndoLapseResponse, UnvoidLapseData, UnvoidLapseError, UnvoidLapseResponse, UpdateEntryData, UpdateEntryError, UpdateEntryResponse, UpdateKpiData, UpdateKpiError, UpdateKpiResponse, UpdateLapseData, UpdateLapseError, UpdateLapseResponse, UpdateMetricData, UpdateMetricError, UpdateMetricResponse, UpdateTrackerData, UpdateTrackerError, UpdateTrackerResponse, VoidLapseData, VoidLapseError, VoidLapseResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -622,6 +622,24 @@ export const createLapseMutation = (options?: Partial<Options<CreateLapseData>>)
     };
     return mutationOptions;
 };
+
+export const listRunsQueryKey = (options: Options<ListRunsData>) => createQueryKey('listRuns', options);
+
+/**
+ * List Runs
+ */
+export const listRunsOptions = (options: Options<ListRunsData>) => queryOptions<ListRunsResponse, ListRunsError, ListRunsResponse, ReturnType<typeof listRunsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await listRuns({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: listRunsQueryKey(options)
+});
 
 /**
  * Update Lapse

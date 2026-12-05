@@ -1,8 +1,8 @@
-from datetime import date, datetime
+from datetime import date, datetime, time
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import AfterValidator, BaseModel, Field, StringConstraints
 
 from journey_api.schemas import NO_NUL, RequestModel
 
@@ -13,6 +13,17 @@ Name = Annotated[
 Note = Annotated[str, StringConstraints(max_length=1000, pattern=NO_NUL)]
 Reason = Annotated[str, StringConstraints(strip_whitespace=True, max_length=500, pattern=NO_NUL)]
 Active = Annotated[bool, Field(strict=True)]
+
+
+def _whole_minute(value: time) -> time:
+    # The column keeps minutes; an offset would not be the user's time zone
+    if value.second or value.microsecond or value.tzinfo is not None:
+        raise ValueError("a time of day in hours and minutes, without seconds or offset")
+    return value
+
+
+# The time of day of a lapse, in the user's time zone like lapse_on
+LapseTime = Annotated[time, AfterValidator(_whole_minute)]
 
 
 class TrackerIn(RequestModel):
@@ -49,13 +60,16 @@ class StatusOut(BaseModel):
 
 class LapseIn(RequestModel):
     lapse_on: date
+    lapse_time: LapseTime | None = None
     note: Note = ""
 
 
 class LapseChanges(RequestModel):
-    """An absent field, or null, keeps its value. An empty note clears it."""
+    """An absent field keeps its value. Null does too, but clears lapse_time. An empty note
+    clears it."""
 
     lapse_on: date | None = None
+    lapse_time: LapseTime | None = None
     note: Note | None = None
 
 
@@ -67,10 +81,27 @@ class LapseOut(BaseModel):
     id: UUID
     tracker_id: UUID
     lapse_on: date
+    lapse_time: time | None
     note: str
     created_at: datetime
     voided_at: datetime | None
     void_reason: str | None
+
+
+class RunOut(BaseModel):
+    """A run without a lapse. ended_* are null for the current run; minutes is null unless
+    both ends have a time."""
+
+    started_on: date
+    started_time: time | None
+    started_by: UUID | None
+    ended_on: date | None
+    ended_time: time | None
+    ended_by: UUID | None
+    days: int
+    minutes: int | None
+    is_current: bool
+    is_longest: bool
 
 
 class TrackerExists(BaseModel):
@@ -83,6 +114,10 @@ class LapseBeforeStart(BaseModel):
 
 class DateInFuture(BaseModel):
     detail: Literal["date_in_future"]
+
+
+class TimeInFuture(BaseModel):
+    detail: Literal["time_in_future"]
 
 
 class UndoExpired(BaseModel):

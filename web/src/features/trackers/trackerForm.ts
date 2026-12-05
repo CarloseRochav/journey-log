@@ -12,7 +12,7 @@ import type {
   VoidLapseError,
 } from "../../client/types.gen";
 import { isNotAuthenticated } from "../../lib/api";
-import { isDate } from "../../lib/dates";
+import { formatTime, isDate, isTime } from "../../lib/dates";
 import { tooLong } from "../../lib/validate";
 
 export const STATES = { active: "Active", inactive: "Inactive" } as const;
@@ -27,6 +27,8 @@ export interface TrackerValues {
 
 export interface LapseValues {
   lapse_on: string;
+  /** HH:MM; "" is unknown */
+  lapse_time: string;
   note: string;
 }
 
@@ -59,17 +61,42 @@ export function toTrackerChanges(
   return changes;
 }
 
-export function toLapseIn(values: LapseValues): LapseIn {
-  return { lapse_on: values.lapse_on, note: values.note.trim() };
+export function lapseValuesOf(lapse: LapseOut): LapseValues {
+  return {
+    lapse_on: lapse.lapse_on,
+    lapse_time: lapse.lapse_time ? formatTime(lapse.lapse_time) : "",
+    note: lapse.note,
+  };
 }
 
-/** As toTrackerChanges. */
+/** The time of a new lapse: now when it is today, else unknown until typed. */
+export function defaultLapseTime(
+  lapseOn: string,
+  today: string,
+  now: string,
+): string {
+  return lapseOn === today ? now : "";
+}
+
+export function toLapseIn(values: LapseValues): LapseIn {
+  return {
+    lapse_on: values.lapse_on,
+    lapse_time: values.lapse_time || null,
+    note: values.note.trim(),
+  };
+}
+
+/** As toTrackerChanges. A cleared time is sent as null, which clears it. */
 export function toLapseChanges(
   initial: LapseOut,
   values: LapseValues,
 ): LapseChanges {
   const changes: LapseChanges = {};
+  const before = lapseValuesOf(initial);
   if (values.lapse_on !== initial.lapse_on) changes.lapse_on = values.lapse_on;
+  if (values.lapse_time !== before.lapse_time) {
+    changes.lapse_time = values.lapse_time || null;
+  }
   if (values.note !== initial.note) changes.note = values.note.trim();
   return changes;
 }
@@ -91,6 +118,23 @@ export function checkPastDate(
   return undefined;
 }
 
+/** Optional. Not later than now today, unless date and time stay as they were. */
+export function checkPastTime(
+  text: string,
+  date: string,
+  today: string,
+  now: string,
+  initial?: LapseValues,
+): string | undefined {
+  if (!text) return undefined;
+  if (!isTime(text)) return "Enter a time, or leave it empty.";
+  const kept = initial?.lapse_on === date && initial.lapse_time === text;
+  if (!kept && date === today && text > now) {
+    return "This time is in the future.";
+  }
+  return undefined;
+}
+
 export function checkNote(note: string): string | undefined {
   return tooLong(note.trim(), 1000);
 }
@@ -100,7 +144,7 @@ export function checkReason(reason: string): string | undefined {
 }
 
 interface Problem {
-  place: "name" | "date" | "craving" | "form";
+  place: "name" | "date" | "time" | "craving" | "form";
   message: string;
 }
 
@@ -129,6 +173,8 @@ export function trackerProblemOf(
       };
     case "date_in_future":
       return { place: "date", message: "This date is in the future." };
+    case "time_in_future":
+      return { place: "time", message: "This time is in the future." };
     case "unknown_metric":
       return { place: "craving", message: "This metric no longer exists." };
     case "not_found":

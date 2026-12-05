@@ -71,7 +71,7 @@ def fill(tenants: Tenants, user: Tenant, name: str, day: date) -> Data:
         query(conn, b"SELECT * FROM app.kpi_create(%s)", Jsonb(kpi))
         tracker = Jsonb({"name": f"Tracker {name}", "started_on": day.isoformat()})
         tracker_id = new(conn, b"SELECT * FROM app.tracker_create(%s)", tracker)
-        lapse = Jsonb({"lapse_on": day.isoformat(), "note": f"Lapse {name}"})
+        lapse = Jsonb({"lapse_on": day.isoformat(), "lapse_time": "21:40", "note": f"Lapse {name}"})
         new(conn, b"SELECT * FROM app.lapse_create(%s, %s)", tracker_id, lapse)
         voided = new(conn, b"SELECT * FROM app.lapse_create(%s, %s)", tracker_id, lapse)
         query(conn, b"SELECT * FROM app.lapse_void(%s, %s)", voided, f"Reason {name}")

@@ -24,6 +24,40 @@ function formatIn(timeZone: string | undefined, date: Date): string {
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
+/** The time of day in a time zone, as HH:MM on a 24-hour clock. */
+export function nowTimeIn(timeZone: string): string {
+  const now = new Date();
+  try {
+    return timeIn(timeZone, now);
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+    return timeIn(undefined, now);
+  }
+}
+
+function timeIn(timeZone: string | undefined, date: Date): string {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    numberingSystem: "latn",
+    hourCycle: "h23",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).formatToParts(date);
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((item) => item.type === type)?.value ?? "";
+  return `${part("hour")}:${part("minute")}`;
+}
+
+/** Whether a text is a time of day as the time input gives it: HH:MM. */
+export function isTime(text: string): boolean {
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(text);
+}
+
+/** A time of the API (HH:MM:SS) as HH:MM. */
+export function formatTime(time: string): string {
+  return time.slice(0, 5);
+}
+
 /** Whether a text is a date that the API takes: YYYY-MM-DD, from year 1. */
 export function isDate(text: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(text) || text.startsWith("0000")) {

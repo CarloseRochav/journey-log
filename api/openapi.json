@@ -2217,6 +2217,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/DateInFuture"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TimeInFuture"
                     }
                   ],
                   "title": "Response 422 Create Lapse"
@@ -2224,6 +2227,78 @@
               }
             },
             "description": "Unprocessable Content"
+          }
+        }
+      }
+    },
+    "/api/abstinence/trackers/{tracker_id}/runs": {
+      "get": {
+        "tags": [
+          "abstinence"
+        ],
+        "summary": "List Runs",
+        "operationId": "list_runs",
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tracker_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tracker Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RunOut"
+                  },
+                  "title": "Response List Runs"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "There is no session, or it has ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotAuthenticated"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFound"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
         }
       }
@@ -2313,6 +2388,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/DateInFuture"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TimeInFuture"
                     }
                   ],
                   "title": "Response 422 Update Lapse"
@@ -2477,6 +2555,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/DateInFuture"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TimeInFuture"
                     }
                   ],
                   "title": "Response 422 Unvoid Lapse"
@@ -3495,6 +3576,18 @@
             ],
             "title": "Lapse On"
           },
+          "lapse_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lapse Time"
+          },
           "note": {
             "anyOf": [
               {
@@ -3512,7 +3605,7 @@
         "additionalProperties": false,
         "type": "object",
         "title": "LapseChanges",
-        "description": "An absent field, or null, keeps its value. An empty note clears it."
+        "description": "An absent field keeps its value. Null does too, but clears lapse_time. An empty note\nclears it."
       },
       "LapseIn": {
         "properties": {
@@ -3520,6 +3613,18 @@
             "type": "string",
             "format": "date",
             "title": "Lapse On"
+          },
+          "lapse_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lapse Time"
           },
           "note": {
             "type": "string",
@@ -3552,6 +3657,18 @@
             "type": "string",
             "format": "date",
             "title": "Lapse On"
+          },
+          "lapse_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lapse Time"
           },
           "note": {
             "type": "string",
@@ -3591,6 +3708,7 @@
           "id",
           "tracker_id",
           "lapse_on",
+          "lapse_time",
           "note",
           "created_at",
           "voided_at",
@@ -3926,6 +4044,113 @@
         ],
         "title": "NotFound"
       },
+      "RunOut": {
+        "properties": {
+          "started_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Started On"
+          },
+          "started_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started Time"
+          },
+          "started_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started By"
+          },
+          "ended_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended On"
+          },
+          "ended_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended Time"
+          },
+          "ended_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended By"
+          },
+          "days": {
+            "type": "integer",
+            "title": "Days"
+          },
+          "minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minutes"
+          },
+          "is_current": {
+            "type": "boolean",
+            "title": "Is Current"
+          },
+          "is_longest": {
+            "type": "boolean",
+            "title": "Is Longest"
+          }
+        },
+        "type": "object",
+        "required": [
+          "started_on",
+          "started_time",
+          "started_by",
+          "ended_on",
+          "ended_time",
+          "ended_by",
+          "days",
+          "minutes",
+          "is_current",
+          "is_longest"
+        ],
+        "title": "RunOut",
+        "description": "A run without a lapse. ended_* are null for the current run; minutes is null unless\nboth ends have a time."
+      },
       "SeriesPoint": {
         "properties": {
           "bucket_start": {
@@ -4115,6 +4340,20 @@
           "latest_value"
         ],
         "title": "SummaryOut"
+      },
+      "TimeInFuture": {
+        "properties": {
+          "detail": {
+            "type": "string",
+            "const": "time_in_future",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "TimeInFuture"
       },
       "TrackerChanges": {
         "properties": {

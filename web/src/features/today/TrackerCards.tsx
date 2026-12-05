@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { listTrackersOptions } from "../../client/@tanstack/react-query.gen";
 import type { TrackerOut } from "../../client/types.gen";
 import { LoadError, Loading } from "../../components/LoadError";
+import { useNowTime } from "../../lib/today";
 import { TrackerDays } from "../trackers/TrackerDays";
 import { trackerProblemOf } from "../trackers/trackerForm";
 import { useLogLapse } from "../trackers/useLogLapse";
@@ -56,6 +57,7 @@ interface TrackerCardProps {
 }
 
 function TrackerCard({ tracker, today }: TrackerCardProps) {
+  const now = useNowTime();
   const lapse = useLogLapse(tracker);
   const problem = trackerProblemOf(lapse.error);
 
@@ -76,13 +78,13 @@ function TrackerCard({ tracker, today }: TrackerCardProps) {
           </p>
         )}
       </div>
-      {/* For today, at once: Undo is there for a mistake */}
+      {/* For today and now, at once: Undo is there for a mistake */}
       <button
         type="button"
         aria-label={`Log a lapse of ${tracker.name}`}
         disabled={lapse.isPending}
         onClick={() => {
-          lapse.log({ lapse_on: today });
+          lapse.log({ lapse_on: today, lapse_time: now() });
         }}
         className="rounded border border-border-strong bg-surface px-3 py-1 text-sm disabled:opacity-50"
       >

@@ -3,7 +3,7 @@ import { useState } from "react";
 
 import { unvoidLapseMutation } from "../../client/@tanstack/react-query.gen";
 import type { LapseOut } from "../../client/types.gen";
-import { formatDate } from "../../lib/dates";
+import { formatDate, formatTime } from "../../lib/dates";
 import { EditLapseForm } from "./EditLapseForm";
 import { invalidateTracker } from "./queries";
 import { trackerProblemOf } from "./trackerForm";
@@ -46,7 +46,13 @@ export function LapseRow({ lapse }: { lapse: LapseOut }) {
   return (
     <li className="flex flex-wrap items-center justify-between gap-3 p-4">
       <div className="min-w-0">
-        <time dateTime={lapse.lapse_on}>{date}</time>
+        {lapse.lapse_time ? (
+          <time dateTime={`${lapse.lapse_on}T${formatTime(lapse.lapse_time)}`}>
+            {date}, {formatTime(lapse.lapse_time)}
+          </time>
+        ) : (
+          <time dateTime={lapse.lapse_on}>{date}</time>
+        )}
         {lapse.note && (
           <p className="text-sm wrap-anywhere whitespace-pre-wrap text-muted">
             {lapse.note}

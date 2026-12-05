@@ -38,7 +38,7 @@ times are known, how long it lasted to the hour. The longest is marked.
 
 | Function | Change |
 | --- | --- |
-| `lapse_check(tracker_id, lapse_on, lapse_time)` | New argument. JL422 `time_in_future` when `lapse_on = current_date` and `lapse_time > localtime` |
+| `lapse_check(tracker_id, lapse_on, lapse_time)` | New argument. JL422 `time_in_future` when `lapse_on = current_date` and the moment is more than 5 minutes after `localtimestamp` (a device clock a little fast must not refuse "now") |
 | `lapse_create(tracker_id, jsonb)` | Payload: optional `lapse_time` (`HH:MM`). Absent or null: unknown. Returns `lapse_time` |
 | `lapse_update(id, jsonb)` | Payload: `lapse_time`. Absent keeps it, **null clears it** (as `craving_metric_id` on trackers). Checked when the date or the time changes. Returns `lapse_time` |
 | `lapses_list(tracker_id, voided)` | Returns `lapse_time`. Order: `lapse_on DESC, lapse_time DESC NULLS LAST, created_at DESC, id` |
@@ -173,3 +173,4 @@ One issue, one PR: the change is small and every layer is needed to see it.
 | 0-day runs are not rows, except the current one | They are not streaks; the lapse list shows the lapses |
 | Ties for the longest are all marked | Neither run is longer |
 | Not on the dashboard card | The card stays small; the timeline is on the tracker page |
+| A time up to 5 minutes ahead is accepted (added while building) | "Now" comes from the phone's clock; one a minute fast would refuse the quick log |
