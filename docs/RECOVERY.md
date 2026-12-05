@@ -15,7 +15,7 @@ Setup: [infra/README.md](../infra/README.md).
 - Every blob is immutable for 7 days after it is written, and a deleted one stays recoverable for
   7 more (soft delete).
 - A dump is a `.tar.gz.gpg`: a plain-SQL `pg_dump` and its manifest, encrypted with AES256 under
-  **the backup passphrase**. It is in your password manager and in the GitHub environments
+  **the backup passphrase**. It is in your encrypted vault (and its off-machine copy) and in the GitHub environments
   `backup` (and `deploy`). Without it, no dump can be read.
 - Every night the workflow restores the dump it stored into a throwaway server and checks it, so
   the latest nightly dump is known to restore. A red run, or an email from healthchecks.io, means

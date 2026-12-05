@@ -89,6 +89,9 @@ restore file:
 
 # Run api/backup/checks.sql as journey_backup against JOURNEY_BACKUP_DATABASE_URL
 db-checks:
+    # The service mounts ./backups: made here, or Docker makes it as root and just backup, run
+    # next by the nightly workflow, cannot write to it
+    mkdir -p backups
     docker compose run --build --quiet-build --rm --no-deps -T backup bash /opt/backup/checks.sh
 
 # The only way a production migration runs: a backup into pre-migration/, then alembic upgrade head
