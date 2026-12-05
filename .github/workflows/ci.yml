@@ -101,6 +101,23 @@ jobs:
           done
           exit $status
 
+      # Spec 06: production migrates only through just release-migrate, before any app changes
+      - name: deploy.yml migrates only through release-migrate, before the apps
+        run: |
+          f=.github/workflows/deploy.yml
+          # The migrate service's own command is alembic upgrade head, so just migrate and a
+          # compose run of it are other ways in
+          if grep -nE 'alembic|just +migrate\b|compose.* run .*\bmigrate\b' "$f"; then
+            echo "::error file=$f::migrates without a backup; use just release-migrate"
+            exit 1
+          fi
+          migrate=$(grep -n -m1 'run: just release-migrate$' "$f" | cut -d: -f1)
+          update=$(grep -n -m1 'az containerapp update' "$f" | cut -d: -f1)
+          if [ -z "$migrate" ] || [ -z "$update" ] || [ "$migrate" -gt "$update" ]; then
+            echo "::error file=$f::just release-migrate must run before az containerapp update"
+            exit 1
+          fi
+
   # just backup, just restore-test and just release-migrate, end to end, on a scratch database
   backup:
     runs-on: ubuntu-24.04
