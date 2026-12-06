@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -82,3 +82,115 @@ class TopicCycle(BaseModel):
 
 class TopicTooDeep(BaseModel):
     detail: Literal["topic_too_deep"]
+
+
+# --- Notes ---
+
+# Empty becomes null in app.study_note_save
+NoteTitle = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200, pattern=NO_NUL)]
+NoteBody = Annotated[str, StringConstraints(max_length=200_000, pattern=NO_NUL)]
+SourceLabel = Annotated[
+    str, StringConstraints(strip_whitespace=True, max_length=200, pattern=NO_NUL)
+]
+# http(s) only: a rendered link can never be javascript:
+SourceUrl = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, max_length=2000, pattern=r"(?i)^https?://[^\x00]*$"),
+]
+Minutes = Annotated[int, Field(strict=True, ge=0, le=1440)]
+NoteDay = Annotated[date, Field(ge=date(1, 1, 1), le=date(9999, 12, 31))]
+PageLimit = Annotated[int, Field(ge=1, le=100)]
+
+
+class NoteIn(RequestModel):
+    """The whole note: an absent optional field becomes null, and note_date today."""
+
+    topic_id: UUID
+    note_date: NoteDay | None = None
+    title: NoteTitle | None = None
+    body: NoteBody
+    source_label: SourceLabel | None = None
+    source_url: SourceUrl | None = None
+    minutes: Minutes | None = None
+
+
+class NoteUpdate(NoteIn):
+    """An absent note_date keeps its value. topic_id may move the note."""
+
+    # As read: an older one is stale_note
+    updated_at: datetime
+
+
+class NoteOut(BaseModel):
+    id: UUID
+    topic_id: UUID
+    # Titles from the root to the note's topic
+    topic_path: list[str]
+    note_date: date
+    title: str | None
+    body: str
+    source_label: str | None
+    source_url: str | None
+    minutes: int | None
+    created_at: datetime
+    updated_at: datetime
+    # Null unless in the trash
+    deleted_at: datetime | None
+
+
+class NoteSummary(BaseModel):
+    id: UUID
+    topic_id: UUID
+    topic_path: list[str]
+    note_date: date
+    title: str | None
+    minutes: int | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class NotePage(BaseModel):
+    notes: list[NoteSummary]
+    # For the next request, or null on the last page
+    next_cursor: str | None
+
+
+class TrashedNote(BaseModel):
+    id: UUID
+    topic_id: UUID
+    topic_path: list[str]
+    note_date: date
+    title: str | None
+    deleted_at: datetime
+    # Whole days before the purge may remove it
+    days_left: int
+
+
+class TrashPage(BaseModel):
+    notes: list[TrashedNote]
+    next_cursor: str | None
+
+
+class TrashedIn(RequestModel):
+    trashed: Flag
+
+
+class NoteCursor(BaseModel):
+    """The last row of a page of notes, inside the opaque cursor."""
+
+    note_date: date
+    created_at: datetime
+    id: UUID
+
+
+class TrashCursor(BaseModel):
+    deleted_at: datetime
+    id: UUID
+
+
+class StaleNote(BaseModel):
+    detail: Literal["stale_note"]
+
+
+class TopicArchived(BaseModel):
+    detail: Literal["topic_archived"]

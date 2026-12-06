@@ -45,6 +45,9 @@ class Rows:
     voided: UUID
     topic: UUID
     archived_topic: UUID
+    note: UUID
+    note_updated_at: datetime
+    trashed_note: UUID
 
 
 @dataclass(frozen=True)
@@ -107,6 +110,12 @@ def new_kpi(metric: UUID) -> dict[str, object]:
 
 def new_entry(day: date, **changes: object) -> Jsonb:
     return Jsonb({"entry_date": day.isoformat(), **changes})
+
+
+def note_update(note: UUID, updated_at: datetime, topic: UUID) -> Jsonb:
+    """An update with the right updated_at: only the owner of the note may stop it."""
+    payload = {"id": str(note), "updated_at": updated_at.isoformat(), "topic_id": str(topic)}
+    return Jsonb({**payload, "body": "Taken"})
 
 
 TAKEN = Jsonb({"name": "Taken"})
@@ -191,6 +200,36 @@ CASES: dict[str, list[Case]] = {
         # Drops expired sessions and login failures, but not those of a
         case(OWN, lambda w: [secrets.token_bytes(32)]),
     ],
+    "app.study_note_get(uuid)": [
+        case(NO_ROW, lambda w: [w.a.note]),
+        case(NO_ROW, lambda w: [w.a.trashed_note]),
+    ],
+    "app.study_note_restore(uuid)": [
+        case(NO_ROW, lambda w: [w.a.trashed_note]),
+        case(NO_ROW, lambda w: [w.a.note]),
+    ],
+    "app.study_note_save(jsonb)": [
+        case(OWN, lambda w: [Jsonb({"topic_id": str(w.b.topic), "body": w.a.name})]),
+        case(UNKNOWN_TOPIC, lambda w: [Jsonb({"topic_id": str(w.a.topic), "body": "Taken"})]),
+        case(
+            UNKNOWN_TOPIC,
+            lambda w: [Jsonb({"topic_id": str(w.a.archived_topic), "body": "Taken"})],
+        ),
+        case(NO_ROW, lambda w: [note_update(w.a.note, w.a.note_updated_at, w.b.topic)]),
+    ],
+    "app.study_note_trash(uuid)": [
+        case(NO_ROW, lambda w: [w.a.note]),
+        case(NO_ROW, lambda w: [w.a.trashed_note]),
+        # Purges the old trash of b, never that of a
+        case(OWN, lambda w: [w.b.note]),
+    ],
+    "app.study_notes_list(uuid,boolean,jsonb,integer)": [
+        case(NO_ROW, lambda w: [w.a.topic, True, None, 50]),
+        case(NO_ROW, lambda w: [w.a.topic, False, None, 50]),
+        case(NO_ROW, lambda w: [w.a.archived_topic, True, None, 50]),
+        case(OWN, lambda w: [w.b.topic, True, None, 50]),
+    ],
+    "app.study_notes_trash_list(jsonb,integer)": [case(OWN, lambda w: [None, 50])],
     "app.study_topic_archive(uuid)": [case(NO_ROW, lambda w: [w.a.topic])],
     "app.study_topic_create(jsonb)": [
         # A title of a is free for b. a's own text, exactly, so the echo is not a leak
@@ -247,6 +286,14 @@ EXEMPT: dict[str, str] = {
     "app.login_attempt_start(text)": "login: counts for any email, before any tenant is known",
     "app.session_delete(bytea)": "the token decides whose session it is, not the current user",
     "app.study_max_depth()": "IMMUTABLE constant 6 that reads no table; not granted to the API",
+    "app.study_topic_path(uuid)": (
+        "not granted to the API; called by the note functions as the owner, under RLS, so"
+        " another user's topic has no path"
+    ),
+    "app.study_unaccent(text)": (
+        "IMMUTABLE wrapper of public.unaccent for the search column; reads no table,"
+        " not granted to the API"
+    ),
     "app.session_get(bytea)": "the token decides whose session it is; no tenant is known yet",
     "app.user_get_by_email(text)": "login: runs before any tenant is known",
     "app.user_set_password(text,text)": "the CLI's, for any user by email; not open to the API",
@@ -292,6 +339,18 @@ def fill(tenants: Tenants, user: Tenant, day: date, name: str, key: str) -> Rows
         topic = new("study_topic_create", Jsonb({"title": f"Topic {name}"}))
         child = {"title": f"Subtopic {name}", "parent_id": str(topic), "status": "paused"}
         archived_topic = new("study_topic_create", Jsonb(child))
+        note_texts = {
+            "title": f"Note title {name}",
+            "body": f"Note body {name}",
+            "source_label": f"Source {name}",
+            "source_url": f"https://example.com/{name}",
+        }
+        saved = {"topic_id": str(topic), "note_date": day_text, "minutes": 25, **note_texts}
+        note_payload = Jsonb(saved)
+        (note_row,) = query(conn, call("app.study_note_save", [note_payload]), note_payload)
+        hidden = {"topic_id": str(archived_topic), "body": f"Trashed body {name}"}
+        trashed_note = new("study_note_save", Jsonb(hidden))
+        new("study_note_trash", trashed_note)
         new("study_topic_archive", archived_topic)
 
     token_hash = new_session(tenants, user)
@@ -309,6 +368,9 @@ def fill(tenants: Tenants, user: Tenant, day: date, name: str, key: str) -> Rows
         voided,
         topic,
         archived_topic,
+        note_row["id"],
+        note_row["updated_at"],
+        trashed_note,
     )
 
 
@@ -320,13 +382,16 @@ def world(migrated_db: TestDatabase, superuser: psycopg.Connection, tenants: Ten
         a=fill(tenants, tenants.a, DAY_A, "of_a", "key_a"),
         b=fill(tenants, tenants.b, DAY_B, "of_b", "key_b"),
     )
-    # For app.session_create and app.metrics_seed to act on
+    # For app.session_create, app.metrics_seed and the purge of app.study_note_trash to act on
     expire = b"UPDATE app.sessions SET expires_at = now() - interval '1 hour' WHERE token_hash = %s"
     remove = b"DELETE FROM app.metric_definitions WHERE key = 'energy' AND user_id = %s"
+    old_trash = b"UPDATE app.study_notes SET deleted_at = now() - interval '31 days' WHERE id = %s"
     changes: list[tuple[bytes, object]] = [
         (expire, new_session(tenants, tenants.a)),
         (remove, tenants.a.id),
         (remove, tenants.b.id),
+        (old_trash, world.a.trashed_note),
+        (old_trash, world.b.trashed_note),
     ]
     for statement, arg in changes:
         assert superuser.execute(statement, (arg,)).rowcount == 1

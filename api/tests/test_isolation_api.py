@@ -1,6 +1,7 @@
 """Every route with an ID: an ID of another user is answered like one that does not exist."""
 
 import re
+from typing import cast
 from uuid import uuid4
 
 from fastapi.routing import APIRoute, iter_route_contexts
@@ -13,6 +14,10 @@ TRACKERS = "/api/abstinence/trackers"
 TRACKER = {"name": "Private", "started_on": "2026-03-01"}
 
 TOPICS = "/api/study/topics"
+NOTES = "/api/study/notes"
+# Filled in for b: a topic of b's own, and the updated_at that a's note has
+OWN_TOPIC = "<own topic>"
+NOTE_UPDATED_AT = "<updated_at of the note>"
 
 KPI = {"period": "week", "agg": "sum", "target": 5, "direction": "higher_is_better"}
 
@@ -49,7 +54,20 @@ BODIES: dict[str, object] = {
     "update_study_topic": {"title": "Taken over"},
     "move_study_topic": {"parent_id": None, "position": 0},
     "archive_study_topic": {"archived": True},
+    "get_study_note": None,
+    "update_study_note": {
+        "topic_id": OWN_TOPIC,
+        "body": "Taken over",
+        "updated_at": NOTE_UPDATED_AT,
+    },
+    "trash_study_note": {"trashed": True},
 }
+
+
+def filled(body: object, values: dict[str, str]) -> object:
+    if isinstance(body, dict):
+        return {key: values.get(str(v), v) for key, v in cast(dict[str, object], body).items()}
+    return body
 
 
 async def test_ids_of_another_user_do_not_exist(a: Session, b: Session) -> None:
@@ -63,6 +81,11 @@ async def test_ids_of_another_user_do_not_exist(a: Session, b: Session) -> None:
     created = await a.send("POST", TOPICS, {"title": "Private"})
     assert created.status_code == 201, created.text
     topic = created.json()
+    written = await a.send("POST", NOTES, {"topic_id": topic["id"], "body": "Private"})
+    assert written.status_code == 201, written.text
+    note = written.json()
+    own_topic = (await b.send("POST", TOPICS, {"title": "Own"})).json()["id"]
+    values = {OWN_TOPIC: own_topic, NOTE_UPDATED_AT: note["updated_at"]}
     ids = {
         "/api/metrics/": metric["id"],
         "/api/kpis/": kpi["id"],
@@ -70,6 +93,7 @@ async def test_ids_of_another_user_do_not_exist(a: Session, b: Session) -> None:
         f"{TRACKERS}/": tracker["id"],
         "/api/abstinence/lapses/": lapse["id"],
         f"{TOPICS}/": topic["id"],
+        f"{NOTES}/": note["id"],
     }
     walked: set[str] = set()
 
@@ -85,7 +109,9 @@ async def test_ids_of_another_user_do_not_exist(a: Session, b: Session) -> None:
         for method in route.methods or set():
             answers = [
                 await b.send(
-                    method, re.sub(r"\{[^}]+\}", i, route.path) + query, BODIES[route.name]
+                    method,
+                    re.sub(r"\{[^}]+\}", i, route.path) + query,
+                    filled(BODIES[route.name], values),
                 )
                 for i in (own, str(uuid4()))
             ]
@@ -101,6 +127,7 @@ async def test_ids_of_another_user_do_not_exist(a: Session, b: Session) -> None:
     assert (await a.send("GET", TRACKERS)).json() == [tracker]
     assert (await a.send("GET", lapses)).json() == [lapse]
     assert [row["id"] for row in (await a.send("GET", TOPICS)).json()] == [topic["id"]]
+    assert (await a.send("GET", f"{NOTES}/{note['id']}")).json() == note
 
 
 async def test_unknown_entry_comes_before_its_values(a: Session, b: Session) -> None:
@@ -119,7 +146,11 @@ async def test_lists_have_only_own_rows(a: Session, b: Session) -> None:
     body = {"entry_date": "2026-03-01", "tags": ["secret"]}
     assert (await a.send("POST", "/api/entries", body)).status_code == 201
     assert (await a.send("POST", TRACKERS, TRACKER)).status_code == 201
-    assert (await a.send("POST", TOPICS, {"title": "Private"})).status_code == 201
+    topic = (await a.send("POST", TOPICS, {"title": "Private"})).json()
+    note = {"topic_id": topic["id"], "body": "Private"}
+    assert (await a.send("POST", NOTES, note)).status_code == 201
+    trashed = (await a.send("POST", NOTES, note)).json()
+    assert (await a.send("PUT", f"{NOTES}/{trashed['id']}/trashed", {"trashed": True})).is_success
 
     metrics = (await b.send("GET", "/api/metrics?include_archived=true")).json()
     assert "water" not in {metric["key"] for metric in metrics}
@@ -131,6 +162,10 @@ async def test_lists_have_only_own_rows(a: Session, b: Session) -> None:
     assert (await b.send("GET", TRACKERS)).json() == []
     for query in ("", "?include_archived=true"):
         assert (await b.send("GET", f"{TOPICS}{query}")).json() == []
+    for query in ("", "&include_subtopics=false"):
+        page = (await b.send("GET", f"{NOTES}?topic_id={topic['id']}{query}")).json()
+        assert page == {"notes": [], "next_cursor": None}
+    assert (await b.send("GET", "/api/study/trash")).json() == {"notes": [], "next_cursor": None}
 
 
 async def test_log_does_not_find_the_entry_of_another_user(a: Session, b: Session) -> None:

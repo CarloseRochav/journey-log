@@ -19,6 +19,7 @@ from journey_api.health.router import router as health_router
 from journey_api.kpis.router import router as kpis_router
 from journey_api.metrics.router import router as metrics_router
 from journey_api.request_log import RequestLogMiddleware
+from journey_api.study.note_router import router as study_note_router
 from journey_api.study.router import router as study_router
 
 
@@ -57,6 +58,7 @@ app.include_router(entries_router)
 app.include_router(abstinence_router)
 app.include_router(export_router)
 app.include_router(study_router)
+app.include_router(study_note_router)
 # Inside Starlette's ServerErrorMiddleware: it answers an unexpected error itself, with a
 # 500, or a 503 when the database cannot be reached
 app.add_middleware(RequestLogMiddleware)

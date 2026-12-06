@@ -726,6 +726,188 @@ export type NotFound = {
 };
 
 /**
+ * NoteIn
+ *
+ * The whole note: an absent optional field becomes null, and note_date today.
+ */
+export type NoteIn = {
+    /**
+     * Topic Id
+     */
+    topic_id: string;
+    /**
+     * Note Date
+     */
+    note_date?: string | null;
+    /**
+     * Title
+     */
+    title?: string | null;
+    /**
+     * Body
+     */
+    body: string;
+    /**
+     * Source Label
+     */
+    source_label?: string | null;
+    /**
+     * Source Url
+     */
+    source_url?: string | null;
+    /**
+     * Minutes
+     */
+    minutes?: number | null;
+};
+
+/**
+ * NoteOut
+ */
+export type NoteOut = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Topic Id
+     */
+    topic_id: string;
+    /**
+     * Topic Path
+     */
+    topic_path: Array<string>;
+    /**
+     * Note Date
+     */
+    note_date: string;
+    /**
+     * Title
+     */
+    title: string | null;
+    /**
+     * Body
+     */
+    body: string;
+    /**
+     * Source Label
+     */
+    source_label: string | null;
+    /**
+     * Source Url
+     */
+    source_url: string | null;
+    /**
+     * Minutes
+     */
+    minutes: number | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Deleted At
+     */
+    deleted_at: string | null;
+};
+
+/**
+ * NotePage
+ */
+export type NotePage = {
+    /**
+     * Notes
+     */
+    notes: Array<NoteSummary>;
+    /**
+     * Next Cursor
+     */
+    next_cursor: string | null;
+};
+
+/**
+ * NoteSummary
+ */
+export type NoteSummary = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Topic Id
+     */
+    topic_id: string;
+    /**
+     * Topic Path
+     */
+    topic_path: Array<string>;
+    /**
+     * Note Date
+     */
+    note_date: string;
+    /**
+     * Title
+     */
+    title: string | null;
+    /**
+     * Minutes
+     */
+    minutes: number | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+};
+
+/**
+ * NoteUpdate
+ *
+ * An absent note_date keeps its value. topic_id may move the note.
+ */
+export type NoteUpdate = {
+    /**
+     * Topic Id
+     */
+    topic_id: string;
+    /**
+     * Note Date
+     */
+    note_date?: string | null;
+    /**
+     * Title
+     */
+    title?: string | null;
+    /**
+     * Body
+     */
+    body: string;
+    /**
+     * Source Label
+     */
+    source_label?: string | null;
+    /**
+     * Source Url
+     */
+    source_url?: string | null;
+    /**
+     * Minutes
+     */
+    minutes?: number | null;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+};
+
+/**
  * RunOut
  *
  * A run without a lapse. ended_* are null for the current run; minutes is null unless
@@ -790,6 +972,16 @@ export type SeriesPoint = {
      * Samples
      */
     samples: number;
+};
+
+/**
+ * StaleNote
+ */
+export type StaleNote = {
+    /**
+     * Detail
+     */
+    detail: 'stale_note';
 };
 
 /**
@@ -878,6 +1070,16 @@ export type TimeInFuture = {
      * Detail
      */
     detail: 'time_in_future';
+};
+
+/**
+ * TopicArchived
+ */
+export type TopicArchived = {
+    /**
+     * Detail
+     */
+    detail: 'topic_archived';
 };
 
 /**
@@ -1110,6 +1312,64 @@ export type TrackerOut = {
      * Craving Metric Id
      */
     craving_metric_id: string | null;
+};
+
+/**
+ * TrashPage
+ */
+export type TrashPage = {
+    /**
+     * Notes
+     */
+    notes: Array<TrashedNote>;
+    /**
+     * Next Cursor
+     */
+    next_cursor: string | null;
+};
+
+/**
+ * TrashedIn
+ */
+export type TrashedIn = {
+    /**
+     * Trashed
+     */
+    trashed: boolean;
+};
+
+/**
+ * TrashedNote
+ */
+export type TrashedNote = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Topic Id
+     */
+    topic_id: string;
+    /**
+     * Topic Path
+     */
+    topic_path: Array<string>;
+    /**
+     * Note Date
+     */
+    note_date: string;
+    /**
+     * Title
+     */
+    title: string | null;
+    /**
+     * Deleted At
+     */
+    deleted_at: string;
+    /**
+     * Days Left
+     */
+    days_left: number;
 };
 
 /**
@@ -2794,3 +3054,244 @@ export type ArchiveStudyTopicResponses = {
 };
 
 export type ArchiveStudyTopicResponse = ArchiveStudyTopicResponses[keyof ArchiveStudyTopicResponses];
+
+export type ListStudyNotesData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Topic Id
+         */
+        topic_id: string;
+        /**
+         * Include Subtopics
+         */
+        include_subtopics?: boolean;
+        /**
+         * Cursor
+         */
+        cursor?: string | null;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/study/notes';
+};
+
+export type ListStudyNotesErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+    /**
+     * Unprocessable Content
+     */
+    422: InvalidRequest;
+};
+
+export type ListStudyNotesError = ListStudyNotesErrors[keyof ListStudyNotesErrors];
+
+export type ListStudyNotesResponses = {
+    /**
+     * Successful Response
+     */
+    200: NotePage;
+};
+
+export type ListStudyNotesResponse = ListStudyNotesResponses[keyof ListStudyNotesResponses];
+
+export type CreateStudyNoteData = {
+    body: NoteIn;
+    path?: never;
+    query?: never;
+    url: '/api/study/notes';
+};
+
+export type CreateStudyNoteErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+    /**
+     * Conflict
+     */
+    409: TopicArchived;
+    /**
+     * Response 422 Create Study Note
+     *
+     * Unprocessable Content
+     */
+    422: InvalidRequest | UnknownTopic;
+};
+
+export type CreateStudyNoteError = CreateStudyNoteErrors[keyof CreateStudyNoteErrors];
+
+export type CreateStudyNoteResponses = {
+    /**
+     * Successful Response
+     */
+    201: NoteOut;
+};
+
+export type CreateStudyNoteResponse = CreateStudyNoteResponses[keyof CreateStudyNoteResponses];
+
+export type GetStudyNoteData = {
+    body?: never;
+    path: {
+        /**
+         * Note Id
+         */
+        note_id: string;
+    };
+    query?: never;
+    url: '/api/study/notes/{note_id}';
+};
+
+export type GetStudyNoteErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+    /**
+     * Not Found
+     */
+    404: NotFound;
+    /**
+     * Unprocessable Content
+     */
+    422: InvalidRequest;
+};
+
+export type GetStudyNoteError = GetStudyNoteErrors[keyof GetStudyNoteErrors];
+
+export type GetStudyNoteResponses = {
+    /**
+     * Successful Response
+     */
+    200: NoteOut;
+};
+
+export type GetStudyNoteResponse = GetStudyNoteResponses[keyof GetStudyNoteResponses];
+
+export type UpdateStudyNoteData = {
+    body: NoteUpdate;
+    path: {
+        /**
+         * Note Id
+         */
+        note_id: string;
+    };
+    query?: never;
+    url: '/api/study/notes/{note_id}';
+};
+
+export type UpdateStudyNoteErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+    /**
+     * Not Found
+     */
+    404: NotFound;
+    /**
+     * Response 409 Update Study Note
+     *
+     * Conflict
+     */
+    409: StaleNote | TopicArchived;
+    /**
+     * Response 422 Update Study Note
+     *
+     * Unprocessable Content
+     */
+    422: InvalidRequest | UnknownTopic;
+};
+
+export type UpdateStudyNoteError = UpdateStudyNoteErrors[keyof UpdateStudyNoteErrors];
+
+export type UpdateStudyNoteResponses = {
+    /**
+     * Successful Response
+     */
+    200: NoteOut;
+};
+
+export type UpdateStudyNoteResponse = UpdateStudyNoteResponses[keyof UpdateStudyNoteResponses];
+
+export type TrashStudyNoteData = {
+    body: TrashedIn;
+    path: {
+        /**
+         * Note Id
+         */
+        note_id: string;
+    };
+    query?: never;
+    url: '/api/study/notes/{note_id}/trashed';
+};
+
+export type TrashStudyNoteErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+    /**
+     * Not Found
+     */
+    404: NotFound;
+    /**
+     * Unprocessable Content
+     */
+    422: InvalidRequest;
+};
+
+export type TrashStudyNoteError = TrashStudyNoteErrors[keyof TrashStudyNoteErrors];
+
+export type TrashStudyNoteResponses = {
+    /**
+     * Successful Response
+     */
+    200: NoteOut;
+};
+
+export type TrashStudyNoteResponse = TrashStudyNoteResponses[keyof TrashStudyNoteResponses];
+
+export type ListStudyTrashData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Cursor
+         */
+        cursor?: string | null;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/study/trash';
+};
+
+export type ListStudyTrashErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+    /**
+     * Unprocessable Content
+     */
+    422: InvalidRequest;
+};
+
+export type ListStudyTrashError = ListStudyTrashErrors[keyof ListStudyTrashErrors];
+
+export type ListStudyTrashResponses = {
+    /**
+     * Successful Response
+     */
+    200: TrashPage;
+};
+
+export type ListStudyTrashResponse = ListStudyTrashResponses[keyof ListStudyTrashResponses];

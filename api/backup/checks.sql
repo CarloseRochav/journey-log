@@ -70,6 +70,13 @@ WHERE c.relnamespace = to_regnamespace('public')
 UNION ALL
 SELECT 'objects_outside_app', p.proname::text
 FROM pg_proc p WHERE p.pronamespace = to_regnamespace('public')
+  -- The functions of unaccent, which the bootstrap creates for app.study_unaccent (spec 07)
+  AND NOT EXISTS (
+    SELECT 1 FROM pg_depend d JOIN pg_extension e ON e.oid = d.refobjid
+    WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid
+      AND d.refclassid = 'pg_extension'::regclass AND d.deptype = 'e'
+      AND e.extname = 'unaccent'
+  )
 
 -- A superuser's definer function would bypass even FORCE ROW LEVEL SECURITY
 UNION ALL
