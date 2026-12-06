@@ -76,6 +76,9 @@ function AuthedLayout() {
           <Link to="/trackers" className="underline">
             Trackers
           </Link>
+          <Link to="/study" className="underline">
+            Study
+          </Link>
           <Link to="/settings/metrics" className="underline">
             Metrics
           </Link>

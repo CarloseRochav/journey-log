@@ -58,6 +58,17 @@ BEGIN
         '[]'
       )
       FROM app.abstinence_lapses t
+    ),
+    -- Topics of one transaction share created_at: roots first among them. Not a tree order:
+    -- parent_id gives the tree
+    'study_topics', (
+      SELECT coalesce(
+        jsonb_agg(
+          to_jsonb(t) - 'user_id' ORDER BY t.created_at, t.parent_id IS NOT NULL, t.id
+        ),
+        '[]'
+      )
+      FROM app.study_topics t
     )
   );
 END

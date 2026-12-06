@@ -3,8 +3,8 @@
 import { type InfiniteData, infiniteQueryOptions, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { archiveMetric, createEntry, createKpi, createLapse, createTracker, defineMetric, deleteEntry, deleteKpi, exportCsv, exportJson, getEntry, getHealth, getKpiStatus, getMe, getMetricCompare, getMetricSeries, getMetricStreak, getMetricSummary, getTrackerStatus, listEntries, listKpis, listLapses, listMetrics, listRuns, listTags, listTrackers, logEntry, login, logout, type Options, undoLapse, unvoidLapse, updateEntry, updateKpi, updateLapse, updateMetric, updateTracker, voidLapse } from '../sdk.gen';
-import type { ArchiveMetricData, ArchiveMetricError, ArchiveMetricResponse, CreateEntryData, CreateEntryError, CreateEntryResponse, CreateKpiData, CreateKpiError, CreateKpiResponse, CreateLapseData, CreateLapseError, CreateLapseResponse, CreateTrackerData, CreateTrackerError, CreateTrackerResponse, DefineMetricData, DefineMetricError, DefineMetricResponse, DeleteEntryData, DeleteEntryError, DeleteEntryResponse, DeleteKpiData, DeleteKpiError, DeleteKpiResponse, ExportCsvData, ExportCsvError, ExportCsvResponse, ExportJsonData, ExportJsonError, ExportJsonResponse, GetEntryData, GetEntryError, GetEntryResponse, GetHealthData, GetHealthError, GetHealthResponse, GetKpiStatusData, GetKpiStatusError, GetKpiStatusResponse, GetMeData, GetMeError, GetMeResponse, GetMetricCompareData, GetMetricCompareError, GetMetricCompareResponse, GetMetricSeriesData, GetMetricSeriesError, GetMetricSeriesResponse, GetMetricStreakData, GetMetricStreakError, GetMetricStreakResponse, GetMetricSummaryData, GetMetricSummaryError, GetMetricSummaryResponse, GetTrackerStatusData, GetTrackerStatusError, GetTrackerStatusResponse, ListEntriesData, ListEntriesError, ListEntriesResponse, ListKpisData, ListKpisError, ListKpisResponse, ListLapsesData, ListLapsesError, ListLapsesResponse, ListMetricsData, ListMetricsError, ListMetricsResponse, ListRunsData, ListRunsError, ListRunsResponse, ListTagsData, ListTagsError, ListTagsResponse, ListTrackersData, ListTrackersError, ListTrackersResponse, LogEntryData, LogEntryError, LogEntryResponse, LoginData, LoginError, LoginResponse, LogoutData, LogoutError, LogoutResponse, UndoLapseData, UndoLapseError, UndoLapseResponse, UnvoidLapseData, UnvoidLapseError, UnvoidLapseResponse, UpdateEntryData, UpdateEntryError, UpdateEntryResponse, UpdateKpiData, UpdateKpiError, UpdateKpiResponse, UpdateLapseData, UpdateLapseError, UpdateLapseResponse, UpdateMetricData, UpdateMetricError, UpdateMetricResponse, UpdateTrackerData, UpdateTrackerError, UpdateTrackerResponse, VoidLapseData, VoidLapseError, VoidLapseResponse } from '../types.gen';
+import { archiveMetric, archiveStudyTopic, createEntry, createKpi, createLapse, createStudyTopic, createTracker, defineMetric, deleteEntry, deleteKpi, exportCsv, exportJson, getEntry, getHealth, getKpiStatus, getMe, getMetricCompare, getMetricSeries, getMetricStreak, getMetricSummary, getTrackerStatus, listEntries, listKpis, listLapses, listMetrics, listRuns, listStudyTopics, listTags, listTrackers, logEntry, login, logout, moveStudyTopic, type Options, undoLapse, unvoidLapse, updateEntry, updateKpi, updateLapse, updateMetric, updateStudyTopic, updateTracker, voidLapse } from '../sdk.gen';
+import type { ArchiveMetricData, ArchiveMetricError, ArchiveMetricResponse, ArchiveStudyTopicData, ArchiveStudyTopicError, ArchiveStudyTopicResponse, CreateEntryData, CreateEntryError, CreateEntryResponse, CreateKpiData, CreateKpiError, CreateKpiResponse, CreateLapseData, CreateLapseError, CreateLapseResponse, CreateStudyTopicData, CreateStudyTopicError, CreateStudyTopicResponse, CreateTrackerData, CreateTrackerError, CreateTrackerResponse, DefineMetricData, DefineMetricError, DefineMetricResponse, DeleteEntryData, DeleteEntryError, DeleteEntryResponse, DeleteKpiData, DeleteKpiError, DeleteKpiResponse, ExportCsvData, ExportCsvError, ExportCsvResponse, ExportJsonData, ExportJsonError, ExportJsonResponse, GetEntryData, GetEntryError, GetEntryResponse, GetHealthData, GetHealthError, GetHealthResponse, GetKpiStatusData, GetKpiStatusError, GetKpiStatusResponse, GetMeData, GetMeError, GetMeResponse, GetMetricCompareData, GetMetricCompareError, GetMetricCompareResponse, GetMetricSeriesData, GetMetricSeriesError, GetMetricSeriesResponse, GetMetricStreakData, GetMetricStreakError, GetMetricStreakResponse, GetMetricSummaryData, GetMetricSummaryError, GetMetricSummaryResponse, GetTrackerStatusData, GetTrackerStatusError, GetTrackerStatusResponse, ListEntriesData, ListEntriesError, ListEntriesResponse, ListKpisData, ListKpisError, ListKpisResponse, ListLapsesData, ListLapsesError, ListLapsesResponse, ListMetricsData, ListMetricsError, ListMetricsResponse, ListRunsData, ListRunsError, ListRunsResponse, ListStudyTopicsData, ListStudyTopicsError, ListStudyTopicsResponse, ListTagsData, ListTagsError, ListTagsResponse, ListTrackersData, ListTrackersError, ListTrackersResponse, LogEntryData, LogEntryError, LogEntryResponse, LoginData, LoginError, LoginResponse, LogoutData, LogoutError, LogoutResponse, MoveStudyTopicData, MoveStudyTopicError, MoveStudyTopicResponse, UndoLapseData, UndoLapseError, UndoLapseResponse, UnvoidLapseData, UnvoidLapseError, UnvoidLapseResponse, UpdateEntryData, UpdateEntryError, UpdateEntryResponse, UpdateKpiData, UpdateKpiError, UpdateKpiResponse, UpdateLapseData, UpdateLapseError, UpdateLapseResponse, UpdateMetricData, UpdateMetricError, UpdateMetricResponse, UpdateStudyTopicData, UpdateStudyTopicError, UpdateStudyTopicResponse, UpdateTrackerData, UpdateTrackerError, UpdateTrackerResponse, VoidLapseData, VoidLapseError, VoidLapseResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -744,3 +744,89 @@ export const exportCsvOptions = (options?: Options<ExportCsvData>) => queryOptio
     },
     queryKey: exportCsvQueryKey(options)
 });
+
+export const listStudyTopicsQueryKey = (options?: Options<ListStudyTopicsData>) => createQueryKey('listStudyTopics', options);
+
+/**
+ * List Study Topics
+ */
+export const listStudyTopicsOptions = (options?: Options<ListStudyTopicsData>) => queryOptions<ListStudyTopicsResponse, ListStudyTopicsError, ListStudyTopicsResponse, ReturnType<typeof listStudyTopicsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await listStudyTopics({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: listStudyTopicsQueryKey(options)
+});
+
+/**
+ * Create Study Topic
+ */
+export const createStudyTopicMutation = (options?: Partial<Options<CreateStudyTopicData>>): UseMutationOptions<CreateStudyTopicResponse, CreateStudyTopicError, Options<CreateStudyTopicData>> => {
+    const mutationOptions: UseMutationOptions<CreateStudyTopicResponse, CreateStudyTopicError, Options<CreateStudyTopicData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await createStudyTopic({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Update Study Topic
+ */
+export const updateStudyTopicMutation = (options?: Partial<Options<UpdateStudyTopicData>>): UseMutationOptions<UpdateStudyTopicResponse, UpdateStudyTopicError, Options<UpdateStudyTopicData>> => {
+    const mutationOptions: UseMutationOptions<UpdateStudyTopicResponse, UpdateStudyTopicError, Options<UpdateStudyTopicData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await updateStudyTopic({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Move Study Topic
+ */
+export const moveStudyTopicMutation = (options?: Partial<Options<MoveStudyTopicData>>): UseMutationOptions<MoveStudyTopicResponse, MoveStudyTopicError, Options<MoveStudyTopicData>> => {
+    const mutationOptions: UseMutationOptions<MoveStudyTopicResponse, MoveStudyTopicError, Options<MoveStudyTopicData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await moveStudyTopic({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Archive Study Topic
+ */
+export const archiveStudyTopicMutation = (options?: Partial<Options<ArchiveStudyTopicData>>): UseMutationOptions<ArchiveStudyTopicResponse, ArchiveStudyTopicError, Options<ArchiveStudyTopicData>> => {
+    const mutationOptions: UseMutationOptions<ArchiveStudyTopicResponse, ArchiveStudyTopicError, Options<ArchiveStudyTopicData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await archiveStudyTopic({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
