@@ -179,6 +179,8 @@ The same `just backup` and `just restore-test` can later run in a Container Apps
 
 The `deploy` environment holds a second copy of `JOURNEY_BACKUP_PASSPHRASE` and a backup URL. Its federated credential reaches only the backup container, like the nightly one.
 
+Updating the apps needs a second identity, `id-journey-deploy` (`infra/deploy.bicep`), with Container Apps Contributor on `api`, `web` and their environment only: the workflow signs in as the backup identity for step 3, then as this one for steps 4 and 5.
+
 ### Login limit per IP
 
 From `#71`. Login is already limited per email (phase 5). A looser limit per client IP stops one client from trying many emails.
@@ -318,6 +320,7 @@ The user approved the plan this spec is written from.
 | The throwaway server has no network | The restore never reaches anything but itself |
 | `release-migrate` backs up even with nothing pending | Simpler and always safe; a dump costs seconds |
 | Weekly and monthly copies are a second upload of the night's file | One dump a night, kept under three retentions; a second upload is simpler than an asynchronous server-side copy |
+| The deploy workflow uses a second identity for the apps, not the backup one | The backup identity's credentials reach only the backup container; widening it would let a nightly run change production. Its role is on the two apps and the environment (updating an app needs the environment's join action), not the resource group (slice 03) |
 | The database URL never holds the password | psql and pg_dump take the URL as an argument, visible in the process list; the password goes in `PGPASSWORD` |
 | Rows are ordered by their own text in the manifest | No dependence on primary keys or collations; equal rows give equal text, so ties do not matter |
 | `just restore` refuses a database that has schema `app` | A recovery can never write over data, production's included |

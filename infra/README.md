@@ -212,3 +212,81 @@ the production database, which this slice does not create.
 Scaled to zero, nothing per second. Each app at work is billed per second of CPU and memory,
 after Container Apps' monthly free grant, which one person's use should stay within; Log
 Analytics charges per GB ingested. Check the first month's bill in Cost Management.
+
+## Deploys (slice 03)
+
+`.github/workflows/deploy.yml` runs after each green CI of a push to `main`, or by hand
+(`gh workflow run deploy.yml`). It builds and pushes both images tagged with the commit's first
+12 characters, runs `just release-migrate` (a dump into `pre-migration/`, then the migration),
+updates `api` then `web`, and checks `/api/health` through the public URL. If the backup or the
+migration fails, it stops before either app changes.
+
+It signs in twice, as two identities that each reach one thing:
+
+| Identity | Defined in | Reaches |
+| --- | --- | --- |
+| `id-journey-backup` | `backup.bicep` | The `backups` container: the pre-migration dump |
+| `id-journey-deploy` | `deploy.bicep` | The apps `api` and `web`, and the environment `cae-journey` (updating an app needs its join action) |
+
+### 1. Identities
+
+```bash
+# Adds the backup identity's `deploy` credential (githubEnvironments now defaults to both)
+az deployment group what-if --resource-group rg-journey-backup \
+  --template-file infra/backup.bicep --parameters storageAccountName=<unique name>
+az deployment group create --resource-group rg-journey-backup \
+  --template-file infra/backup.bicep --parameters storageAccountName=<unique name>
+
+# The deploy identity, after main.bicep: the apps must exist
+az deployment group create --resource-group rg-journey --template-file infra/deploy.bicep \
+  --query properties.outputs.clientId.value -o tsv
+```
+
+### 2. GitHub environment `deploy`
+
+Settings → Environments → New environment `deploy`; deployment branches: **Selected branches**,
+`main`; no required reviewers: a merge to `main` is the decision to release.
+
+```bash
+gh variable set AZURE_CLIENT_ID --env deploy          # clientId of backup.bicep
+gh variable set AZURE_DEPLOY_CLIENT_ID --env deploy   # clientId of deploy.bicep
+gh variable set AZURE_TENANT_ID --env deploy
+gh variable set AZURE_SUBSCRIPTION_ID --env deploy
+gh variable set JOURNEY_BACKUP_BLOB_URL --env deploy
+```
+
+The secrets, from the vault, in a terminal of your own. The migration URL is `journey_owner`'s,
+password included, on the **direct** host: Alembic, like `pg_dump`, cannot use the pooler.
+
+```bash
+vault-get JOURNEY_BACKUP_PASSPHRASE | gh secret set JOURNEY_BACKUP_PASSPHRASE --env deploy
+vault-get JOURNEY_BACKUP_PASSWORD   | gh secret set JOURNEY_BACKUP_DB_PASSWORD --env deploy
+printf 'postgresql://journey_backup@%s/journey?sslmode=require' "$(vault-get NEON_HOST)" \
+  | gh secret set JOURNEY_BACKUP_DATABASE_URL --env deploy
+printf 'postgresql://journey_owner:%s@%s/journey?sslmode=require' \
+  "$(vault-get JOURNEY_OWNER_PASSWORD)" "$(vault-get NEON_HOST)" \
+  | gh secret set JOURNEY_MIGRATION_DATABASE_URL --env deploy
+```
+
+`gh secret list --env deploy` shows the 4 names.
+
+### 3. GHCR
+
+The packages were pushed by hand (slice 02), so the workflow's token may not write to them yet.
+For each of `journey-api` and `journey-web`: Package settings → Manage Actions access → Add
+repository → `journey-log`, role **Write**.
+
+### 4. First runs
+
+A failure first, to see that nothing changes: set `JOURNEY_BACKUP_DB_PASSWORD` in `deploy` to a
+wrong value (`openssl rand -hex 8 | gh secret set JOURNEY_BACKUP_DB_PASSWORD --env deploy`), then
+
+```bash
+az containerapp show -g rg-journey -n web --query 'properties.template.containers[0].image' -o tsv
+gh workflow run deploy.yml && sleep 5 && gh run watch "$(gh run list -w deploy.yml -L1 --json databaseId -q '.[0].databaseId')"
+az containerapp show -g rg-journey -n web --query 'properties.template.containers[0].image' -o tsv
+```
+
+The run fails at "Backup into pre-migration/, then migrate" and both images are unchanged. Set the
+right value back (step 2) and run it again: green, a new blob in `backups/pre-migration/`, both
+apps on the new tag. (A wrong passphrase would not do: any passphrase encrypts.)

@@ -1,0 +1,137 @@
+name: Deploy
+
+# Each push to main, once CI has passed: both images to GHCR, a pre-migration backup and the
+# migration (just release-migrate, the only way a migration reaches production), then the apps on the
+# new images and a smoke check through the public URL (spec 06, slice 03; infra/README.md).
+# If the backup or the migration fails, no app is updated.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  # A redeploy of main's head, by hand
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+  id-token: write
+
+# One at a time, and never cancelled halfway through a migration
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # A pull request's CI also completes on a branch that may be called main, from a fork: only a
+    # passing run of a push to this repository deploys
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # Protected, limited to main: its secrets reach no other branch
+    environment: deploy
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+      RESOURCE_GROUP: rg-journey
+      JOURNEY_BACKUP_BLOB_URL: ${{ vars.JOURNEY_BACKUP_BLOB_URL }}
+    steps:
+      # The commit CI passed, not whatever main points to now
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.SHA }}
+          persist-credentials: false
+
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
+
+      - name: Image names
+        run: |
+          set -euo pipefail
+          registry="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
+          tag=${SHA:0:12}
+          {
+            echo "TAG=$tag"
+            echo "API_IMAGE=$registry/journey-api:$tag"
+            echo "WEB_IMAGE=$registry/journey-web:$tag"
+          } >> "$GITHUB_ENV"
+
+      - name: Build and push both images
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GITHUB_TOKEN"
+          src="org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          docker build --label "$src" -t "$API_IMAGE" api
+          docker build --label "$src" --target prod -t "$WEB_IMAGE" web
+          docker push "$API_IMAGE"
+          docker push "$WEB_IMAGE"
+
+      # The backup identity: its deploy credential reaches only the backup container
+      - name: Sign in to write the pre-migration dump
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Backup into pre-migration/, then migrate
+        env:
+          JOURNEY_BACKUP_DATABASE_URL: ${{ secrets.JOURNEY_BACKUP_DATABASE_URL }}
+          JOURNEY_BACKUP_DB_PASSWORD: ${{ secrets.JOURNEY_BACKUP_DB_PASSWORD }}
+          JOURNEY_BACKUP_PASSPHRASE: ${{ secrets.JOURNEY_BACKUP_PASSPHRASE }}
+          JOURNEY_MIGRATION_DATABASE_URL: ${{ secrets.JOURNEY_MIGRATION_DATABASE_URL }}
+        run: just release-migrate
+
+      # The deploy identity (infra/deploy.bicep): the two apps and their environment, nothing else
+      - name: Sign in to update the apps
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_DEPLOY_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      # The api first: the new web may call routes only the new api has
+      - name: Update api, then web
+        run: |
+          set -euo pipefail
+          az config set extension.use_dynamic_install=yes_without_prompt --only-show-errors
+          az containerapp update --resource-group "$RESOURCE_GROUP" --name api \
+            --image "$API_IMAGE" --only-show-errors --output none
+          az containerapp update --resource-group "$RESOURCE_GROUP" --name web \
+            --image "$WEB_IMAGE" --only-show-errors --output none
+
+      - name: Smoke check through the public URL
+        run: |
+          set -euo pipefail
+          for app in api web; do
+            image=$(az containerapp show --resource-group "$RESOURCE_GROUP" --name "$app" \
+              --query 'properties.template.containers[0].image' --output tsv)
+            echo "$app: $image"
+            [ "${image##*:}" = "$TAG" ] || { echo "::error::$app runs $image, not :$TAG"; exit 1; }
+          done
+          fqdn=$(az containerapp show --resource-group "$RESOURCE_GROUP" --name web \
+            --query properties.configuration.ingress.fqdn --output tsv)
+          # Scaled to zero, web, api and Neon each take a while to wake
+          for attempt in $(seq 1 18); do
+            if body=$(curl --fail --silent --show-error --max-time 30 "https://$fqdn/api/health") \
+              && jq --exit-status '. == {"status": "ok", "db": "ok"}' <<< "$body" >/dev/null; then
+              echo "$body"
+              exit 0
+            fi
+            echo "attempt $attempt: ${body:-no answer}"
+            sleep 10
+          done
+          echo "::error::/api/health did not answer ok"
+          exit 1
+
+      # A dump is the journal: it leaves the runner only to Blob, never as an artifact
+      - name: Remove the dumps and the registry login
+        if: always()
+        run: |
+          rm -rf backups
+          docker logout ghcr.io || true

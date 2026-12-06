@@ -21,8 +21,8 @@ param location string = resourceGroup().location
 @description('Subject prefix of the repository whose GitHub environments may write backups')
 param githubSubjectPrefix string = 'repo:CarloseRochav@78558271/journey-log@1476204471'
 
-@description('GitHub environments that may write: backup (nightly); deploy from slice 03')
-param githubEnvironments array = ['backup']
+@description('GitHub environments that may write: backup (nightly) and deploy (pre-migration dumps)')
+param githubEnvironments array = ['backup', 'deploy']
 
 // Days a blob is kept, by prefix. Each is longer than the immutability window, so no rule
 // tries to delete a blob that cannot be deleted yet
