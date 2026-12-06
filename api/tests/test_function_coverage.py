@@ -43,6 +43,8 @@ class Rows:
     tracker: UUID
     lapse: UUID
     voided: UUID
+    topic: UUID
+    archived_topic: UUID
 
 
 @dataclass(frozen=True)
@@ -70,6 +72,7 @@ FALSE = "false"
 OWN = "own rows"
 
 UNKNOWN_METRIC = Refused("JL422", "unknown_metric")
+UNKNOWN_TOPIC = Refused("JL422", "unknown_topic")
 NOT_REFERENCED = Refused(ForeignKeyViolation.sqlstate or "")
 NOT_UNIQUE = Refused(UniqueViolation.sqlstate or "")
 
@@ -107,6 +110,7 @@ def new_entry(day: date, **changes: object) -> Jsonb:
 
 
 TAKEN = Jsonb({"name": "Taken"})
+TAKEN_TITLE = Jsonb({"title": "Taken"})
 
 # Every call would do something if a row of a could be reached
 CASES: dict[str, list[Case]] = {
@@ -187,6 +191,27 @@ CASES: dict[str, list[Case]] = {
         # Drops expired sessions and login failures, but not those of a
         case(OWN, lambda w: [secrets.token_bytes(32)]),
     ],
+    "app.study_topic_archive(uuid)": [case(NO_ROW, lambda w: [w.a.topic])],
+    "app.study_topic_create(jsonb)": [
+        # A title of a is free for b. a's own text, exactly, so the echo is not a leak
+        case(OWN, lambda w: [Jsonb({"title": w.a.name})]),
+        case(UNKNOWN_TOPIC, lambda w: [Jsonb({"title": "Taken", "parent_id": str(w.a.topic)})]),
+    ],
+    "app.study_topic_move(uuid,uuid,integer)": [
+        case(NO_ROW, lambda w: [w.a.topic, None, 0]),
+        case(NO_ROW, lambda w: [w.a.archived_topic, None, 0]),
+        case(NO_ROW, lambda w: [w.a.archived_topic, w.b.topic, 0]),
+        case(UNKNOWN_TOPIC, lambda w: [w.b.archived_topic, w.a.topic, 0]),
+    ],
+    "app.study_topic_restore(uuid)": [case(NO_ROW, lambda w: [w.a.archived_topic])],
+    "app.study_topic_update(uuid,jsonb)": [
+        case(NO_ROW, lambda w: [w.a.topic, TAKEN_TITLE]),
+        case(NO_ROW, lambda w: [w.a.archived_topic, Jsonb({"status": "done"})]),
+    ],
+    "app.study_topics_tree(boolean)": [
+        case(OWN, lambda w: [False]),
+        case(OWN, lambda w: [True]),
+    ],
     "app.tags_list()": [case(OWN, lambda w: [])],
     "app.tracker_create(jsonb)": [
         case(OWN, lambda w: [new_tracker(w, name=w.a.name)]),
@@ -221,6 +246,7 @@ EXEMPT: dict[str, str] = {
     "app.health_check()": "reads no data of a user",
     "app.login_attempt_start(text)": "login: counts for any email, before any tenant is known",
     "app.session_delete(bytea)": "the token decides whose session it is, not the current user",
+    "app.study_max_depth()": "IMMUTABLE constant 6 that reads no table; not granted to the API",
     "app.session_get(bytea)": "the token decides whose session it is; no tenant is known yet",
     "app.user_get_by_email(text)": "login: runs before any tenant is known",
     "app.user_set_password(text,text)": "the CLI's, for any user by email; not open to the API",
@@ -263,8 +289,27 @@ def fill(tenants: Tenants, user: Tenant, day: date, name: str, key: str) -> Rows
         )
         new("metric_update", mood["id"], Jsonb({"name": f"Mood {name}"}))
 
+        topic = new("study_topic_create", Jsonb({"title": f"Topic {name}"}))
+        child = {"title": f"Subtopic {name}", "parent_id": str(topic), "status": "paused"}
+        archived_topic = new("study_topic_create", Jsonb(child))
+        new("study_topic_archive", archived_topic)
+
     token_hash = new_session(tenants, user)
-    return Rows(user, day, name, key, token_hash, metric, entry, kpi, tracker, kept, voided)
+    return Rows(
+        user,
+        day,
+        name,
+        key,
+        token_hash,
+        metric,
+        entry,
+        kpi,
+        tracker,
+        kept,
+        voided,
+        topic,
+        archived_topic,
+    )
 
 
 @pytest.fixture

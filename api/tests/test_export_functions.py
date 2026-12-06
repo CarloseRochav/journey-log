@@ -76,6 +76,21 @@ def test_archived_and_voided_are_in_and_secrets_are_out(
         assert f'"{name}"' not in text
 
 
+def test_topics_are_exported_archived_too(tenants: Tenants, a: Data, b: Data) -> None:
+    document = parse(export_text(tenants, a.user))
+
+    topics = rows(document, "study_topics")
+    assert [row["id"] for row in topics] == [str(a.topic), str(a.archived_topic)]
+    root, child = topics
+    assert (root["title"], root["parent_id"], root["archived_at"]) == ("Topic of_a", None, None)
+    assert (child["title"], child["parent_id"]) == ("Subtopic of_a", str(a.topic))
+    assert child["archived_at"] is not None
+    assert (root["status"], root["position"], child["position"]) == ("active", 0, 0)
+    for row in topics:
+        assert "user_id" not in row
+    assert str(b.topic) not in export_text(tenants, a.user)
+
+
 def test_numeric_keeps_its_digits(tenants: Tenants, a: Data) -> None:
     text = export_text(tenants, a.user)
 
@@ -87,10 +102,12 @@ def test_numeric_keeps_its_digits(tenants: Tenants, a: Data) -> None:
 def test_nothing_of_another_user(tenants: Tenants, a: Data, b: Data) -> None:
     text = export_text(tenants, b.user)
 
-    for secret in ["of_a", str(a.user.id), str(a.full), str(a.empty), str(a.voided)]:
+    secrets = [str(a.user.id), str(a.full), str(a.empty), str(a.voided)]
+    for secret in ["of_a", *secrets, str(a.topic), str(a.archived_topic)]:
         assert secret not in text
     assert "of_b" in text
     assert str(b.full) in text
+    assert str(b.topic) in text
 
 
 def test_rows_have_a_stable_order(tenants: Tenants, a: Data) -> None:

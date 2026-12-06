@@ -14,12 +14,15 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as StatusRouteImport } from './routes/status'
 import { Route as AuthedIndexRouteImport } from './routes/_authed/index'
 import { Route as AuthedDashboardRouteImport } from './routes/_authed/dashboard'
+import { Route as AuthedStudyRouteImport } from './routes/_authed/study'
 import { Route as AuthedEntriesIndexRouteImport } from './routes/_authed/entries/index'
 import { Route as AuthedEntriesEntryIdRouteImport } from './routes/_authed/entries/$entryId'
 import { Route as AuthedEntriesNewRouteImport } from './routes/_authed/entries/new'
 import { Route as AuthedSettingsDataRouteImport } from './routes/_authed/settings/data'
 import { Route as AuthedSettingsKpisRouteImport } from './routes/_authed/settings/kpis'
 import { Route as AuthedSettingsMetricsRouteImport } from './routes/_authed/settings/metrics'
+import { Route as AuthedStudyIndexRouteImport } from './routes/_authed/study/index'
+import { Route as AuthedStudyTopicIdRouteImport } from './routes/_authed/study/$topicId'
 import { Route as AuthedTrackersIndexRouteImport } from './routes/_authed/trackers/index'
 import { Route as AuthedTrackersTrackerIdRouteImport } from './routes/_authed/trackers/$trackerId'
 
@@ -45,6 +48,11 @@ const AuthedIndexRoute = AuthedIndexRouteImport.update({
 const AuthedDashboardRoute = AuthedDashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedStudyRoute = AuthedStudyRouteImport.update({
+  id: '/study',
+  path: '/study',
   getParentRoute: () => AuthedRoute,
 } as any)
 const AuthedEntriesIndexRoute = AuthedEntriesIndexRouteImport.update({
@@ -77,6 +85,16 @@ const AuthedSettingsMetricsRoute = AuthedSettingsMetricsRouteImport.update({
   path: '/settings/metrics',
   getParentRoute: () => AuthedRoute,
 } as any)
+const AuthedStudyIndexRoute = AuthedStudyIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AuthedStudyRoute,
+} as any)
+const AuthedStudyTopicIdRoute = AuthedStudyTopicIdRouteImport.update({
+  id: '/$topicId',
+  path: '/$topicId',
+  getParentRoute: () => AuthedStudyRoute,
+} as any)
 const AuthedTrackersIndexRoute = AuthedTrackersIndexRouteImport.update({
   id: '/trackers/',
   path: '/trackers/',
@@ -93,13 +111,16 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/status': typeof StatusRoute
   '/dashboard': typeof AuthedDashboardRoute
+  '/study': typeof AuthedStudyRouteWithChildren
   '/entries/$entryId': typeof AuthedEntriesEntryIdRoute
   '/entries/new': typeof AuthedEntriesNewRoute
   '/settings/data': typeof AuthedSettingsDataRoute
   '/settings/kpis': typeof AuthedSettingsKpisRoute
   '/settings/metrics': typeof AuthedSettingsMetricsRoute
+  '/study/$topicId': typeof AuthedStudyTopicIdRoute
   '/trackers/$trackerId': typeof AuthedTrackersTrackerIdRoute
   '/entries/': typeof AuthedEntriesIndexRoute
+  '/study/': typeof AuthedStudyIndexRoute
   '/trackers/': typeof AuthedTrackersIndexRoute
 }
 export interface FileRoutesByTo {
@@ -112,8 +133,10 @@ export interface FileRoutesByTo {
   '/settings/data': typeof AuthedSettingsDataRoute
   '/settings/kpis': typeof AuthedSettingsKpisRoute
   '/settings/metrics': typeof AuthedSettingsMetricsRoute
+  '/study/$topicId': typeof AuthedStudyTopicIdRoute
   '/trackers/$trackerId': typeof AuthedTrackersTrackerIdRoute
   '/entries': typeof AuthedEntriesIndexRoute
+  '/study': typeof AuthedStudyIndexRoute
   '/trackers': typeof AuthedTrackersIndexRoute
 }
 export interface FileRoutesById {
@@ -122,14 +145,17 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/status': typeof StatusRoute
   '/_authed/dashboard': typeof AuthedDashboardRoute
+  '/_authed/study': typeof AuthedStudyRouteWithChildren
   '/_authed/': typeof AuthedIndexRoute
   '/_authed/entries/$entryId': typeof AuthedEntriesEntryIdRoute
   '/_authed/entries/new': typeof AuthedEntriesNewRoute
   '/_authed/settings/data': typeof AuthedSettingsDataRoute
   '/_authed/settings/kpis': typeof AuthedSettingsKpisRoute
   '/_authed/settings/metrics': typeof AuthedSettingsMetricsRoute
+  '/_authed/study/$topicId': typeof AuthedStudyTopicIdRoute
   '/_authed/trackers/$trackerId': typeof AuthedTrackersTrackerIdRoute
   '/_authed/entries/': typeof AuthedEntriesIndexRoute
+  '/_authed/study/': typeof AuthedStudyIndexRoute
   '/_authed/trackers/': typeof AuthedTrackersIndexRoute
 }
 export interface FileRouteTypes {
@@ -139,13 +165,16 @@ export interface FileRouteTypes {
     | '/login'
     | '/status'
     | '/dashboard'
+    | '/study'
     | '/entries/$entryId'
     | '/entries/new'
     | '/settings/data'
     | '/settings/kpis'
     | '/settings/metrics'
+    | '/study/$topicId'
     | '/trackers/$trackerId'
     | '/entries/'
+    | '/study/'
     | '/trackers/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -158,8 +187,10 @@ export interface FileRouteTypes {
     | '/settings/data'
     | '/settings/kpis'
     | '/settings/metrics'
+    | '/study/$topicId'
     | '/trackers/$trackerId'
     | '/entries'
+    | '/study'
     | '/trackers'
   id:
     | '__root__'
@@ -167,14 +198,17 @@ export interface FileRouteTypes {
     | '/login'
     | '/status'
     | '/_authed/dashboard'
+    | '/_authed/study'
     | '/_authed/'
     | '/_authed/entries/$entryId'
     | '/_authed/entries/new'
     | '/_authed/settings/data'
     | '/_authed/settings/kpis'
     | '/_authed/settings/metrics'
+    | '/_authed/study/$topicId'
     | '/_authed/trackers/$trackerId'
     | '/_authed/entries/'
+    | '/_authed/study/'
     | '/_authed/trackers/'
   fileRoutesById: FileRoutesById
 }
@@ -221,6 +255,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedDashboardRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/study': {
+      id: '/_authed/study'
+      path: '/study'
+      fullPath: '/study'
+      preLoaderRoute: typeof AuthedStudyRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/entries/': {
       id: '/_authed/entries/'
       path: '/entries'
@@ -263,6 +304,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedSettingsMetricsRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/study/': {
+      id: '/_authed/study/'
+      path: '/'
+      fullPath: '/study/'
+      preLoaderRoute: typeof AuthedStudyIndexRouteImport
+      parentRoute: typeof AuthedStudyRoute
+    }
+    '/_authed/study/$topicId': {
+      id: '/_authed/study/$topicId'
+      path: '/$topicId'
+      fullPath: '/study/$topicId'
+      preLoaderRoute: typeof AuthedStudyTopicIdRouteImport
+      parentRoute: typeof AuthedStudyRoute
+    }
     '/_authed/trackers/': {
       id: '/_authed/trackers/'
       path: '/trackers'
@@ -280,8 +335,23 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface AuthedStudyRouteChildren {
+  AuthedStudyTopicIdRoute: typeof AuthedStudyTopicIdRoute
+  AuthedStudyIndexRoute: typeof AuthedStudyIndexRoute
+}
+
+const AuthedStudyRouteChildren: AuthedStudyRouteChildren = {
+  AuthedStudyTopicIdRoute: AuthedStudyTopicIdRoute,
+  AuthedStudyIndexRoute: AuthedStudyIndexRoute,
+}
+
+const AuthedStudyRouteWithChildren = AuthedStudyRoute._addFileChildren(
+  AuthedStudyRouteChildren,
+)
+
 interface AuthedRouteChildren {
   AuthedDashboardRoute: typeof AuthedDashboardRoute
+  AuthedStudyRoute: typeof AuthedStudyRouteWithChildren
   AuthedIndexRoute: typeof AuthedIndexRoute
   AuthedEntriesEntryIdRoute: typeof AuthedEntriesEntryIdRoute
   AuthedEntriesNewRoute: typeof AuthedEntriesNewRoute
@@ -295,6 +365,7 @@ interface AuthedRouteChildren {
 
 const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedDashboardRoute: AuthedDashboardRoute,
+  AuthedStudyRoute: AuthedStudyRouteWithChildren,
   AuthedIndexRoute: AuthedIndexRoute,
   AuthedEntriesEntryIdRoute: AuthedEntriesEntryIdRoute,
   AuthedEntriesNewRoute: AuthedEntriesNewRoute,

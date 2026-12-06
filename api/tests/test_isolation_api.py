@@ -12,6 +12,8 @@ from metrics import WATER
 TRACKERS = "/api/abstinence/trackers"
 TRACKER = {"name": "Private", "started_on": "2026-03-01"}
 
+TOPICS = "/api/study/topics"
+
 KPI = {"period": "week", "agg": "sum", "target": 5, "direction": "higher_is_better"}
 
 # Route name -> its required query
@@ -44,6 +46,9 @@ BODIES: dict[str, object] = {
     "void_lapse": {"reason": "Taken over"},
     "unvoid_lapse": None,
     "undo_lapse": None,
+    "update_study_topic": {"title": "Taken over"},
+    "move_study_topic": {"parent_id": None, "position": 0},
+    "archive_study_topic": {"archived": True},
 }
 
 
@@ -55,12 +60,16 @@ async def test_ids_of_another_user_do_not_exist(a: Session, b: Session) -> None:
     tracker = (await a.send("POST", TRACKERS, TRACKER)).json()
     lapses = f"{TRACKERS}/{tracker['id']}/lapses"
     lapse = (await a.send("POST", lapses, {"lapse_on": "2026-03-01"})).json()
+    created = await a.send("POST", TOPICS, {"title": "Private"})
+    assert created.status_code == 201, created.text
+    topic = created.json()
     ids = {
         "/api/metrics/": metric["id"],
         "/api/kpis/": kpi["id"],
         "/api/entries/": entry["id"],
         f"{TRACKERS}/": tracker["id"],
         "/api/abstinence/lapses/": lapse["id"],
+        f"{TOPICS}/": topic["id"],
     }
     walked: set[str] = set()
 
@@ -91,6 +100,7 @@ async def test_ids_of_another_user_do_not_exist(a: Session, b: Session) -> None:
     assert (await a.send("GET", f"/api/entries/{entry['id']}")).json() == entry
     assert (await a.send("GET", TRACKERS)).json() == [tracker]
     assert (await a.send("GET", lapses)).json() == [lapse]
+    assert [row["id"] for row in (await a.send("GET", TOPICS)).json()] == [topic["id"]]
 
 
 async def test_unknown_entry_comes_before_its_values(a: Session, b: Session) -> None:
@@ -109,6 +119,7 @@ async def test_lists_have_only_own_rows(a: Session, b: Session) -> None:
     body = {"entry_date": "2026-03-01", "tags": ["secret"]}
     assert (await a.send("POST", "/api/entries", body)).status_code == 201
     assert (await a.send("POST", TRACKERS, TRACKER)).status_code == 201
+    assert (await a.send("POST", TOPICS, {"title": "Private"})).status_code == 201
 
     metrics = (await b.send("GET", "/api/metrics?include_archived=true")).json()
     assert "water" not in {metric["key"] for metric in metrics}
@@ -118,6 +129,8 @@ async def test_lists_have_only_own_rows(a: Session, b: Session) -> None:
     assert (await b.send("GET", "/api/kpis")).json() == []
     assert (await b.send("GET", "/api/tags")).json() == []
     assert (await b.send("GET", TRACKERS)).json() == []
+    for query in ("", "?include_archived=true"):
+        assert (await b.send("GET", f"{TOPICS}{query}")).json() == []
 
 
 async def test_log_does_not_find_the_entry_of_another_user(a: Session, b: Session) -> None:

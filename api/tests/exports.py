@@ -30,6 +30,8 @@ class Data:
     empty: UUID  # an entry without values or tags
     archived: UUID  # an archived metric with a value on full
     voided: UUID  # a voided lapse
+    topic: UUID  # a root topic
+    archived_topic: UUID  # an archived child of topic
 
 
 def set_values(conn: psycopg.Connection, entry: UUID, values: dict[UUID, Decimal]) -> None:
@@ -75,7 +77,13 @@ def fill(tenants: Tenants, user: Tenant, name: str, day: date) -> Data:
         new(conn, b"SELECT * FROM app.lapse_create(%s, %s)", tracker_id, lapse)
         voided = new(conn, b"SELECT * FROM app.lapse_create(%s, %s)", tracker_id, lapse)
         query(conn, b"SELECT * FROM app.lapse_void(%s, %s)", voided, f"Reason {name}")
-    return Data(user, name, day, full, empty, archived, voided)
+
+        topic_payload = Jsonb({"title": f"Topic {name}"})
+        topic = new(conn, b"SELECT * FROM app.study_topic_create(%s)", topic_payload)
+        child = Jsonb({"title": f"Subtopic {name}", "parent_id": str(topic)})
+        archived_topic = new(conn, b"SELECT * FROM app.study_topic_create(%s)", child)
+        query(conn, b"SELECT * FROM app.study_topic_archive(%s)", archived_topic)
+    return Data(user, name, day, full, empty, archived, voided, topic, archived_topic)
 
 
 def export_text(tenants: Tenants, user: Tenant) -> str:

@@ -85,6 +85,16 @@ export type DateInFuture = {
 };
 
 /**
+ * DuplicateTopicTitle
+ */
+export type DuplicateTopicTitle = {
+    /**
+     * Detail
+     */
+    detail: 'duplicate_topic_title';
+};
+
+/**
  * EntryExists
  */
 export type EntryExists = {
@@ -871,6 +881,156 @@ export type TimeInFuture = {
 };
 
 /**
+ * TopicChanges
+ *
+ * An absent or null field keeps its value.
+ */
+export type TopicChanges = {
+    /**
+     * Title
+     */
+    title?: string | null;
+    /**
+     * Status
+     */
+    status?: 'active' | 'paused' | 'done' | null;
+};
+
+/**
+ * TopicCycle
+ */
+export type TopicCycle = {
+    /**
+     * Detail
+     */
+    detail: 'topic_cycle';
+};
+
+/**
+ * TopicIn
+ */
+export type TopicIn = {
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Parent Id
+     */
+    parent_id?: string | null;
+    /**
+     * Status
+     */
+    status?: 'active' | 'paused' | 'done';
+};
+
+/**
+ * TopicMove
+ */
+export type TopicMove = {
+    /**
+     * Parent Id
+     */
+    parent_id: string | null;
+    /**
+     * Position
+     */
+    position?: number | null;
+};
+
+/**
+ * TopicNode
+ *
+ * A row of the tree, in display order.
+ */
+export type TopicNode = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Parent Id
+     */
+    parent_id: string | null;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Status
+     */
+    status: 'active' | 'paused' | 'done';
+    /**
+     * Position
+     */
+    position: number;
+    /**
+     * Depth
+     */
+    depth: number;
+    /**
+     * Path
+     */
+    path: Array<string>;
+    /**
+     * Archived
+     */
+    archived: boolean;
+    /**
+     * Note Count
+     */
+    note_count: number;
+    /**
+     * Total Note Count
+     */
+    total_note_count: number;
+};
+
+/**
+ * TopicOut
+ */
+export type TopicOut = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Parent Id
+     */
+    parent_id: string | null;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Status
+     */
+    status: 'active' | 'paused' | 'done';
+    /**
+     * Position
+     */
+    position: number;
+    /**
+     * Archived
+     */
+    archived: boolean;
+    /**
+     * Created At
+     */
+    created_at: string;
+};
+
+/**
+ * TopicTooDeep
+ */
+export type TopicTooDeep = {
+    /**
+     * Detail
+     */
+    detail: 'topic_too_deep';
+};
+
+/**
  * TrackerChanges
  *
  * An absent field keeps its value. Null does too, but clears craving_metric_id.
@@ -970,6 +1130,16 @@ export type UnknownMetric = {
      * Detail
      */
     detail: 'unknown_metric';
+};
+
+/**
+ * UnknownTopic
+ */
+export type UnknownTopic = {
+    /**
+     * Detail
+     */
+    detail: 'unknown_topic';
 };
 
 /**
@@ -2429,3 +2599,198 @@ export type ExportCsvResponses = {
 };
 
 export type ExportCsvResponse = ExportCsvResponses[keyof ExportCsvResponses];
+
+export type ListStudyTopicsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Include Archived
+         */
+        include_archived?: boolean;
+    };
+    url: '/api/study/topics';
+};
+
+export type ListStudyTopicsErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListStudyTopicsError = ListStudyTopicsErrors[keyof ListStudyTopicsErrors];
+
+export type ListStudyTopicsResponses = {
+    /**
+     * Response List Study Topics
+     *
+     * Successful Response
+     */
+    200: Array<TopicNode>;
+};
+
+export type ListStudyTopicsResponse = ListStudyTopicsResponses[keyof ListStudyTopicsResponses];
+
+export type CreateStudyTopicData = {
+    body: TopicIn;
+    path?: never;
+    query?: never;
+    url: '/api/study/topics';
+};
+
+export type CreateStudyTopicErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+    /**
+     * Conflict
+     */
+    409: DuplicateTopicTitle;
+    /**
+     * Response 422 Create Study Topic
+     *
+     * Unprocessable Content
+     */
+    422: InvalidRequest | UnknownTopic | TopicTooDeep;
+};
+
+export type CreateStudyTopicError = CreateStudyTopicErrors[keyof CreateStudyTopicErrors];
+
+export type CreateStudyTopicResponses = {
+    /**
+     * Successful Response
+     */
+    201: TopicOut;
+};
+
+export type CreateStudyTopicResponse = CreateStudyTopicResponses[keyof CreateStudyTopicResponses];
+
+export type UpdateStudyTopicData = {
+    body: TopicChanges;
+    path: {
+        /**
+         * Topic Id
+         */
+        topic_id: string;
+    };
+    query?: never;
+    url: '/api/study/topics/{topic_id}';
+};
+
+export type UpdateStudyTopicErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+    /**
+     * Not Found
+     */
+    404: NotFound;
+    /**
+     * Conflict
+     */
+    409: DuplicateTopicTitle;
+    /**
+     * Unprocessable Content
+     */
+    422: InvalidRequest;
+};
+
+export type UpdateStudyTopicError = UpdateStudyTopicErrors[keyof UpdateStudyTopicErrors];
+
+export type UpdateStudyTopicResponses = {
+    /**
+     * Successful Response
+     */
+    200: TopicOut;
+};
+
+export type UpdateStudyTopicResponse = UpdateStudyTopicResponses[keyof UpdateStudyTopicResponses];
+
+export type MoveStudyTopicData = {
+    body: TopicMove;
+    path: {
+        /**
+         * Topic Id
+         */
+        topic_id: string;
+    };
+    query?: never;
+    url: '/api/study/topics/{topic_id}/move';
+};
+
+export type MoveStudyTopicErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+    /**
+     * Not Found
+     */
+    404: NotFound;
+    /**
+     * Conflict
+     */
+    409: DuplicateTopicTitle;
+    /**
+     * Response 422 Move Study Topic
+     *
+     * Unprocessable Content
+     */
+    422: InvalidRequest | UnknownTopic | TopicCycle | TopicTooDeep;
+};
+
+export type MoveStudyTopicError = MoveStudyTopicErrors[keyof MoveStudyTopicErrors];
+
+export type MoveStudyTopicResponses = {
+    /**
+     * Successful Response
+     */
+    200: TopicOut;
+};
+
+export type MoveStudyTopicResponse = MoveStudyTopicResponses[keyof MoveStudyTopicResponses];
+
+export type ArchiveStudyTopicData = {
+    body: ArchivedIn;
+    path: {
+        /**
+         * Topic Id
+         */
+        topic_id: string;
+    };
+    query?: never;
+    url: '/api/study/topics/{topic_id}/archived';
+};
+
+export type ArchiveStudyTopicErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+    /**
+     * Not Found
+     */
+    404: NotFound;
+    /**
+     * Unprocessable Content
+     */
+    422: InvalidRequest;
+};
+
+export type ArchiveStudyTopicError = ArchiveStudyTopicErrors[keyof ArchiveStudyTopicErrors];
+
+export type ArchiveStudyTopicResponses = {
+    /**
+     * Successful Response
+     */
+    200: TopicOut;
+};
+
+export type ArchiveStudyTopicResponse = ArchiveStudyTopicResponses[keyof ArchiveStudyTopicResponses];
