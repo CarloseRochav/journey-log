@@ -75,3 +75,12 @@ SELECT format(
 FROM unnest(string_to_array(btrim(:'databases'), ' ')) AS name
 WHERE name <> '' \gexec
 SQL
+
+# Extensions, which the owner role does not create, in every database: unaccent for the search
+# of study notes (spec 07). Schema public, as app.study_unaccent names it. pg_dump leaves
+# extensions out, so a restore relies on this too.
+for name in $JOURNEY_DATABASES; do
+  psql --no-psqlrc --quiet --set ON_ERROR_STOP=1 \
+    --username "${PGUSER:-${POSTGRES_USER:-postgres}}" --dbname "$name" \
+    --command 'CREATE EXTENSION IF NOT EXISTS unaccent SCHEMA public'
+done

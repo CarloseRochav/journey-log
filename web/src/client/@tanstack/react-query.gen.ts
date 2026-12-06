@@ -3,8 +3,8 @@
 import { type InfiniteData, infiniteQueryOptions, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { archiveMetric, archiveStudyTopic, createEntry, createKpi, createLapse, createStudyTopic, createTracker, defineMetric, deleteEntry, deleteKpi, exportCsv, exportJson, getEntry, getHealth, getKpiStatus, getMe, getMetricCompare, getMetricSeries, getMetricStreak, getMetricSummary, getTrackerStatus, listEntries, listKpis, listLapses, listMetrics, listRuns, listStudyTopics, listTags, listTrackers, logEntry, login, logout, moveStudyTopic, type Options, undoLapse, unvoidLapse, updateEntry, updateKpi, updateLapse, updateMetric, updateStudyTopic, updateTracker, voidLapse } from '../sdk.gen';
-import type { ArchiveMetricData, ArchiveMetricError, ArchiveMetricResponse, ArchiveStudyTopicData, ArchiveStudyTopicError, ArchiveStudyTopicResponse, CreateEntryData, CreateEntryError, CreateEntryResponse, CreateKpiData, CreateKpiError, CreateKpiResponse, CreateLapseData, CreateLapseError, CreateLapseResponse, CreateStudyTopicData, CreateStudyTopicError, CreateStudyTopicResponse, CreateTrackerData, CreateTrackerError, CreateTrackerResponse, DefineMetricData, DefineMetricError, DefineMetricResponse, DeleteEntryData, DeleteEntryError, DeleteEntryResponse, DeleteKpiData, DeleteKpiError, DeleteKpiResponse, ExportCsvData, ExportCsvError, ExportCsvResponse, ExportJsonData, ExportJsonError, ExportJsonResponse, GetEntryData, GetEntryError, GetEntryResponse, GetHealthData, GetHealthError, GetHealthResponse, GetKpiStatusData, GetKpiStatusError, GetKpiStatusResponse, GetMeData, GetMeError, GetMeResponse, GetMetricCompareData, GetMetricCompareError, GetMetricCompareResponse, GetMetricSeriesData, GetMetricSeriesError, GetMetricSeriesResponse, GetMetricStreakData, GetMetricStreakError, GetMetricStreakResponse, GetMetricSummaryData, GetMetricSummaryError, GetMetricSummaryResponse, GetTrackerStatusData, GetTrackerStatusError, GetTrackerStatusResponse, ListEntriesData, ListEntriesError, ListEntriesResponse, ListKpisData, ListKpisError, ListKpisResponse, ListLapsesData, ListLapsesError, ListLapsesResponse, ListMetricsData, ListMetricsError, ListMetricsResponse, ListRunsData, ListRunsError, ListRunsResponse, ListStudyTopicsData, ListStudyTopicsError, ListStudyTopicsResponse, ListTagsData, ListTagsError, ListTagsResponse, ListTrackersData, ListTrackersError, ListTrackersResponse, LogEntryData, LogEntryError, LogEntryResponse, LoginData, LoginError, LoginResponse, LogoutData, LogoutError, LogoutResponse, MoveStudyTopicData, MoveStudyTopicError, MoveStudyTopicResponse, UndoLapseData, UndoLapseError, UndoLapseResponse, UnvoidLapseData, UnvoidLapseError, UnvoidLapseResponse, UpdateEntryData, UpdateEntryError, UpdateEntryResponse, UpdateKpiData, UpdateKpiError, UpdateKpiResponse, UpdateLapseData, UpdateLapseError, UpdateLapseResponse, UpdateMetricData, UpdateMetricError, UpdateMetricResponse, UpdateStudyTopicData, UpdateStudyTopicError, UpdateStudyTopicResponse, UpdateTrackerData, UpdateTrackerError, UpdateTrackerResponse, VoidLapseData, VoidLapseError, VoidLapseResponse } from '../types.gen';
+import { archiveMetric, archiveStudyTopic, createEntry, createKpi, createLapse, createStudyNote, createStudyTopic, createTracker, defineMetric, deleteEntry, deleteKpi, exportCsv, exportJson, getEntry, getHealth, getKpiStatus, getMe, getMetricCompare, getMetricSeries, getMetricStreak, getMetricSummary, getStudyNote, getTrackerStatus, listEntries, listKpis, listLapses, listMetrics, listRuns, listStudyNotes, listStudyTopics, listStudyTrash, listTags, listTrackers, logEntry, login, logout, moveStudyTopic, type Options, trashStudyNote, undoLapse, unvoidLapse, updateEntry, updateKpi, updateLapse, updateMetric, updateStudyNote, updateStudyTopic, updateTracker, voidLapse } from '../sdk.gen';
+import type { ArchiveMetricData, ArchiveMetricError, ArchiveMetricResponse, ArchiveStudyTopicData, ArchiveStudyTopicError, ArchiveStudyTopicResponse, CreateEntryData, CreateEntryError, CreateEntryResponse, CreateKpiData, CreateKpiError, CreateKpiResponse, CreateLapseData, CreateLapseError, CreateLapseResponse, CreateStudyNoteData, CreateStudyNoteError, CreateStudyNoteResponse, CreateStudyTopicData, CreateStudyTopicError, CreateStudyTopicResponse, CreateTrackerData, CreateTrackerError, CreateTrackerResponse, DefineMetricData, DefineMetricError, DefineMetricResponse, DeleteEntryData, DeleteEntryError, DeleteEntryResponse, DeleteKpiData, DeleteKpiError, DeleteKpiResponse, ExportCsvData, ExportCsvError, ExportCsvResponse, ExportJsonData, ExportJsonError, ExportJsonResponse, GetEntryData, GetEntryError, GetEntryResponse, GetHealthData, GetHealthError, GetHealthResponse, GetKpiStatusData, GetKpiStatusError, GetKpiStatusResponse, GetMeData, GetMeError, GetMeResponse, GetMetricCompareData, GetMetricCompareError, GetMetricCompareResponse, GetMetricSeriesData, GetMetricSeriesError, GetMetricSeriesResponse, GetMetricStreakData, GetMetricStreakError, GetMetricStreakResponse, GetMetricSummaryData, GetMetricSummaryError, GetMetricSummaryResponse, GetStudyNoteData, GetStudyNoteError, GetStudyNoteResponse, GetTrackerStatusData, GetTrackerStatusError, GetTrackerStatusResponse, ListEntriesData, ListEntriesError, ListEntriesResponse, ListKpisData, ListKpisError, ListKpisResponse, ListLapsesData, ListLapsesError, ListLapsesResponse, ListMetricsData, ListMetricsError, ListMetricsResponse, ListRunsData, ListRunsError, ListRunsResponse, ListStudyNotesData, ListStudyNotesError, ListStudyNotesResponse, ListStudyTopicsData, ListStudyTopicsError, ListStudyTopicsResponse, ListStudyTrashData, ListStudyTrashError, ListStudyTrashResponse, ListTagsData, ListTagsError, ListTagsResponse, ListTrackersData, ListTrackersError, ListTrackersResponse, LogEntryData, LogEntryError, LogEntryResponse, LoginData, LoginError, LoginResponse, LogoutData, LogoutError, LogoutResponse, MoveStudyTopicData, MoveStudyTopicError, MoveStudyTopicResponse, TrashStudyNoteData, TrashStudyNoteError, TrashStudyNoteResponse, UndoLapseData, UndoLapseError, UndoLapseResponse, UnvoidLapseData, UnvoidLapseError, UnvoidLapseResponse, UpdateEntryData, UpdateEntryError, UpdateEntryResponse, UpdateKpiData, UpdateKpiError, UpdateKpiResponse, UpdateLapseData, UpdateLapseError, UpdateLapseResponse, UpdateMetricData, UpdateMetricError, UpdateMetricResponse, UpdateStudyNoteData, UpdateStudyNoteError, UpdateStudyNoteResponse, UpdateStudyTopicData, UpdateStudyTopicError, UpdateStudyTopicResponse, UpdateTrackerData, UpdateTrackerError, UpdateTrackerResponse, VoidLapseData, VoidLapseError, VoidLapseResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -829,4 +829,175 @@ export const archiveStudyTopicMutation = (options?: Partial<Options<ArchiveStudy
         }
     };
     return mutationOptions;
+};
+
+export const listStudyNotesQueryKey = (options: Options<ListStudyNotesData>) => createQueryKey('listStudyNotes', options);
+
+/**
+ * List Study Notes
+ *
+ * Live notes of a topic, newest first; an unknown topic has none.
+ */
+export const listStudyNotesOptions = (options: Options<ListStudyNotesData>) => queryOptions<ListStudyNotesResponse, ListStudyNotesError, ListStudyNotesResponse, ReturnType<typeof listStudyNotesQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await listStudyNotes({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: listStudyNotesQueryKey(options)
+});
+
+export const listStudyNotesInfiniteQueryKey = (options: Options<ListStudyNotesData>): QueryKey<Options<ListStudyNotesData>> => createQueryKey('listStudyNotes', options, true);
+
+/**
+ * List Study Notes
+ *
+ * Live notes of a topic, newest first; an unknown topic has none.
+ */
+export const listStudyNotesInfiniteOptions = (options: Options<ListStudyNotesData>) => {
+    const opts = infiniteQueryOptions<ListStudyNotesResponse, ListStudyNotesError, InfiniteData<ListStudyNotesResponse>, QueryKey<Options<ListStudyNotesData>>, string | null | Pick<QueryKey<Options<ListStudyNotesData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
+    // @ts-ignore
+    {
+        queryFn: async ({ pageParam, queryKey, signal }) => {
+            // @ts-ignore
+            const page: Pick<QueryKey<Options<ListStudyNotesData>>[0], 'body' | 'headers' | 'path' | 'query'> = typeof pageParam === 'object' ? pageParam : {
+                query: {
+                    cursor: pageParam
+                }
+            };
+            const params = createInfiniteParams(queryKey, page);
+            const { data } = await listStudyNotes({
+                ...options,
+                ...params,
+                signal,
+                throwOnError: true
+            });
+            return data;
+        },
+        queryKey: listStudyNotesInfiniteQueryKey(options)
+    });
+    return opts as Omit<typeof opts, 'initialData'>;
+};
+
+/**
+ * Create Study Note
+ */
+export const createStudyNoteMutation = (options?: Partial<Options<CreateStudyNoteData>>): UseMutationOptions<CreateStudyNoteResponse, CreateStudyNoteError, Options<CreateStudyNoteData>> => {
+    const mutationOptions: UseMutationOptions<CreateStudyNoteResponse, CreateStudyNoteError, Options<CreateStudyNoteData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await createStudyNote({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const getStudyNoteQueryKey = (options: Options<GetStudyNoteData>) => createQueryKey('getStudyNote', options);
+
+/**
+ * Get Study Note
+ */
+export const getStudyNoteOptions = (options: Options<GetStudyNoteData>) => queryOptions<GetStudyNoteResponse, GetStudyNoteError, GetStudyNoteResponse, ReturnType<typeof getStudyNoteQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getStudyNote({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getStudyNoteQueryKey(options)
+});
+
+/**
+ * Update Study Note
+ */
+export const updateStudyNoteMutation = (options?: Partial<Options<UpdateStudyNoteData>>): UseMutationOptions<UpdateStudyNoteResponse, UpdateStudyNoteError, Options<UpdateStudyNoteData>> => {
+    const mutationOptions: UseMutationOptions<UpdateStudyNoteResponse, UpdateStudyNoteError, Options<UpdateStudyNoteData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await updateStudyNote({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Trash Study Note
+ *
+ * Trashing also purges notes trashed more than 30 days ago.
+ */
+export const trashStudyNoteMutation = (options?: Partial<Options<TrashStudyNoteData>>): UseMutationOptions<TrashStudyNoteResponse, TrashStudyNoteError, Options<TrashStudyNoteData>> => {
+    const mutationOptions: UseMutationOptions<TrashStudyNoteResponse, TrashStudyNoteError, Options<TrashStudyNoteData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await trashStudyNote({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const listStudyTrashQueryKey = (options?: Options<ListStudyTrashData>) => createQueryKey('listStudyTrash', options);
+
+/**
+ * List Study Trash
+ */
+export const listStudyTrashOptions = (options?: Options<ListStudyTrashData>) => queryOptions<ListStudyTrashResponse, ListStudyTrashError, ListStudyTrashResponse, ReturnType<typeof listStudyTrashQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await listStudyTrash({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: listStudyTrashQueryKey(options)
+});
+
+export const listStudyTrashInfiniteQueryKey = (options?: Options<ListStudyTrashData>): QueryKey<Options<ListStudyTrashData>> => createQueryKey('listStudyTrash', options, true);
+
+/**
+ * List Study Trash
+ */
+export const listStudyTrashInfiniteOptions = (options?: Options<ListStudyTrashData>) => {
+    const opts = infiniteQueryOptions<ListStudyTrashResponse, ListStudyTrashError, InfiniteData<ListStudyTrashResponse>, QueryKey<Options<ListStudyTrashData>>, string | null | Pick<QueryKey<Options<ListStudyTrashData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
+    // @ts-ignore
+    {
+        queryFn: async ({ pageParam, queryKey, signal }) => {
+            // @ts-ignore
+            const page: Pick<QueryKey<Options<ListStudyTrashData>>[0], 'body' | 'headers' | 'path' | 'query'> = typeof pageParam === 'object' ? pageParam : {
+                query: {
+                    cursor: pageParam
+                }
+            };
+            const params = createInfiniteParams(queryKey, page);
+            const { data } = await listStudyTrash({
+                ...options,
+                ...params,
+                signal,
+                throwOnError: true
+            });
+            return data;
+        },
+        queryKey: listStudyTrashInfiniteQueryKey(options)
+    });
+    return opts as Omit<typeof opts, 'initialData'>;
 };

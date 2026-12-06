@@ -110,6 +110,12 @@ def test_api_can_execute_only_these_functions(owner: psycopg.Connection) -> None
         "app.session_create(bytea)",
         "app.session_delete(bytea)",
         "app.session_get(bytea)",
+        "app.study_note_get(uuid)",
+        "app.study_note_restore(uuid)",
+        "app.study_note_save(jsonb)",
+        "app.study_note_trash(uuid)",
+        "app.study_notes_list(uuid,boolean,jsonb,integer)",
+        "app.study_notes_trash_list(jsonb,integer)",
         "app.study_topic_archive(uuid)",
         "app.study_topic_create(jsonb)",
         "app.study_topic_move(uuid,uuid,integer)",
@@ -218,6 +224,48 @@ def test_object_outside_app_is_found(transaction: psycopg.Connection, create: st
     transaction.execute(create.encode())
 
     assert catalog.objects_outside_app(transaction) == {"probe"}
+
+
+def test_unaccent_is_installed_in_public(owner: psycopg.Connection) -> None:
+    """By the bootstrap, as the owner cannot; app.study_unaccent names schema public."""
+    rows = owner.execute(
+        "SELECT n.nspname FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace"
+        " WHERE e.extname = 'unaccent'"
+    ).fetchall()
+
+    assert rows == [("public",)]
+
+
+def test_functions_of_unaccent_are_not_objects_outside_app(owner: psycopg.Connection) -> None:
+    members = catalog.names(
+        owner,
+        b"""
+        SELECT p.proname FROM pg_proc p
+        JOIN pg_depend d ON d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e'
+        JOIN pg_extension e ON e.oid = d.refobjid AND e.extname = 'unaccent'
+        WHERE p.pronamespace = 'public'::regnamespace
+        """,
+    )
+
+    assert "unaccent" in members
+    assert catalog.objects_outside_app(owner) & members == set()
+
+
+@pytest.mark.parametrize(
+    "create",
+    [
+        # The exemption is the extension's members, not their names
+        "CREATE FUNCTION public.unaccent(int) RETURNS int LANGUAGE sql AS 'SELECT 1'",
+        "CREATE FUNCTION public.unaccent_init() RETURNS int LANGUAGE sql AS 'SELECT 1'",
+    ],
+)
+def test_function_beside_unaccent_is_outside_app(
+    transaction: psycopg.Connection, create: str
+) -> None:
+    transaction.execute(create.encode())
+
+    name = create.split("public.")[1].split("(")[0]
+    assert catalog.objects_outside_app(transaction) == {name}
 
 
 @pytest.mark.parametrize(

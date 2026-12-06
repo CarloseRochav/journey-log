@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import {
   archiveStudyTopicMutation,
@@ -12,6 +12,7 @@ import { NotFound } from "../../components/NotFound";
 import { AddTopicForm } from "./AddTopicForm";
 import { EditTopicForm } from "./EditTopicForm";
 import { MoveTopicForm } from "./MoveTopicForm";
+import { NotesList } from "./NotesList";
 import { invalidateTopics } from "./queries";
 import { StatusBadge } from "./StatusBadge";
 import { topicProblemOf } from "./topicForm";
@@ -20,7 +21,17 @@ import { childrenOf, lineageOf, MAX_DEPTH } from "./tree";
 const BUTTON =
   "rounded border border-border-strong bg-surface px-3 py-1 text-sm disabled:opacity-50";
 
-export function TopicPage({ topicId }: { topicId: string }) {
+interface TopicPageProps {
+  topicId: string;
+  includeSubtopics: boolean;
+  onIncludeSubtopics: (include: boolean) => void;
+}
+
+export function TopicPage({
+  topicId,
+  includeSubtopics,
+  onIncludeSubtopics,
+}: TopicPageProps) {
   // With the archived ones: an archived topic keeps its page
   const topics = useQuery(
     listStudyTopicsOptions({ query: { include_archived: true } }),
@@ -28,7 +39,16 @@ export function TopicPage({ topicId }: { topicId: string }) {
 
   if (topics.data) {
     const topic = topics.data.find((row) => row.id === topicId);
-    return topic ? <Topic topic={topic} rows={topics.data} /> : <NotFound />;
+    return topic ? (
+      <Topic
+        topic={topic}
+        rows={topics.data}
+        includeSubtopics={includeSubtopics}
+        onIncludeSubtopics={onIncludeSubtopics}
+      />
+    ) : (
+      <NotFound />
+    );
   }
   if (topics.isError) {
     return (
@@ -45,8 +65,21 @@ export function TopicPage({ topicId }: { topicId: string }) {
 
 type Open = "edit" | "move" | "add" | null;
 
-function Topic({ topic, rows }: { topic: TopicNode; rows: TopicNode[] }) {
+interface TopicProps {
+  topic: TopicNode;
+  rows: TopicNode[];
+  includeSubtopics: boolean;
+  onIncludeSubtopics: (include: boolean) => void;
+}
+
+function Topic({
+  topic,
+  rows,
+  includeSubtopics,
+  onIncludeSubtopics,
+}: TopicProps) {
   const [open, setOpen] = useState<Open>(null);
+  const checkbox = useId();
   const queryClient = useQueryClient();
   const archive = useMutation({
     ...archiveStudyTopicMutation(),
@@ -146,6 +179,31 @@ function Topic({ topic, rows }: { topic: TopicNode; rows: TopicNode[] }) {
           <MoveTopicForm topic={topic} rows={rows} onClose={close} />
         </div>
       )}
+
+      <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-xl font-semibold">Notes</h2>
+        {!topic.archived && (
+          <Link
+            to="/study/notes/new"
+            search={{ topic: topic.id }}
+            className="rounded bg-primary px-3 py-1 text-sm text-on-primary"
+          >
+            New note
+          </Link>
+        )}
+      </div>
+      <p className="mt-2 flex items-center gap-2 text-sm">
+        <input
+          id={checkbox}
+          type="checkbox"
+          checked={includeSubtopics}
+          onChange={(event) => {
+            onIncludeSubtopics(event.target.checked);
+          }}
+        />
+        <label htmlFor={checkbox}>Include subtopics</label>
+      </p>
+      <NotesList topicId={topic.id} includeSubtopics={includeSubtopics} />
 
       <h2 className="mt-8 text-xl font-semibold">Subtopics</h2>
       {subtopics.length > 0 ? (

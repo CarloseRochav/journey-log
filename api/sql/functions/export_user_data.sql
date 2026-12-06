@@ -69,6 +69,13 @@ BEGIN
         '[]'
       )
       FROM app.study_topics t
+    ),
+    -- Trashed ones included: the trash is still your data. search is derived
+    'study_notes', (
+      SELECT coalesce(
+        jsonb_agg(to_jsonb(t) - 'user_id' - 'search' ORDER BY t.created_at, t.id), '[]'
+      )
+      FROM app.study_notes t
     )
   );
 END

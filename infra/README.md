@@ -290,3 +290,18 @@ az containerapp show -g rg-journey -n web --query 'properties.template.container
 The run fails at "Backup into pre-migration/, then migrate" and both images are unchanged. Set the
 right value back (step 2) and run it again: green, a new blob in `backups/pre-migration/`, both
 apps on the new tag. (A wrong passphrase would not do: any passphrase encrypts.)
+
+## Study notes (phase 7, slice 02)
+
+Migration 0014 needs the `unaccent` extension, which the bootstrap now creates in every database
+and which the owner role cannot create. **Before merging** the PR that adds it (main deploys on
+its own), run step 3 of [Neon](#2-neon) again: it is safe to rerun. Then, in the SQL Editor of
+the `journey` database:
+
+```sql
+SELECT extname, extnamespace::regnamespace FROM pg_extension WHERE extname = 'unaccent';
+-- one row: unaccent | public
+```
+
+Without it the deploy stops at the migration with "the unaccent extension is missing", after
+the backup and before any change.

@@ -62,6 +62,29 @@ function stubApi(rows: TopicNode[]) {
   );
 }
 
+/** The topics, and an empty page of notes; returns the URLs of the note lists asked for. */
+function stubApiWithNotes(rows: TopicNode[]): URL[] {
+  const asked: URL[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((request: Request) => {
+      const url = new URL(request.url);
+      if (url.pathname === "/api/auth/me") {
+        return Promise.resolve(Response.json(USER));
+      }
+      if (url.pathname === "/api/study/topics") {
+        return Promise.resolve(Response.json(rows));
+      }
+      if (url.pathname === "/api/study/notes") {
+        asked.push(url);
+        return Promise.resolve(Response.json({ notes: [], next_cursor: null }));
+      }
+      return Promise.resolve(new Response(null, { status: 404 }));
+    }),
+  );
+  return asked;
+}
+
 function renderAt(url: string) {
   const { queryClient, router } = createApp(
     createMemoryHistory({ initialEntries: [url] }),
@@ -71,6 +94,7 @@ function renderAt(url: string) {
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
+  return router;
 }
 
 beforeEach(() => {
@@ -120,6 +144,42 @@ describe("TopicPage", () => {
     expect(screen.getByRole("heading", { level: 1 }).textContent).toContain(
       "Paused",
     );
+  });
+
+  it("includes subtopics by default, and keeps the choice in the URL", async () => {
+    const asked = stubApiWithNotes(ROWS);
+    const router = renderAt(`/study/${NET}`);
+
+    const toggle = await screen.findByRole("checkbox", {
+      name: "Include subtopics",
+    });
+    expect(toggle).toHaveProperty("checked", true);
+    await vi.waitFor(() => {
+      expect(asked.at(-1)?.searchParams.get("include_subtopics")).toBe("true");
+    });
+    expect(asked.at(-1)?.searchParams.get("topic_id")).toBe(NET);
+
+    fireEvent.click(toggle);
+
+    await vi.waitFor(() => {
+      expect(asked.at(-1)?.searchParams.get("include_subtopics")).toBe("false");
+    });
+    expect(router.state.location.search).toEqual({ subtopics: false });
+    expect(
+      screen.getByRole("checkbox", { name: "Include subtopics" }),
+    ).toHaveProperty("checked", false);
+  });
+
+  it("opens with subtopics off from the URL", async () => {
+    const asked = stubApiWithNotes(ROWS);
+    renderAt(`/study/${NET}?subtopics=false`);
+
+    expect(
+      await screen.findByRole("checkbox", { name: "Include subtopics" }),
+    ).toHaveProperty("checked", false);
+    await vi.waitFor(() => {
+      expect(asked.at(-1)?.searchParams.get("include_subtopics")).toBe("false");
+    });
   });
 
   it("answers an unknown topic with the not-found page", async () => {
