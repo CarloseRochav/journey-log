@@ -32,6 +32,9 @@ class Data:
     voided: UUID  # a voided lapse
     topic: UUID  # a root topic
     archived_topic: UUID  # an archived child of topic
+    note: UUID  # a live note in topic, with every field
+    archived_note: UUID  # a live note in archived_topic
+    trashed_note: UUID  # a trashed note in topic
 
 
 def set_values(conn: psycopg.Connection, entry: UUID, values: dict[UUID, Decimal]) -> None:
@@ -82,8 +85,37 @@ def fill(tenants: Tenants, user: Tenant, name: str, day: date) -> Data:
         topic = new(conn, b"SELECT * FROM app.study_topic_create(%s)", topic_payload)
         child = Jsonb({"title": f"Subtopic {name}", "parent_id": str(topic)})
         archived_topic = new(conn, b"SELECT * FROM app.study_topic_create(%s)", child)
+        save = b"SELECT * FROM app.study_note_save(%s)"
+        note_payload = {
+            "topic_id": str(topic),
+            "note_date": day.isoformat(),
+            "title": f"Note {name}",
+            "body": f"{TRICKY_BODY} note {name}",
+            "source_label": f"Source {name}",
+            "source_url": "https://example.com/notes",
+            "minutes": 25,
+        }
+        note = new(conn, save, Jsonb(note_payload))
+        in_archived = {"topic_id": str(archived_topic), "body": f"Archived note {name}"}
+        archived_note = new(conn, save, Jsonb(in_archived))
+        trashed = {"topic_id": str(topic), "body": f"Trashed note {name}"}
+        trashed_note = new(conn, save, Jsonb(trashed))
+        new(conn, b"SELECT * FROM app.study_note_trash(%s)", trashed_note)
         query(conn, b"SELECT * FROM app.study_topic_archive(%s)", archived_topic)
-    return Data(user, name, day, full, empty, archived, voided, topic, archived_topic)
+    return Data(
+        user,
+        name,
+        day,
+        full,
+        empty,
+        archived,
+        voided,
+        topic,
+        archived_topic,
+        note,
+        archived_note,
+        trashed_note,
+    )
 
 
 def export_text(tenants: Tenants, user: Tenant) -> str:

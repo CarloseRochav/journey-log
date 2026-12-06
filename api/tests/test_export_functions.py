@@ -7,13 +7,15 @@ from psycopg.errors import InsufficientPrivilege
 
 import catalog
 from conftest import Tenants, password_hash, sha256
-from exports import PRECISE, Data, export_text, fill, parse
+from exports import PRECISE, TRICKY_BODY, Data, export_text, fill, parse
 
 DAY_A = date(2026, 3, 1)
 DAY_B = date(2026, 5, 1)
 HEADER = {"schema_version", "exported_at", "timezone"}
 # Rows of the user, but what it holds is for logging in, not of the journal
 NOT_EXPORTED = {"sessions"}
+# Columns derived from others, which a restore or an import computes again
+DERIVED = {"study_notes": {"search"}}
 
 
 @pytest.fixture
@@ -39,7 +41,7 @@ def test_every_table_with_a_user_is_exported_with_every_column(
     assert set(document) == HEADER | tables
     for table in tables:
         assert rows(document, table) != [], f"fill has no rows in {table}"
-        expected = catalog.columns(owner, table) - {"user_id"}
+        expected = catalog.columns(owner, table) - {"user_id"} - DERIVED.get(table, set())
         assert [set(row) for row in rows(document, table)] == [expected] * len(
             rows(document, table)
         ), table
@@ -91,6 +93,33 @@ def test_topics_are_exported_archived_too(tenants: Tenants, a: Data, b: Data) ->
     assert str(b.topic) not in export_text(tenants, a.user)
 
 
+def test_notes_are_exported_trashed_too(tenants: Tenants, a: Data, b: Data) -> None:
+    text = export_text(tenants, a.user)
+    document = parse(text)
+
+    notes = {row["id"]: row for row in rows(document, "study_notes")}
+    assert set(notes) == {str(a.note), str(a.archived_note), str(a.trashed_note)}
+    note = notes[str(a.note)]
+    assert {key: note[key] for key in ("topic_id", "note_date", "title", "body")} == {
+        "topic_id": str(a.topic),
+        "note_date": DAY_A.isoformat(),
+        "title": "Note of_a",
+        "body": f"{TRICKY_BODY} note of_a",
+    }
+    assert (note["source_label"], note["source_url"]) == (
+        "Source of_a",
+        "https://example.com/notes",
+    )
+    assert note["minutes"] == 25
+    assert note["deleted_at"] is None
+    assert notes[str(a.archived_note)]["topic_id"] == str(a.archived_topic)
+    assert notes[str(a.trashed_note)]["deleted_at"] is not None
+    for row in notes.values():
+        assert "user_id" not in row
+        assert "search" not in row
+    assert str(b.note) not in text
+
+
 def test_numeric_keeps_its_digits(tenants: Tenants, a: Data) -> None:
     text = export_text(tenants, a.user)
 
@@ -103,7 +132,8 @@ def test_nothing_of_another_user(tenants: Tenants, a: Data, b: Data) -> None:
     text = export_text(tenants, b.user)
 
     secrets = [str(a.user.id), str(a.full), str(a.empty), str(a.voided)]
-    for secret in ["of_a", *secrets, str(a.topic), str(a.archived_topic)]:
+    notes = [str(a.note), str(a.archived_note), str(a.trashed_note)]
+    for secret in ["of_a", *secrets, str(a.topic), str(a.archived_topic), *notes]:
         assert secret not in text
     assert "of_b" in text
     assert str(b.full) in text

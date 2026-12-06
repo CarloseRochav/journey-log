@@ -62,8 +62,7 @@ docker compose run --build --quiet-build --rm --no-deps -T migrate \
   alembic upgrade "$prev_rev" >/dev/null 2>&1
 
 # The nightly workflow runs db-checks first, on a checkout without backups/: if Docker made the
-# bind mount, it would be root's and the backup after it could not write there. Before the
-# extension below, which checks.sql rightly counts as an object outside app
+# bind mount, it would be root's and the backup after it could not write there
 echo "# db-checks, the nightly workflow's first step"
 fresh=true; [ -e backups ] && fresh=false
 if just db-checks >"$work/out" 2>&1; then
@@ -82,7 +81,8 @@ else
 fi
 
 superuser --dbname "$scratch" <<'SQL' >/dev/null
--- Its COMMENT ON EXTENSION would need its owner; the dump must leave it out
+-- As the bootstrap does in its databases (spec 07). Its COMMENT ON EXTENSION would need its
+-- owner; the dump must leave it out
 CREATE EXTENSION IF NOT EXISTS unaccent;
 SET ROLE journey_owner;
 SELECT app.user_create('{"email": "a@backup-test.example", "password_hash": "x", "timezone": "Etc/UTC"}');

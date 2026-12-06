@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { ArchiveMetricData, ArchiveMetricErrors, ArchiveMetricResponses, ArchiveStudyTopicData, ArchiveStudyTopicErrors, ArchiveStudyTopicResponses, CreateEntryData, CreateEntryErrors, CreateEntryResponses, CreateKpiData, CreateKpiErrors, CreateKpiResponses, CreateLapseData, CreateLapseErrors, CreateLapseResponses, CreateStudyTopicData, CreateStudyTopicErrors, CreateStudyTopicResponses, CreateTrackerData, CreateTrackerErrors, CreateTrackerResponses, DefineMetricData, DefineMetricErrors, DefineMetricResponses, DeleteEntryData, DeleteEntryErrors, DeleteEntryResponses, DeleteKpiData, DeleteKpiErrors, DeleteKpiResponses, ExportCsvData, ExportCsvErrors, ExportCsvResponses, ExportJsonData, ExportJsonErrors, ExportJsonResponses, GetEntryData, GetEntryErrors, GetEntryResponses, GetHealthData, GetHealthErrors, GetHealthResponses, GetKpiStatusData, GetKpiStatusErrors, GetKpiStatusResponses, GetMeData, GetMeErrors, GetMeResponses, GetMetricCompareData, GetMetricCompareErrors, GetMetricCompareResponses, GetMetricSeriesData, GetMetricSeriesErrors, GetMetricSeriesResponses, GetMetricStreakData, GetMetricStreakErrors, GetMetricStreakResponses, GetMetricSummaryData, GetMetricSummaryErrors, GetMetricSummaryResponses, GetTrackerStatusData, GetTrackerStatusErrors, GetTrackerStatusResponses, ListEntriesData, ListEntriesErrors, ListEntriesResponses, ListKpisData, ListKpisErrors, ListKpisResponses, ListLapsesData, ListLapsesErrors, ListLapsesResponses, ListMetricsData, ListMetricsErrors, ListMetricsResponses, ListRunsData, ListRunsErrors, ListRunsResponses, ListStudyTopicsData, ListStudyTopicsErrors, ListStudyTopicsResponses, ListTagsData, ListTagsErrors, ListTagsResponses, ListTrackersData, ListTrackersErrors, ListTrackersResponses, LogEntryData, LogEntryErrors, LogEntryResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutErrors, LogoutResponses, MoveStudyTopicData, MoveStudyTopicErrors, MoveStudyTopicResponses, UndoLapseData, UndoLapseErrors, UndoLapseResponses, UnvoidLapseData, UnvoidLapseErrors, UnvoidLapseResponses, UpdateEntryData, UpdateEntryErrors, UpdateEntryResponses, UpdateKpiData, UpdateKpiErrors, UpdateKpiResponses, UpdateLapseData, UpdateLapseErrors, UpdateLapseResponses, UpdateMetricData, UpdateMetricErrors, UpdateMetricResponses, UpdateStudyTopicData, UpdateStudyTopicErrors, UpdateStudyTopicResponses, UpdateTrackerData, UpdateTrackerErrors, UpdateTrackerResponses, VoidLapseData, VoidLapseErrors, VoidLapseResponses } from './types.gen';
+import type { ArchiveMetricData, ArchiveMetricErrors, ArchiveMetricResponses, ArchiveStudyTopicData, ArchiveStudyTopicErrors, ArchiveStudyTopicResponses, CreateEntryData, CreateEntryErrors, CreateEntryResponses, CreateKpiData, CreateKpiErrors, CreateKpiResponses, CreateLapseData, CreateLapseErrors, CreateLapseResponses, CreateStudyNoteData, CreateStudyNoteErrors, CreateStudyNoteResponses, CreateStudyTopicData, CreateStudyTopicErrors, CreateStudyTopicResponses, CreateTrackerData, CreateTrackerErrors, CreateTrackerResponses, DefineMetricData, DefineMetricErrors, DefineMetricResponses, DeleteEntryData, DeleteEntryErrors, DeleteEntryResponses, DeleteKpiData, DeleteKpiErrors, DeleteKpiResponses, ExportCsvData, ExportCsvErrors, ExportCsvResponses, ExportJsonData, ExportJsonErrors, ExportJsonResponses, GetEntryData, GetEntryErrors, GetEntryResponses, GetHealthData, GetHealthErrors, GetHealthResponses, GetKpiStatusData, GetKpiStatusErrors, GetKpiStatusResponses, GetMeData, GetMeErrors, GetMeResponses, GetMetricCompareData, GetMetricCompareErrors, GetMetricCompareResponses, GetMetricSeriesData, GetMetricSeriesErrors, GetMetricSeriesResponses, GetMetricStreakData, GetMetricStreakErrors, GetMetricStreakResponses, GetMetricSummaryData, GetMetricSummaryErrors, GetMetricSummaryResponses, GetStudyNoteData, GetStudyNoteErrors, GetStudyNoteResponses, GetTrackerStatusData, GetTrackerStatusErrors, GetTrackerStatusResponses, ListEntriesData, ListEntriesErrors, ListEntriesResponses, ListKpisData, ListKpisErrors, ListKpisResponses, ListLapsesData, ListLapsesErrors, ListLapsesResponses, ListMetricsData, ListMetricsErrors, ListMetricsResponses, ListRunsData, ListRunsErrors, ListRunsResponses, ListStudyNotesData, ListStudyNotesErrors, ListStudyNotesResponses, ListStudyTopicsData, ListStudyTopicsErrors, ListStudyTopicsResponses, ListStudyTrashData, ListStudyTrashErrors, ListStudyTrashResponses, ListTagsData, ListTagsErrors, ListTagsResponses, ListTrackersData, ListTrackersErrors, ListTrackersResponses, LogEntryData, LogEntryErrors, LogEntryResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutErrors, LogoutResponses, MoveStudyTopicData, MoveStudyTopicErrors, MoveStudyTopicResponses, TrashStudyNoteData, TrashStudyNoteErrors, TrashStudyNoteResponses, UndoLapseData, UndoLapseErrors, UndoLapseResponses, UnvoidLapseData, UnvoidLapseErrors, UnvoidLapseResponses, UpdateEntryData, UpdateEntryErrors, UpdateEntryResponses, UpdateKpiData, UpdateKpiErrors, UpdateKpiResponses, UpdateLapseData, UpdateLapseErrors, UpdateLapseResponses, UpdateMetricData, UpdateMetricErrors, UpdateMetricResponses, UpdateStudyNoteData, UpdateStudyNoteErrors, UpdateStudyNoteResponses, UpdateStudyTopicData, UpdateStudyTopicErrors, UpdateStudyTopicResponses, UpdateTrackerData, UpdateTrackerErrors, UpdateTrackerResponses, VoidLapseData, VoidLapseErrors, VoidLapseResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -621,4 +621,98 @@ export const archiveStudyTopic = <ThrowOnError extends boolean = false>(options:
         'Content-Type': 'application/json',
         ...options.headers
     }
+});
+
+/**
+ * List Study Notes
+ *
+ * Live notes of a topic, newest first; an unknown topic has none.
+ */
+export const listStudyNotes = <ThrowOnError extends boolean = false>(options: Options<ListStudyNotesData, ThrowOnError>): RequestResult<ListStudyNotesResponses, ListStudyNotesErrors, ThrowOnError> => (options.client ?? client).get<ListStudyNotesResponses, ListStudyNotesErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'journey_session',
+            type: 'apiKey'
+        }],
+    url: '/api/study/notes',
+    ...options
+});
+
+/**
+ * Create Study Note
+ */
+export const createStudyNote = <ThrowOnError extends boolean = false>(options: Options<CreateStudyNoteData, ThrowOnError>): RequestResult<CreateStudyNoteResponses, CreateStudyNoteErrors, ThrowOnError> => (options.client ?? client).post<CreateStudyNoteResponses, CreateStudyNoteErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'journey_session',
+            type: 'apiKey'
+        }],
+    url: '/api/study/notes',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Get Study Note
+ */
+export const getStudyNote = <ThrowOnError extends boolean = false>(options: Options<GetStudyNoteData, ThrowOnError>): RequestResult<GetStudyNoteResponses, GetStudyNoteErrors, ThrowOnError> => (options.client ?? client).get<GetStudyNoteResponses, GetStudyNoteErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'journey_session',
+            type: 'apiKey'
+        }],
+    url: '/api/study/notes/{note_id}',
+    ...options
+});
+
+/**
+ * Update Study Note
+ */
+export const updateStudyNote = <ThrowOnError extends boolean = false>(options: Options<UpdateStudyNoteData, ThrowOnError>): RequestResult<UpdateStudyNoteResponses, UpdateStudyNoteErrors, ThrowOnError> => (options.client ?? client).put<UpdateStudyNoteResponses, UpdateStudyNoteErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'journey_session',
+            type: 'apiKey'
+        }],
+    url: '/api/study/notes/{note_id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Trash Study Note
+ *
+ * Trashing also purges notes trashed more than 30 days ago.
+ */
+export const trashStudyNote = <ThrowOnError extends boolean = false>(options: Options<TrashStudyNoteData, ThrowOnError>): RequestResult<TrashStudyNoteResponses, TrashStudyNoteErrors, ThrowOnError> => (options.client ?? client).put<TrashStudyNoteResponses, TrashStudyNoteErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'journey_session',
+            type: 'apiKey'
+        }],
+    url: '/api/study/notes/{note_id}/trashed',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * List Study Trash
+ */
+export const listStudyTrash = <ThrowOnError extends boolean = false>(options?: Options<ListStudyTrashData, ThrowOnError>): RequestResult<ListStudyTrashResponses, ListStudyTrashErrors, ThrowOnError> => (options?.client ?? client).get<ListStudyTrashResponses, ListStudyTrashErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'journey_session',
+            type: 'apiKey'
+        }],
+    url: '/api/study/trash',
+    ...options
 });
