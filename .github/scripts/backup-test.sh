@@ -58,6 +58,10 @@ CREATE DATABASE $scratch OWNER journey_owner;
 REVOKE ALL ON DATABASE $scratch FROM PUBLIC;
 GRANT CONNECT ON DATABASE $scratch TO journey_api, journey_backup;
 SQL
+# As the bootstrap does in its databases (spec 07), before any migration: from 0014 on they need
+# it. Its COMMENT ON EXTENSION would need its owner; the dump must leave it out
+superuser --dbname "$scratch" \
+  --command 'CREATE EXTENSION IF NOT EXISTS unaccent SCHEMA public' >/dev/null
 docker compose run --build --quiet-build --rm --no-deps -T migrate \
   alembic upgrade "$prev_rev" >/dev/null 2>&1
 
@@ -81,9 +85,6 @@ else
 fi
 
 superuser --dbname "$scratch" <<'SQL' >/dev/null
--- As the bootstrap does in its databases (spec 07). Its COMMENT ON EXTENSION would need its
--- owner; the dump must leave it out
-CREATE EXTENSION IF NOT EXISTS unaccent;
 SET ROLE journey_owner;
 SELECT app.user_create('{"email": "a@backup-test.example", "password_hash": "x", "timezone": "Etc/UTC"}');
 SELECT app.user_create('{"email": "b@backup-test.example", "password_hash": "x", "timezone": "Europe/Madrid"}');
