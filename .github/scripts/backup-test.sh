@@ -118,6 +118,35 @@ else
   fail "the pre-migration archive does not restore at $prev_rev"; cat "$work/out"
 fi
 
+# Notes exist from head on (spec 07, slice 03): per user a topic, an archived subtopic with a
+# note, a live note and a trashed one. Neutral text; each body has its user's own word
+echo "# notes of both users, trashed and archived included"
+superuser --dbname "$scratch" <<'SQL' >/dev/null
+DO $$
+DECLARE
+  u record;
+  topic uuid;
+  sub uuid;
+  trashed uuid;
+BEGIN
+  FOR u IN SELECT id, split_part(email, '@', 1) AS who FROM app.users ORDER BY email LOOP
+    PERFORM set_config('app.user_id', u.id::text, true);
+    SELECT t.id INTO topic FROM app.study_topic_create('{"title": "Networking"}') t;
+    SELECT t.id INTO sub FROM app.study_topic_create(
+      jsonb_build_object('title', 'Transport layer', 'parent_id', topic)) t;
+    PERFORM app.study_note_save(jsonb_build_object('topic_id', topic,
+      'title', 'TCP handshake', 'body', 'SYN, SYN-ACK, ACK. handshakeprobe' || u.who));
+    PERFORM app.study_note_save(jsonb_build_object('topic_id', sub,
+      'body', 'Ports and sockets, in an archived topic'));
+    SELECT n.id INTO trashed FROM app.study_note_save(jsonb_build_object('topic_id', topic,
+      'body', 'A trashed note about routing')) n;
+    PERFORM app.study_note_trash(trashed);
+    PERFORM app.study_topic_archive(sub);
+  END LOOP;
+END
+$$;
+SQL
+
 echo "# backup, then restore-test"
 just backup >"$work/out" 2>&1 || { fail "just backup failed"; cat "$work/out"; }
 nightly=$(newest nightly); made+=("$nightly")
@@ -130,6 +159,33 @@ grep -qx "users 2 ok" "$work/out" && pass "both users are restored" \
   || fail "the restore does not show 2 users"
 grep -Eqx "metric_definitions [1-9][0-9]* ok" "$work/out" \
   && pass "a tenant table has its rows" || fail "metric_definitions has no rows after the restore"
+grep -qx "study_topics 4 ok" "$work/out" && grep -qx "study_notes 6 ok" "$work/out" \
+  && pass "both users' topics and notes are restored, trashed and archived included" \
+  || fail "the restore does not show 4 topics and 6 notes"
+grep -qx "study_note_bodies 6 ok" "$work/out" \
+  && pass "the md5 over every note body matches" || fail "no note-body check after the restore"
+grep -qx "study search ok" "$work/out" \
+  && pass "a search finds a restored note" || fail "no search check after the restore"
+grep -qx "study RLS ok" "$work/out" \
+  && pass "RLS is enabled and forced on the notes tables" || fail "no RLS check after the restore"
+
+# An archive made before the note-body checksum: the same dump without that manifest line
+docker run --rm --interactive --network none --env JOURNEY_BACKUP_PASSPHRASE \
+  journey-log-backup bash -c '
+    set -euo pipefail; cd "$(mktemp -d)"
+    export GNUPGHOME="$PWD/gnupg"; mkdir -m 700 "$GNUPGHOME"
+    gpg --batch --quiet --decrypt --passphrase-fd 5 --pinentry-mode loopback 5<<<"$JOURNEY_BACKUP_PASSPHRASE" | tar -xz
+    grep -q "study_note_bodies" manifest.jsonl
+    sed -i "/study_note_bodies/d" manifest.jsonl
+    tar -cz dump.sql manifest.jsonl | gpg --batch --quiet --symmetric --cipher-algo AES256 \
+      --passphrase-fd 5 --pinentry-mode loopback 5<<<"$JOURNEY_BACKUP_PASSPHRASE"
+  ' <"$nightly" >"$work/older.gpg"
+if just restore-test "$work/older.gpg" >"$work/out" 2>&1 \
+  && grep -qx "study_note_bodies: not in this archive (made before it existed)" "$work/out"; then
+  pass "an archive without the note-body checksum still restores"
+else
+  fail "an archive without the note-body checksum does not restore"; cat "$work/out"
+fi
 
 echo "# restore-test refuses damaged archives"
 size=$(stat -c %s "$nightly")
@@ -161,6 +217,26 @@ else
   grep -q "differs from the manifest: users" "$work/out" \
     && pass "a changed row fails on the manifest, naming users" \
     || { fail "a changed row failed for another reason"; cat "$work/out"; }
+fi
+
+# One note body changed after the dump: the manifest must name it
+docker run --rm --interactive --network none --env JOURNEY_BACKUP_PASSPHRASE \
+  journey-log-backup bash -c '
+    set -euo pipefail; cd "$(mktemp -d)"
+    export GNUPGHOME="$PWD/gnupg"; mkdir -m 700 "$GNUPGHOME"
+    gpg --batch --quiet --decrypt --passphrase-fd 5 --pinentry-mode loopback 5<<<"$JOURNEY_BACKUP_PASSPHRASE" | tar -xz
+    grep -q "handshakeprobea" dump.sql
+    sed -i "s/handshakeprobea/handshakeprobez/" dump.sql
+    tar -cz dump.sql manifest.jsonl | gpg --batch --quiet --symmetric --cipher-algo AES256 \
+      --passphrase-fd 5 --pinentry-mode loopback 5<<<"$JOURNEY_BACKUP_PASSPHRASE"
+  ' <"$nightly" >"$work/body.gpg"
+if just restore-test "$work/body.gpg" >"$work/out" 2>&1; then
+  fail "a changed note body passed"
+else
+  grep -q "differs from the manifest: .*study_note_bodies" "$work/out" \
+    && grep -q "differs from the manifest: .*study_notes" "$work/out" \
+    && pass "a changed note body fails on the manifest, naming study_notes and study_note_bodies" \
+    || { fail "a changed note body failed for another reason"; cat "$work/out"; }
 fi
 
 echo "# just restore: into an empty server, never over data"
