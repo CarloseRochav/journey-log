@@ -18,3 +18,17 @@ export function parseNewNoteSearch(
 ): NewNoteSearch {
   return { topic: typeof search.topic === "string" ? search.topic : undefined };
 }
+
+export interface SearchPageSearch {
+  q?: string | undefined;
+}
+
+export function parseSearchPageSearch(
+  search: Record<string, unknown>,
+): SearchPageSearch {
+  // The router parses ?q=12 as a number
+  const q = search.q;
+  if (typeof q === "string") return { q };
+  if (typeof q === "number") return { q: String(q) };
+  return { q: undefined };
+}

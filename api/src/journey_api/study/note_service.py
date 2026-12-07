@@ -16,6 +16,7 @@ from journey_api.study.schemas import (
     NotePage,
     NoteSummary,
     NoteUpdate,
+    SearchHit,
     TrashCursor,
     TrashedNote,
     TrashPage,
@@ -104,3 +105,11 @@ async def set_trashed(conn: AsyncConnection, note_id: UUID, trashed: bool) -> No
     else:
         query = "SELECT * FROM app.study_note_restore(%s)"
     return await fetch_optional(conn, NoteOut, query, note_id)
+
+
+async def search(
+    conn: AsyncConnection, q: str, topic_id: UUID | None, limit: int
+) -> list[SearchHit]:
+    return await fetch_all(
+        conn, SearchHit, "SELECT * FROM app.study_search(%s, %s, %s)", q, topic_id, limit
+    )

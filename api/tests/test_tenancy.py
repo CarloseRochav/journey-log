@@ -116,6 +116,7 @@ def test_api_can_execute_only_these_functions(owner: psycopg.Connection) -> None
         "app.study_note_trash(uuid)",
         "app.study_notes_list(uuid,boolean,jsonb,integer)",
         "app.study_notes_trash_list(jsonb,integer)",
+        "app.study_search(text,uuid,integer)",
         "app.study_topic_archive(uuid)",
         "app.study_topic_create(jsonb)",
         "app.study_topic_move(uuid,uuid,integer)",

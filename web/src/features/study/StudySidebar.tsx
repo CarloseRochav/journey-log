@@ -1,5 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, useParams } from "@tanstack/react-router";
+import {
+  Link,
+  useNavigate,
+  useParams,
+  useRouterState,
+} from "@tanstack/react-router";
 import { useId, useState } from "react";
 
 import { listStudyTopicsOptions } from "../../client/@tanstack/react-query.gen";
@@ -17,6 +22,7 @@ export function StudySidebar() {
 
   return (
     <nav aria-label="Topics" className="min-w-0">
+      <SearchBox />
       <Link to="/study" className="font-semibold underline">
         Study
       </Link>
@@ -54,6 +60,50 @@ export function StudySidebar() {
         </Link>
       </p>
     </nav>
+  );
+}
+
+function SearchBox() {
+  const navigate = useNavigate();
+  const input = useId();
+  // On the results page the box shows what was searched
+  const current = useRouterState({
+    select: (state) => {
+      const q: unknown = state.location.search.q;
+      return state.location.pathname === "/study/search" &&
+        typeof q === "string"
+        ? q
+        : "";
+    },
+  });
+  return (
+    <form
+      role="search"
+      key={current}
+      className="mb-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const value = new FormData(event.currentTarget).get("q");
+        const q = typeof value === "string" ? value.trim() : "";
+        void navigate({
+          to: "/study/search",
+          search: { q: q === "" ? undefined : q },
+        });
+      }}
+    >
+      <label htmlFor={input} className="sr-only">
+        Search notes
+      </label>
+      <input
+        id={input}
+        name="q"
+        type="search"
+        defaultValue={current}
+        placeholder="Search notes"
+        maxLength={500}
+        className="w-full rounded border border-border-strong bg-surface px-2 py-1 text-sm"
+      />
+    </form>
   );
 }
 

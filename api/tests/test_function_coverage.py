@@ -230,6 +230,17 @@ CASES: dict[str, list[Case]] = {
         case(OWN, lambda w: [w.b.topic, True, None, 50]),
     ],
     "app.study_notes_trash_list(jsonb,integer)": [case(OWN, lambda w: [None, 50])],
+    "app.study_search(text,uuid,integer)": [
+        # A phrase: 'of_a' is the two words 'of' and 'a' under the 'simple' parser
+        case(NO_ROW, lambda w: [f'"note body {w.a.name}"', None, 50]),
+        case(NO_ROW, lambda w: [f'"note title {w.a.name}"', None, 50]),
+        case(NO_ROW, lambda w: [f'"note body {w.a.name}"', w.a.topic, 50]),
+        case(NO_ROW, lambda w: [f'"trashed body {w.a.name}"', w.a.archived_topic, 50]),
+        # b's own word, in a topic of a
+        case(NO_ROW, lambda w: [f'"note body {w.b.name}"', w.a.topic, 50]),
+        case(OWN, lambda w: [f'"note body {w.b.name}"', None, 50]),
+        case(OWN, lambda w: [f'"note body {w.b.name}"', w.b.topic, 50]),
+    ],
     "app.study_topic_archive(uuid)": [case(NO_ROW, lambda w: [w.a.topic])],
     "app.study_topic_create(jsonb)": [
         # A title of a is free for b. a's own text, exactly, so the echo is not a leak

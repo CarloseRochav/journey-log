@@ -957,6 +957,40 @@ export type RunOut = {
 };
 
 /**
+ * SearchHit
+ */
+export type SearchHit = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Topic Id
+     */
+    topic_id: string;
+    /**
+     * Topic Path
+     */
+    topic_path: Array<string>;
+    /**
+     * Note Date
+     */
+    note_date: string;
+    /**
+     * Title
+     */
+    title: string | null;
+    /**
+     * Snippet
+     */
+    snippet: string;
+    /**
+     * Rank
+     */
+    rank: number;
+};
+
+/**
  * SeriesPoint
  */
 export type SeriesPoint = {
@@ -3135,6 +3169,50 @@ export type CreateStudyNoteResponses = {
 };
 
 export type CreateStudyNoteResponse = CreateStudyNoteResponses[keyof CreateStudyNoteResponses];
+
+export type SearchStudyNotesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Q
+         */
+        q?: string;
+        /**
+         * Topic Id
+         */
+        topic_id?: string | null;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/study/search';
+};
+
+export type SearchStudyNotesErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+    /**
+     * Unprocessable Content
+     */
+    422: InvalidRequest;
+};
+
+export type SearchStudyNotesError = SearchStudyNotesErrors[keyof SearchStudyNotesErrors];
+
+export type SearchStudyNotesResponses = {
+    /**
+     * Response Search Study Notes
+     *
+     * Successful Response
+     */
+    200: Array<SearchHit>;
+};
+
+export type SearchStudyNotesResponse = SearchStudyNotesResponses[keyof SearchStudyNotesResponses];
 
 export type GetStudyNoteData = {
     body?: never;
