@@ -21,6 +21,8 @@ const MESSAGES: Record<string, string> = {
   topic_cycle: "A topic cannot move under itself or one of its subtopics.",
   topic_too_deep: `Topics go at most ${String(MAX_DEPTH)} levels deep.`,
   not_found: "This topic is gone. Reload the page.",
+  topic_not_empty:
+    "Only an empty topic can be deleted. This one still has subtopics or notes, perhaps in the trash: restore and move those, or wait until the trash empties them.",
 };
 
 /** What to tell about a failed change; nothing after a 401, which main.tsx handles. */

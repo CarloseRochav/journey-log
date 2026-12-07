@@ -32,6 +32,14 @@ TREE_ROW = {
     "note_count",
     "total_note_count",
 }
+# Functions whose body deletes from study_topics, or whose name says they delete a topic
+DELETES_TOPICS = b"""
+    SELECT p.oid::regprocedure::text AS name FROM pg_proc p
+    WHERE p.pronamespace = 'app'::regnamespace
+      AND (p.prosrc ~* 'delete\\s+from\\s+(app\\.)?study_topics'
+        OR (p.proname ~* 'topic' AND p.proname ~* 'delete|remove|purge'))
+    ORDER BY 1
+"""
 FUNCTIONS = [
     "app.study_topic_create(jsonb)",
     "app.study_topic_update(uuid,jsonb)",
@@ -39,6 +47,7 @@ FUNCTIONS = [
     "app.study_topic_archive(uuid)",
     "app.study_topic_restore(uuid)",
     "app.study_topics_tree(boolean)",
+    "app.study_topic_delete(uuid)",
 ]
 
 
@@ -94,6 +103,59 @@ def children(conn: psycopg.Connection, parent: UUID | None) -> list[tuple[str, i
     return [
         (row["title"], row["position"]) for row in tree(conn, True) if row["parent_id"] == parent
     ]
+
+
+def delete(conn: psycopg.Connection, topic: UUID) -> bool:
+    (row,) = query(conn, b"SELECT app.study_topic_delete(%s) AS deleted", topic)
+    return row["deleted"]
+
+
+def save_note(conn: psycopg.Connection, topic: UUID) -> DictRow:
+    payload = Jsonb({"topic_id": str(topic), "body": "Three-way handshake"})
+    (row,) = query(conn, b"SELECT * FROM app.study_note_save(%s)", payload)
+    return row
+
+
+def trash_note(conn: psycopg.Connection, note: DictRow) -> None:
+    assert query(conn, b"SELECT * FROM app.study_note_trash(%s)", note["id"]) != []
+
+
+def move_note_away(conn: psycopg.Connection, note: DictRow) -> DictRow:
+    """To a new root, Elsewhere."""
+    elsewhere = create(conn, "Elsewhere")["id"]
+    payload = Jsonb(
+        {
+            "id": str(note["id"]),
+            "topic_id": str(elsewhere),
+            "body": note["body"],
+            "updated_at": note["updated_at"].isoformat(),
+        }
+    )
+    (row,) = query(conn, b"SELECT * FROM app.study_note_save(%s)", payload)
+    return row
+
+
+def rows_of(superuser: psycopg.Connection, user: UUID) -> dict[str, list[object]]:
+    """Every topic and note of a user, trashed ones too, as stored."""
+    statement = "SELECT to_jsonb(t) AS row FROM app.{} t WHERE user_id = %s ORDER BY to_jsonb(t)"
+    return {
+        table: [r["row"] for r in query(superuser, statement.format(table).encode(), user)]
+        for table in ("study_topics", "study_notes")
+    }
+
+
+def orphans(superuser: psycopg.Connection) -> list[DictRow]:
+    """Topics and notes whose topic is gone; the superuser sees past RLS."""
+    return query(
+        superuser,
+        b"""
+        SELECT c.id FROM app.study_topics c WHERE c.parent_id IS NOT NULL
+          AND NOT EXISTS (SELECT FROM app.study_topics p WHERE p.id = c.parent_id)
+        UNION ALL
+        SELECT n.id FROM app.study_notes n
+        WHERE NOT EXISTS (SELECT FROM app.study_topics t WHERE t.id = n.topic_id)
+        """,
+    )
 
 
 def chain(conn: psycopg.Connection, levels: int, prefix: str = "Level") -> list[DictRow]:
@@ -636,21 +698,201 @@ def test_a_topic_can_be_moved_out_of_an_archived_branch(
         assert "TCP handshake" in titles(conn)
 
 
-# --- No delete ---
+# --- Delete ---
 
 
-def test_no_function_deletes_a_topic(owner: psycopg.Connection) -> None:
-    rows = query(
+def test_delete_is_a_volatile_definer_open_to_the_api(owner: psycopg.Connection) -> None:
+    (row,) = query(
         owner,
-        b"""
-        SELECT p.oid::regprocedure::text AS name FROM pg_proc p
-        WHERE p.pronamespace = 'app'::regnamespace
-          AND (p.prosrc ~* 'delete\\s+from\\s+(app\\.)?study_topics'
-            OR (p.proname ~* 'topic' AND p.proname ~* 'delete|remove|purge'))
-        """,
+        b"SELECT p.provolatile AS volatility, p.prosecdef AS definer, p.proconfig AS config,"
+        b" l.lanname AS language, pg_get_function_result(p.oid) AS result,"
+        b" has_function_privilege('journey_api', p.oid, 'EXECUTE') AS granted"
+        b" FROM pg_proc p JOIN pg_language l ON l.oid = p.prolang"
+        b" WHERE p.oid = 'app.study_topic_delete(uuid)'::regprocedure",
     )
 
-    assert rows == []
+    assert row == {
+        "volatility": "v",
+        "definer": True,
+        "config": ["search_path=app, pg_temp"],
+        "language": "plpgsql",
+        "result": "boolean",
+        "granted": True,
+    }
+
+
+def test_delete_an_empty_topic_renumbers_its_siblings(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        net = create(conn, "Networking")["id"]
+        topics = [create(conn, f"c{i}", net)["id"] for i in range(4)]
+        # An archived sibling is in the list, as everywhere
+        archive(conn, topics[3])
+        create(conn, "Algorithms")
+
+        assert delete(conn, topics[1]) is True
+
+        assert children(conn, net) == [("c0", 0), ("c2", 1), ("c3", 2)]
+        assert children(conn, None) == [("Networking", 0), ("Algorithms", 1)]
+        assert topics[1] not in {row["id"] for row in tree(conn, True)}
+
+
+def test_delete_a_root_topic(tenants: Tenants, networking: dict[str, UUID]) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        first = create(conn, "Databases")["id"]
+        move(conn, first, None, 0)
+        assert [title for title, _ in children(conn, None)] == [
+            "Databases",
+            "Networking",
+            "Algorithms",
+        ]
+        below = children(conn, networking["net"])
+
+        assert delete(conn, first) is True
+
+        assert children(conn, None) == [("Networking", 0), ("Algorithms", 1)]
+        # Another list is left as it was
+        assert children(conn, networking["net"]) == below
+
+
+def test_delete_the_first_child_and_the_last_topic(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        net = create(conn, "Networking")["id"]
+        topics = [create(conn, f"c{i}", net)["id"] for i in range(3)]
+
+        assert delete(conn, topics[0]) is True
+        assert children(conn, net) == [("c1", 0), ("c2", 1)]
+        assert delete(conn, topics[2]) is True
+        assert children(conn, net) == [("c1", 0)]
+        assert delete(conn, topics[1]) is True
+        assert delete(conn, net) is True
+        assert tree(conn, True) == []
+
+
+def test_delete_an_archived_empty_topic(tenants: Tenants, networking: dict[str, UUID]) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        archive(conn, networking["tcp"])
+
+        assert delete(conn, networking["tcp"]) is True
+
+        assert children(conn, networking["transport"]) == []
+
+
+def test_delete_an_empty_topic_under_an_archived_one(
+    tenants: Tenants, networking: dict[str, UUID]
+) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        archive(conn, networking["net"])
+
+        assert delete(conn, networking["application"]) is True
+
+        assert children(conn, networking["net"]) == [("Transport layer", 0)]
+
+
+def test_a_deleted_topic_is_gone(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        topic = create(conn, "Transport layer")["id"]
+        assert delete(conn, topic) is True
+
+        assert delete(conn, topic) is False
+        assert update(conn, topic, title="Back") == []
+        assert archive(conn, topic) == restore(conn, topic) == []
+        with raises_code("JL422", "unknown_topic"), conn.transaction():
+            create(conn, "TCP handshake", topic)
+        # Its title is free again
+        assert create(conn, "Transport layer")["position"] == 0
+
+
+@pytest.mark.parametrize(
+    "content", ["a subtopic", "an archived subtopic", "a note", "a trashed note"]
+)
+def test_topic_that_is_not_empty_is_refused(
+    tenants: Tenants, superuser: psycopg.Connection, content: str
+) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        net = create(conn, "Networking")["id"]
+        create(conn, "Link layer", net)
+        transport = create(conn, "Transport layer", net)["id"]
+        create(conn, "Application layer", net)
+        if content in ("a subtopic", "an archived subtopic"):
+            tcp = create(conn, "TCP handshake", transport)["id"]
+            if content == "an archived subtopic":
+                archive(conn, tcp)
+        else:
+            note = save_note(conn, transport)
+            if content == "a trashed note":
+                trash_note(conn, note)
+    before = rows_of(superuser, tenants.a.id)
+
+    with tenants.as_user(tenants.a) as conn:
+        with raises_code("JL409", "topic_not_empty"), conn.transaction():
+            delete(conn, transport)
+
+    assert rows_of(superuser, tenants.a.id) == before
+
+
+def test_a_parent_is_refused_while_any_level_below_has_content(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        net = create(conn, "Networking")["id"]
+        transport = create(conn, "Transport layer", net)["id"]
+        tcp = create(conn, "TCP handshake", transport)["id"]
+        note = save_note(conn, tcp)
+
+        for topic in (net, transport, tcp):
+            with raises_code("JL409", "topic_not_empty"), conn.transaction():
+                delete(conn, topic)
+
+        # Emptied from the bottom up, each one goes
+        assert move_note_away(conn, note) is not None
+        for topic in (tcp, transport, net):
+            assert delete(conn, topic) is True
+        assert titles(conn, True) == ["Elsewhere"]
+
+
+def test_unknown_topic_is_not_deleted(tenants: Tenants, networking: dict[str, UUID]) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        before = tree(conn, True)
+
+        assert delete(conn, uuid4()) is False
+
+        assert tree(conn, True) == before
+
+
+def test_topic_of_another_user_is_not_deleted(
+    tenants: Tenants, superuser: psycopg.Connection, topics_of_a: list[DictRow]
+) -> None:
+    """Private is not empty and Secret is: to b, both are unknown."""
+    before = rows_of(superuser, tenants.a.id)
+    with tenants.as_user(tenants.b) as conn:
+        own = create(conn, "Own")["id"]
+        for topic in topics_of_a:
+            assert delete(conn, topic["id"]) is False
+        assert titles(conn, True) == ["Own"]
+        assert delete(conn, own) is True
+
+    assert rows_of(superuser, tenants.a.id) == before
+    with tenants.as_user(tenants.a) as conn:
+        assert tree(conn, True) == topics_of_a
+
+
+def test_without_a_user_nothing_is_deleted(
+    api: psycopg.Connection, superuser: psycopg.Connection, tenants: Tenants
+) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        topic = create(conn, "Private")["id"]
+    before = rows_of(superuser, tenants.a.id)
+
+    assert delete(api, topic) is False
+
+    assert rows_of(superuser, tenants.a.id) == before
+
+
+def test_only_study_topic_delete_deletes_a_topic(owner: psycopg.Connection) -> None:
+    rows = query(
+        owner,
+        DELETES_TOPICS,
+    )
+
+    assert rows == [{"name": "app.study_topic_delete(uuid)"}]
 
 
 def test_every_topic_function_exists(owner: psycopg.Connection) -> None:
@@ -770,6 +1012,114 @@ def test_concurrent_creates_of_one_title(tenants: Tenants, superuser: psycopg.Co
 
     with raises_code("JL409", "duplicate_topic_title"):
         result.result()
+
+
+def test_delete_waits_for_the_tree_lock(tenants: Tenants, superuser: psycopg.Connection) -> None:
+    """A create elsewhere in the tree holds the lock that the delete takes first."""
+    with tenants.as_user(tenants.a) as conn:
+        net = create(conn, "Networking")["id"]
+        empty = create(conn, "Link layer", net)["id"]
+        algorithms = create(conn, "Algorithms")["id"]
+
+    result = race(
+        superuser,
+        tenants,
+        lambda conn: create(conn, "Sorting", algorithms),
+        lambda conn: delete(conn, empty),
+    )
+
+    assert result.result() is True
+    with tenants.as_user(tenants.a) as conn:
+        assert children(conn, net) == []
+        assert children(conn, algorithms) == [("Sorting", 0)]
+
+
+def test_create_then_delete_of_its_parent(tenants: Tenants, superuser: psycopg.Connection) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        net = create(conn, "Networking")["id"]
+        transport = create(conn, "Transport layer", net)["id"]
+
+    result = race(
+        superuser,
+        tenants,
+        lambda conn: create(conn, "TCP handshake", transport),
+        lambda conn: delete(conn, transport),
+    )
+
+    # The delete waited, then saw the child
+    with raises_code("JL409", "topic_not_empty"):
+        result.result()
+    assert orphans(superuser) == []
+    with tenants.as_user(tenants.a) as conn:
+        assert children(conn, net) == [("Transport layer", 0)]
+        assert children(conn, transport) == [("TCP handshake", 0)]
+
+
+def test_delete_then_create_under_it(tenants: Tenants, superuser: psycopg.Connection) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        net = create(conn, "Networking")["id"]
+        transport = create(conn, "Transport layer", net)["id"]
+
+    result = race(
+        superuser,
+        tenants,
+        lambda conn: delete(conn, transport),
+        lambda conn: create(conn, "TCP handshake", transport),
+    )
+
+    # The create waited, then found no parent: not a foreign key error
+    with raises_code("JL422", "unknown_topic"):
+        result.result()
+    assert orphans(superuser) == []
+    with tenants.as_user(tenants.a) as conn:
+        assert children(conn, net) == []
+        assert titles(conn, True) == ["Networking"]
+
+
+def test_note_save_then_delete_of_its_topic(
+    tenants: Tenants, superuser: psycopg.Connection
+) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        net = create(conn, "Networking")["id"]
+        transport = create(conn, "Transport layer", net)["id"]
+
+    result = race(
+        superuser,
+        tenants,
+        lambda conn: save_note(conn, transport),
+        lambda conn: delete(conn, transport),
+    )
+
+    # What slips past the delete's check is refused by the foreign key, as topic_not_empty
+    with raises_code("JL409", "topic_not_empty"):
+        result.result()
+    assert orphans(superuser) == []
+    with tenants.as_user(tenants.a) as conn:
+        (row,) = [row for row in tree(conn) if row["id"] == transport]
+        assert row["note_count"] == 1
+
+
+def test_delete_then_note_save_in_its_topic(
+    tenants: Tenants, superuser: psycopg.Connection
+) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        net = create(conn, "Networking")["id"]
+        transport = create(conn, "Transport layer", net)["id"]
+
+    result = race(
+        superuser,
+        tenants,
+        lambda conn: delete(conn, transport),
+        lambda conn: save_note(conn, transport),
+    )
+
+    # The save waited on the topic, then found it gone: not a foreign key error
+    with raises_code("JL422", "unknown_topic"):
+        result.result()
+    assert orphans(superuser) == []
+    assert rows_of(superuser, tenants.a.id)["study_notes"] == []
+    with tenants.as_user(tenants.a) as conn:
+        assert titles(conn, True) == ["Networking"]
 
 
 # --- Bad data cannot hang the tree ---

@@ -10,6 +10,7 @@ import type { TopicNode } from "../../client/types.gen";
 import { LoadError, Loading } from "../../components/LoadError";
 import { NotFound } from "../../components/NotFound";
 import { AddTopicForm } from "./AddTopicForm";
+import { DeleteTopicButton } from "./DeleteTopicButton";
 import { EditTopicForm } from "./EditTopicForm";
 import { MoveTopicForm } from "./MoveTopicForm";
 import { NotesList } from "./NotesList";
@@ -162,6 +163,10 @@ function Topic({
           >
             {topic.archived ? "Restore" : "Archive"}
           </button>
+        )}
+        {/* Archived subtopics count; trashed notes are not in the tree, the server refuses */}
+        {subtopics.length === 0 && topic.note_count === 0 && (
+          <DeleteTopicButton topic={topic} />
         )}
       </div>
       {problem && (

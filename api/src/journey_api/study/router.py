@@ -14,6 +14,7 @@ from journey_api.study.schemas import (
     TopicIn,
     TopicMove,
     TopicNode,
+    TopicNotEmpty,
     TopicOut,
     TopicTooDeep,
     UnknownTopic,
@@ -88,3 +89,18 @@ async def move_study_topic(topic_id: UUID, move: TopicMove, conn: DbConn) -> Top
 )
 async def archive_study_topic(topic_id: UUID, body: ArchivedIn, conn: DbConn) -> TopicOut:
     return found(await service.archive(conn, topic_id, body.archived))
+
+
+@router.delete(
+    "/{topic_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={
+        status.HTTP_404_NOT_FOUND: {"model": NotFound},
+        status.HTTP_409_CONFLICT: {"model": TopicNotEmpty},
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {"model": InvalidRequest},
+    },
+)
+async def delete_study_topic(topic_id: UUID, conn: DbConn) -> None:
+    """Only an empty topic: no subtopic, archived too, and no note, trashed too."""
+    if not await service.delete(conn, topic_id):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "not_found")

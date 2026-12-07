@@ -38,7 +38,7 @@ Both are tenant tables: `ENABLE` and `FORCE ROW LEVEL SECURITY` and a `tenant_is
 - Titles are unique among siblings, ignoring case, at the root too: `CREATE UNIQUE INDEX … (user_id, parent_id, lower(title)) NULLS NOT DISTINCT`. Archived siblings count, so a restore never conflicts.
 - `title`: trimmed, 1–200 characters. `status`: `text` with `CHECK (status IN ('active', 'paused', 'done'))`, default `active`; it never cascades to children, and paused and done topics stay visible and searchable (only archiving hides). The tree shows it as a badge. `position`: order among siblings, from 0.
 - At most **6** levels, the root being level 1; notes are not levels. The limit is one SQL constant, `app.study_max_depth()` (an `IMMUTABLE` function returning 6, not granted, exempt in the coverage test), used by both create and move.
-- No topic is ever deleted, and no function deletes one: archiving hides it and its subtree, and keeps every note.
+- Archiving hides a topic and its subtree, and keeps every note. Only an **empty** topic can be deleted (slice 08): no subtopic, archived ones included, and no note, trashed ones included, so a delete never loses a note. `app.study_topic_delete` is the only function that deletes a topic.
 
 **`study_notes`**
 
@@ -66,6 +66,7 @@ Both are tenant tables: `ENABLE` and `FORCE ROW LEVEL SECURITY` and a `tenant_is
 | `study_topic_update(id, jsonb)` | 01 | Renames and changes `status` |
 | `study_topic_move(id, parent_id, position)` | 01 | Moves under another parent (or to the root) at a position, and renumbers both sibling lists. Refuses its own subtree (`topic_cycle`) and a result deeper than the limit (`topic_too_deep`) |
 | `study_topic_archive(id)` / `study_topic_restore(id)` | 01 | Sets or clears `archived_at` on that topic only. A topic under an archived one is hidden with it |
+| `study_topic_delete(id)` | 08 | Deletes an empty topic and renumbers its siblings: `topic_not_empty` while it has a subtopic (archived too) or a note (trashed too). False for an unknown topic. Takes the tree's advisory lock |
 | `study_topics_tree(include_archived)` | 01 | Every topic with `depth`, `path` (titles from the root), `archived` (itself or an ancestor) and `note_count` (its own live notes) and `total_note_count` (its subtree's), by a recursive CTE, ordered for display |
 | `study_note_save(jsonb)` | 02 | **The only function that writes a note's content.** Without `id`, creates the note in a live topic, `note_date` defaulting to today. With `id`, updates it only if the payload's `updated_at` equals the stored one, else `stale_note`; it may change the topic. Revisions, when added, go inside this one function, without changing `study_notes` |
 | `study_note_get(id)` | 02 | One note, trashed too, with its topic path |
@@ -92,6 +93,7 @@ Codes are strings, raised as `RAISE EXCEPTION '<code>' USING ERRCODE = 'JL4xx'`,
 | `topic_cycle` | 422 | A move under the topic itself or its descendant |
 | `topic_too_deep` | 422 | A create or move past the depth limit |
 | `stale_note` | 409 | The note changed since it was read |
+| `topic_not_empty` | 409 | A delete of a topic that has a subtopic (archived too) or a note (trashed too) |
 
 ### Web
 
@@ -103,6 +105,7 @@ Codes are strings, raised as `RAISE EXCEPTION '<code>' USING ERRCODE = 'JL4xx'`,
 - **Trash:** a page listing trashed notes with "Restore" and the days left.
 - Markdown (slice 04): the shared markdown component of the entries page, plus math. Never `rehype-raw`.
 - Search (slice 05): a box in the sidebar; results show the topic path and the snippet.
+- Delete (slice 08): a **Delete** button on the page of a topic without subtopics or live notes, behind a confirmation; afterwards the parent's page (or `/study`) opens. A 409 `topic_not_empty` says what is left, such as notes in the trash.
 
 ### Markdown export (slice 07)
 
@@ -135,6 +138,7 @@ Changing any of these numbers needs your approval.
 - **A snippet is text, not HTML.** `ts_headline` marks matches with `StartSel`/`StopSel`; they are control characters (`\u0002`, `\u0003`) that the web splits on, and the rest is rendered as text. Never `dangerouslySetInnerHTML`.
 - **The snippet comes from the original text**, so the accents you wrote stay. A match written with another accent may then not be highlighted, although it is found. Accepted for v1.
 - **Composite keys are the isolation of references.** An FK check ignores RLS; with `user_id` in the key, an id of another user's topic simply does not exist.
+- **A delete must not race a create.** A child created under a topic while it is deleted: `study_topic_delete` takes the same advisory lock as create and move, and the foreign keys refuse what slips past as `topic_not_empty`, never a 500. A note saved into a topic deleted meanwhile is `unknown_topic`: `study_note_save` reads the topic again after locking it.
 - **Every table is in the export in the PR that adds it**, or the export completeness test fails. `search` is left out: it is derived.
 - **The purge sees only this user.** It runs inside a function as the current user, under RLS: it can never delete another user's trash.
 - **`localStorage` can throw**, as in the theme: reading and writing drafts are guarded, and without storage there is simply no draft.
@@ -214,9 +218,26 @@ One GitHub issue, one branch and one PR each, in order. Each depends on the one 
 - Results carry the topic path; the snippet highlights through the markers and renders `<b>` in a note as text.
 - An empty or punctuation-only query answers an empty list, not an error.
 
+### 08 · Delete an empty topic
+
+Added after slice 05 and done before 06 ([decision 9](#questions-asked)): the number is the next free one, the order is 05, 08, 06, 07.
+
+**Branch** `phase-7/08-delete-topic` · **Depends on** 05 · **Issue** `#107`
+
+- Migration: `study_topic_delete`; the route `DELETE /api/study/topics/{id}`; `just gen-client`; the button and its confirmation on the topic page.
+
+**Verify**
+
+- An empty topic is deleted and its siblings are renumbered from 0; a root topic too.
+- A topic with a subtopic, an archived subtopic, a note or only a trashed note is `topic_not_empty` and changes nothing.
+- Another user's topic, or an unknown id, answers 404 and changes nothing; the coverage test has the case.
+- `study_topic_delete` is the only function that deletes from `study_topics` (the catalog test).
+- A delete racing the creation of a child, or the save of a note, under it never leaves an orphan and never answers 500.
+- Web: the button shows only without subtopics and live notes; cancelling the confirmation deletes nothing; a 409 shows its message.
+
 ### 06 · Study log and stats
 
-**Branch** `phase-7/06-study-log` · **Depends on** 05 · **Issue** `#89`
+**Branch** `phase-7/06-study-log` · **Depends on** 08 · **Issue** `#89`
 
 - `study_log`, `study_week_totals`, `study_streak`; a study page with notes by date and weekly minutes; a dashboard card (this week's minutes and notes, current and longest streak).
 
@@ -251,6 +272,7 @@ One GitHub issue, one branch and one PR each, in order. Each depends on the one 
 | 6 | Search configuration | `'simple'` + unaccent (recommended); `'english'` + unaccent; `'spanish'` + unaccent | **`'simple'` + unaccent** | Works the same for any language or a mix; no stemming, so `handshake` does not find `handshakes`. `websearch_to_tsquery` has no prefix syntax: prefix search is not in v1 |
 | 7 | Note revisions in v1 or later | Later (recommended); in v1, the last N; in v1, all | **Later**, with: every write of a note's content goes through `app.study_note_save`, so revisions can be added inside that one function without changing `study_notes`; revisit after about a month of real use or the first costly overwrite; when added, keep the last 20 per note | No create/update pair: one save function. v1 relies on the stale-copy check, drafts, the trash and the nightly dump |
 | 8 | The values of a topic's `status` (added: the brief names the column without values) | `active`/`paused`/`done` (recommended); `learning`/`review`/`mastered`; no status in v1 | **`active`, `paused`, `done`**, with: a `text` column with a `CHECK`, default `active`; no cascade to children; paused and done topics stay visible and searchable, only archiving hides; a badge in the tree, a filter later if needed; self-rated understanding stays out of status and is a later feature | Status says what you are doing with a topic, not how well you know it |
+| 9 | Deleting a topic, asked after slice 05 (revises 3) | Delete only an empty one, a trashed note blocking (recommended); trashed notes deleted with the topic; trashed notes moved to the parent | **Delete only an empty topic**: no subtopic, archived ones included, and no note, trashed ones included; done next, before slice 06 | A typo'd or abandoned topic can go; a delete never loses a note, so the 30-day trash keeps its promise. A topic with trashed notes waits for their restore or purge |
 
 ### Decided without asking
 

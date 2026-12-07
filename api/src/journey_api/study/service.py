@@ -62,3 +62,8 @@ async def archive(conn: AsyncConnection, topic_id: UUID, archived: bool) -> Topi
             " created_at FROM app.study_topic_restore(%s)"
         )
     return await fetch_optional(conn, TopicOut, query, topic_id)
+
+
+async def delete(conn: AsyncConnection, topic_id: UUID) -> bool:
+    cursor = await conn.execute("SELECT app.study_topic_delete(%s)", (topic_id,))
+    return await cursor.fetchone() == (True,)

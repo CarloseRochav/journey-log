@@ -6,11 +6,13 @@ from httpx import AsyncClient, Response
 from conftest import Session, assert_rejected, declared_details, declared_models
 
 TOPICS = "/api/study/topics"
+NOTES = "/api/study/notes"
 NOT_FOUND = (404, {"detail": "not_found"})
 UNKNOWN_TOPIC = (422, {"detail": "unknown_topic"})
 DUPLICATE = (409, {"detail": "duplicate_topic_title"})
 CYCLE = (422, {"detail": "topic_cycle"})
 TOO_DEEP = (422, {"detail": "topic_too_deep"})
+NOT_EMPTY = (409, {"detail": "topic_not_empty"})
 TOPIC = {"id", "parent_id", "title", "status", "position", "archived", "created_at"}
 TREE_ROW = {
     "id",
@@ -30,6 +32,7 @@ OPERATIONS = [
     "update_study_topic",
     "move_study_topic",
     "archive_study_topic",
+    "delete_study_topic",
 ]
 
 
@@ -66,6 +69,14 @@ async def move(user: Session, topic: object, parent: object, position: int | Non
 
 async def set_archived(user: Session, topic: object, archived: bool) -> Response:
     return await user.send("PUT", f"{TOPICS}/{topic}/archived", {"archived": archived})
+
+
+async def delete(user: Session, topic: object) -> Response:
+    return await user.send("DELETE", f"{TOPICS}/{topic}")
+
+
+def deleted(response: Response) -> bool:
+    return (response.status_code, response.content) == (204, b"")
 
 
 async def chain(user: Session, levels: int, prefix: str = "Level") -> list[dict[str, object]]:
@@ -234,6 +245,115 @@ async def test_archive_and_restore(a: Session) -> None:
     response = await set_archived(a, transport["id"], False)
     assert answer(response) == (200, transport)
     assert await listed(a) == everything
+
+
+async def test_delete_renumbers_the_siblings(a: Session) -> None:
+    net = await create(a, "Networking")
+    topics = [await create(a, f"c{i}", net["id"]) for i in range(4)]
+    # An archived sibling is in the list too
+    assert (await set_archived(a, topics[3]["id"], True)).status_code == 200
+    await create(a, "Algorithms")
+
+    assert deleted(await delete(a, topics[1]["id"]))
+
+    rows = await listed(a, "?include_archived=true")
+    assert [(row["title"], row["position"]) for row in rows] == [
+        ("Networking", 0),
+        ("c0", 0),
+        ("c2", 1),
+        ("c3", 2),
+        ("Algorithms", 1),
+    ]
+    assert answer(await delete(a, topics[1]["id"])) == NOT_FOUND
+
+
+async def test_delete_a_root(a: Session) -> None:
+    first = await create(a, "Databases")
+    net = await create(a, "Networking")
+    await create(a, "Transport layer", net["id"])
+    await create(a, "Algorithms")
+
+    assert deleted(await delete(a, first["id"]))
+
+    rows = await listed(a)
+    assert [(row["title"], row["position"]) for row in rows] == [
+        ("Networking", 0),
+        ("Transport layer", 0),
+        ("Algorithms", 1),
+    ]
+
+
+@pytest.mark.parametrize(
+    "content", ["a subtopic", "an archived subtopic", "a note", "a trashed note"]
+)
+async def test_delete_of_a_topic_that_is_not_empty(a: Session, content: str) -> None:
+    net = await create(a, "Networking")
+    await create(a, "Link layer", net["id"])
+    transport = await create(a, "Transport layer", net["id"])
+    await create(a, "Application layer", net["id"])
+    # The note, trashed or not, is still there afterwards
+    note_paths: list[str] = []
+    if content in ("a subtopic", "an archived subtopic"):
+        tcp = await create(a, "TCP handshake", transport["id"])
+        if content == "an archived subtopic":
+            assert (await set_archived(a, tcp["id"], True)).status_code == 200
+    else:
+        written = await a.send("POST", NOTES, {"topic_id": transport["id"], "body": "Handshake"})
+        assert written.status_code == 201, written.text
+        note_paths.append(f"{NOTES}/{written.json()['id']}")
+        if content == "a trashed note":
+            trashed = await a.send("PUT", f"{note_paths[0]}/trashed", {"trashed": True})
+            assert trashed.status_code == 200
+    before = await listed(a, "?include_archived=true")
+    notes = [answer(await a.send("GET", path)) for path in note_paths]
+
+    assert answer(await delete(a, transport["id"])) == NOT_EMPTY
+
+    assert await listed(a, "?include_archived=true") == before
+    assert [answer(await a.send("GET", path)) for path in note_paths] == notes
+
+
+async def test_delete_of_an_unknown_topic(a: Session) -> None:
+    await create(a, "Networking")
+    before = await listed(a)
+
+    assert answer(await delete(a, uuid4())) == NOT_FOUND
+
+    assert await listed(a) == before
+
+
+async def test_delete_of_a_topic_of_another_user(a: Session, b: Session) -> None:
+    private = await create(a, "Private")
+    secret = await create(a, "Secret", private["id"])
+    of_a = await listed(a, "?include_archived=true")
+
+    # Private is not empty, Secret is: both are not found
+    for topic in (private, secret):
+        assert answer(await delete(b, topic["id"])) == NOT_FOUND
+
+    assert await listed(a, "?include_archived=true") == of_a
+
+
+async def test_unusable_id_of_a_delete(a: Session) -> None:
+    await create(a, "Networking")
+
+    assert_rejected(await delete(a, "1"))
+    assert await titles(a) == ["Networking"]
+
+
+async def test_delete_needs_a_session(client: AsyncClient, a: Session) -> None:
+    topic = await create(a, "Networking")
+
+    for i in (topic["id"], str(uuid4())):
+        response = await client.request("DELETE", f"{TOPICS}/{i}")
+        assert response.status_code == 401
+    assert await titles(a) == ["Networking"]
+
+
+def test_delete_errors_are_declared() -> None:
+    assert declared_details("delete_study_topic", 409) == {"topic_not_empty"}
+    assert declared_details("delete_study_topic", 404) == {"not_found"}
+    assert declared_models("delete_study_topic", 401) == {"NotAuthenticated"}
 
 
 async def test_unknown_ids(a: Session) -> None:
