@@ -75,6 +75,12 @@ restore_role_dropped=true
   echo "COMMIT;"
 } | PGPASSWORD=$JOURNEY_BACKUP_PASSWORD q --username journey_backup --dbname journey \
   >"$work/restored.jsonl"
+# An archive made before the note-body checksum existed (spec 07) has no such line
+if [ -n "$(sed -n '/"check": "study_note_bodies"/p' "$work/restored.jsonl")" ] \
+  && [ -z "$(sed -n '/"check": "study_note_bodies"/p' "$work/archive/manifest.jsonl")" ]; then
+  sed -i '/"check": "study_note_bodies"/d' "$work/restored.jsonl"
+  echo "restore: study_note_bodies is not in this archive (made before it existed)" >&2
+fi
 cmp --silent "$work/archive/manifest.jsonl" "$work/restored.jsonl" \
   || fail "the restored data differs from the archive's manifest"
 
@@ -83,4 +89,5 @@ violations=$(PGPASSWORD=$JOURNEY_BACKUP_PASSWORD q --username journey_backup --d
 [ -z "$violations" ] || { echo "$violations" >&2; fail "checks.sql found violations"; }
 
 sed -n 's/.*"rows": \([0-9]*\).*"table": "\([^"]*\)".*/\2 \1 ok/p' "$work/restored.jsonl"
+sed -n 's/.*"check": "\([^"]*\)".*"notes": \([0-9]*\).*/\1 \2 ok/p' "$work/restored.jsonl"
 echo "restore: done; point the api app at this database (docs/RECOVERY.md)"

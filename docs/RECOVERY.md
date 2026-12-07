@@ -22,6 +22,19 @@ Setup: [infra/README.md](../infra/README.md).
   it is not.
 - The JSON/CSV export of the app is a second, portable copy, not a way back: nothing imports it.
 
+### Study notes
+
+- The dump holds every topic and note of every user ([spec 07](specs/07-study-notes.md)):
+  trashed notes (purged 30 days after trashing) and notes in archived topics included.
+- The manifest has, besides each table's rows and md5, a `study_note_bodies` line: the number
+  of notes and an md5 over every body. A dump made before that line existed still restores;
+  `restore-test` then says `study_note_bodies: not in this archive`.
+- The search column is not in the dump: the restore computes it again.
+- `just restore-test` checks the notes: rows per user and table, the body md5, a search that
+  finds a restored note, and row level security enabled and forced on both tables. It prints
+  `study_topics N ok`, `study_notes N ok`, `study_note_bodies N ok`, `study search ok` and
+  `study RLS ok`.
+
 ## Restore into a new database
 
 You need: the passphrase, the passwords of `journey_owner`, `journey_api` and `journey_backup`
@@ -92,6 +105,11 @@ the dump's manifest and runs `checks.sql`. It ends with one line per table and `
 
 - `/api/health` answers `{"status": "ok", "db": "ok"}`.
 - Log in and open a recent entry you remember.
+- Open `/study`: the tree is there, with "Show archived" bringing back the archived topics.
+  Open a note you remember (its body as you last saved it) and the trash, which still lists
+  the notes you trashed. Once search exists (spec 07, slice 05), search a word of that note.
+- For a dump that has the checksum, `just restore` prints `study_note_bodies N ok`: N is the
+  number of notes, trashed included.
 - `just db-checks` against the new database passes.
 - Run the `Backup` workflow by hand: green, with a new blob in `nightly/`.
 

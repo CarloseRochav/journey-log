@@ -6,7 +6,7 @@
 #
 #   restore-test.sh <archive>     or, with the archive on stdin:  restore-test.sh -
 #
-# Environment: JOURNEY_BACKUP_PASSPHRASE. Prints one line per table and never a row.
+# Environment: JOURNEY_BACKUP_PASSPHRASE. Prints one line per table and per check, and never a row.
 set -euo pipefail
 
 archive=${1:?usage: restore-test.sh <archive | ->}
@@ -85,7 +85,15 @@ q --dbname postgres --command "DROP ROLE journey_restore" >/dev/null \
   echo "COMMIT;"
 } | q --username journey_backup --dbname journey >"$work/restored.jsonl"
 
-table_of() { sed -n 's/.*"table": "\([^"]*\)".*/\1/p'; }
+# An archive made before the note-body checksum existed (spec 07) has no such line: compare
+# without it rather than refuse every older dump
+if [ -n "$(sed -n '/"check": "study_note_bodies"/p' "$work/restored.jsonl")" ] \
+  && [ -z "$(sed -n '/"check": "study_note_bodies"/p' "$work/archive/manifest.jsonl")" ]; then
+  sed -i '/"check": "study_note_bodies"/d' "$work/restored.jsonl"
+  echo "study_note_bodies: not in this archive (made before it existed)"
+fi
+
+table_of() { sed -n 's/.*"\(table\|check\)": "\([^"]*\)".*/\2/p'; }
 if ! cmp --silent "$work/archive/manifest.jsonl" "$work/restored.jsonl"; then
   differ=$({ diff "$work/archive/manifest.jsonl" "$work/restored.jsonl" || true; } \
     | sed -n 's/^[<>] //p' | table_of | sort -u | paste -sd ' ')
@@ -96,7 +104,63 @@ fi
 violations=$(q --dbname journey --field-separator ': ' --file "$here/checks.sql")
 [ -z "$violations" ] || { echo "$violations" >&2; fail "checks.sql found violations"; }
 
+# 6. Notes (spec 07): RLS still enabled and forced on both tables (checks.sql also checks the
+# policy), and the search column, which a dump leaves out and the restore computes again, finds
+# a restored note through its GIN index.
+# The word searched for is never printed
+study=$(q --dbname journey --command "SELECT to_regclass('app.study_notes') IS NOT NULL")
+if [ "$study" = t ]; then
+  open=$(q --dbname journey --command "
+    SELECT string_agg(c.relname, ' ' ORDER BY c.relname) FROM pg_class c
+    WHERE c.oid IN ('app.study_topics'::regclass, 'app.study_notes'::regclass)
+      AND NOT (c.relrowsecurity AND c.relforcerowsecurity)")
+  [ -z "$open" ] || fail "row level security is not enabled and forced on: $open"
+  # Without the index the planner would fall back to a sequential scan and still find the note
+  index=$(q --dbname journey --command "
+    SELECT coalesce(bool_and(i.indisvalid AND i.indisready), false) FROM pg_index i
+    WHERE i.indexrelid = to_regclass('app.study_notes_search_idx')")
+  [ "$index" = t ] || fail "the search index of study_notes is missing or not valid"
+  found=$(q --dbname journey <<'SQL'
+-- Only a bitmap scan is left, and only the GIN index on search can give it a condition
+SET enable_seqscan = off;
+SET enable_indexscan = off;
+-- The word comes from the text search parser, as the search column does: a URL, a host or a
+-- number is one token there, so a regex could pick a word the column never holds. The first
+-- live note, by id, with a word of at least 3 characters
+WITH known AS MATERIALIZED (
+  SELECT n.id, w.token AS word
+  FROM app.study_notes n
+  CROSS JOIN LATERAL (
+    SELECT d.token FROM ts_debug('simple', app.study_unaccent(n.body)) d
+    WHERE d.alias IN ('asciiword', 'word', 'numword') AND length(d.token) >= 3
+      -- A longer token is left out of a tsvector, and of the query
+      AND octet_length(d.token) < 2047
+    ORDER BY length(d.token) DESC, d.token COLLATE "C" LIMIT 1
+  ) w
+  WHERE n.deleted_at IS NULL
+  ORDER BY n.id LIMIT 1
+),
+hits AS MATERIALIZED (
+  SELECT s.id FROM app.study_notes s, known k
+  WHERE s.search @@ websearch_to_tsquery('simple', app.study_unaccent(k.word))
+)
+SELECT CASE
+  WHEN NOT EXISTS (SELECT 1 FROM known) THEN 'none'
+  WHEN (SELECT id FROM known) IN (SELECT id FROM hits) THEN 'found'
+  ELSE 'missing'
+END;
+SQL
+  )
+  case "$found" in
+    found) echo "study search ok" ;;
+    none) echo "study search: no live note with a word to search for" ;;
+    *) fail "a restored note is not found by search" ;;
+  esac
+  echo "study RLS ok"
+fi
+
 # One line per table: its name, its rows, ok
 sed -n 's/.*"revision": *\(.*\)}$/revision \1/p' "$work/restored.jsonl" | tr -d '"'
 sed -n 's/.*"rows": \([0-9]*\).*"table": "\([^"]*\)".*/\2 \1 ok/p' "$work/restored.jsonl"
+sed -n 's/.*"check": "\([^"]*\)".*"notes": \([0-9]*\).*/\1 \2 ok/p' "$work/restored.jsonl"
 echo "restore-test: passed"
