@@ -1223,6 +1223,16 @@ export type TopicNode = {
 };
 
 /**
+ * TopicNotEmpty
+ */
+export type TopicNotEmpty = {
+    /**
+     * Detail
+     */
+    detail: 'topic_not_empty';
+};
+
+/**
  * TopicOut
  */
 export type TopicOut = {
@@ -2964,6 +2974,48 @@ export type CreateStudyTopicResponses = {
 };
 
 export type CreateStudyTopicResponse = CreateStudyTopicResponses[keyof CreateStudyTopicResponses];
+
+export type DeleteStudyTopicData = {
+    body?: never;
+    path: {
+        /**
+         * Topic Id
+         */
+        topic_id: string;
+    };
+    query?: never;
+    url: '/api/study/topics/{topic_id}';
+};
+
+export type DeleteStudyTopicErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+    /**
+     * Not Found
+     */
+    404: NotFound;
+    /**
+     * Conflict
+     */
+    409: TopicNotEmpty;
+    /**
+     * Unprocessable Content
+     */
+    422: InvalidRequest;
+};
+
+export type DeleteStudyTopicError = DeleteStudyTopicErrors[keyof DeleteStudyTopicErrors];
+
+export type DeleteStudyTopicResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteStudyTopicResponse = DeleteStudyTopicResponses[keyof DeleteStudyTopicResponses];
 
 export type UpdateStudyTopicData = {
     body: TopicChanges;

@@ -84,6 +84,10 @@ class TopicTooDeep(BaseModel):
     detail: Literal["topic_too_deep"]
 
 
+class TopicNotEmpty(BaseModel):
+    detail: Literal["topic_not_empty"]
+
+
 # --- Notes ---
 
 # Empty becomes null in app.study_note_save

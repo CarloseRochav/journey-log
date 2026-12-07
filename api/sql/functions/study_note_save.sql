@@ -45,6 +45,10 @@ BEGIN
   END IF;
   -- Locked, then read again: an archive committed meanwhile cannot slip a note past the check
   PERFORM FROM app.study_topics t WHERE t.id = ANY (v_chain) FOR SHARE;
+  -- A topic deleted meanwhile (app.study_topic_delete) is gone, not a foreign key error
+  IF NOT EXISTS (SELECT FROM app.study_topics t WHERE t.id = v_topic) THEN
+    RAISE EXCEPTION 'unknown_topic' USING ERRCODE = 'JL422';
+  END IF;
   SELECT coalesce(bool_or(t.archived_at IS NOT NULL), false) INTO v_archived
   FROM app.study_topics t WHERE t.id = ANY (v_chain);
 

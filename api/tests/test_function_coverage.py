@@ -45,6 +45,7 @@ class Rows:
     voided: UUID
     topic: UUID
     archived_topic: UUID
+    empty_topic: UUID
     note: UUID
     note_updated_at: datetime
     trashed_note: UUID
@@ -247,6 +248,12 @@ CASES: dict[str, list[Case]] = {
         case(OWN, lambda w: [Jsonb({"title": w.a.name})]),
         case(UNKNOWN_TOPIC, lambda w: [Jsonb({"title": "Taken", "parent_id": str(w.a.topic)})]),
     ],
+    "app.study_topic_delete(uuid)": [
+        # A child and a note; only a trashed note; nothing. To b, each is unknown
+        case(FALSE, lambda w: [w.a.topic]),
+        case(FALSE, lambda w: [w.a.archived_topic]),
+        case(FALSE, lambda w: [w.a.empty_topic]),
+    ],
     "app.study_topic_move(uuid,uuid,integer)": [
         case(NO_ROW, lambda w: [w.a.topic, None, 0]),
         case(NO_ROW, lambda w: [w.a.archived_topic, None, 0]),
@@ -363,6 +370,7 @@ def fill(tenants: Tenants, user: Tenant, day: date, name: str, key: str) -> Rows
         trashed_note = new("study_note_save", Jsonb(hidden))
         new("study_note_trash", trashed_note)
         new("study_topic_archive", archived_topic)
+        empty_topic = new("study_topic_create", Jsonb({"title": f"Empty topic {name}"}))
 
     token_hash = new_session(tenants, user)
     return Rows(
@@ -379,6 +387,7 @@ def fill(tenants: Tenants, user: Tenant, day: date, name: str, key: str) -> Rows
         voided,
         topic,
         archived_topic,
+        empty_topic,
         note_row["id"],
         note_row["updated_at"],
         trashed_note,

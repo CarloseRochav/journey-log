@@ -54,6 +54,7 @@ BODIES: dict[str, object] = {
     "update_study_topic": {"title": "Taken over"},
     "move_study_topic": {"parent_id": None, "position": 0},
     "archive_study_topic": {"archived": True},
+    "delete_study_topic": None,
     "get_study_note": None,
     "update_study_note": {
         "topic_id": OWN_TOPIC,
@@ -195,3 +196,19 @@ async def test_search_finds_only_own_notes(a: Session, b: Session) -> None:
 
     response = await a.send("GET", "/api/study/search?q=secret")
     assert [row["id"] for row in response.json()] == [written.json()["id"]]
+
+
+async def test_topic_of_another_user_cannot_be_deleted(a: Session, b: Session) -> None:
+    """Empty, so only the user decides: b gets not_found, and a keeps it."""
+    topic = (await a.send("POST", TOPICS, {"title": "Private"})).json()
+
+    response = await b.send("DELETE", f"{TOPICS}/{topic['id']}")
+
+    assert (response.status_code, response.json()) == (404, {"detail": "not_found"})
+    rows = (await a.send("GET", TOPICS)).json()
+    assert [(row["id"], row["title"], row["position"]) for row in rows] == [
+        (topic["id"], "Private", 0)
+    ]
+    # It was deletable: by its own user
+    response = await a.send("DELETE", f"{TOPICS}/{topic['id']}")
+    assert (response.status_code, response.content) == (204, b"")

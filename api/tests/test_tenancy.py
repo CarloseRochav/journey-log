@@ -119,6 +119,7 @@ def test_api_can_execute_only_these_functions(owner: psycopg.Connection) -> None
         "app.study_search(text,uuid,integer)",
         "app.study_topic_archive(uuid)",
         "app.study_topic_create(jsonb)",
+        "app.study_topic_delete(uuid)",
         "app.study_topic_move(uuid,uuid,integer)",
         "app.study_topic_restore(uuid)",
         "app.study_topic_update(uuid,jsonb)",
