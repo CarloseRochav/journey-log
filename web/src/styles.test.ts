@@ -71,3 +71,23 @@ describe.each(Object.entries(THEMES))("the %s theme", (_, theme) => {
     expect(contrast(a ?? "", b ?? "")).toBeGreaterThanOrEqual(minimum);
   });
 });
+
+const CODE_TOKENS = [
+  "code-keyword",
+  "code-string",
+  "code-number",
+  "code-title",
+  "code-type",
+];
+
+describe.each(Object.entries(THEMES))(
+  "code colours in the %s theme",
+  (_, theme) => {
+    it.each(CODE_TOKENS)("%s is readable on subtle", (name) => {
+      const [fore, back] = [theme[name], theme.subtle];
+      expect(fore).toBeTruthy();
+      expect(back).toBeTruthy();
+      expect(contrast(fore ?? "", back ?? "")).toBeGreaterThanOrEqual(4.5);
+    });
+  },
+);

@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 
 import {
   createStudyNoteMutation,
@@ -9,6 +9,7 @@ import {
 } from "../../client/@tanstack/react-query.gen";
 import type { NoteOut, TopicNode } from "../../client/types.gen";
 import type { FieldState } from "../../components/formFields";
+import { MarkdownBody } from "../../components/MarkdownBody";
 import {
   SelectField,
   TextAreaField,
@@ -78,6 +79,8 @@ export function NoteEditor({ note, topicId, rows, onSaved }: NoteEditorProps) {
   const [draft, setDraft] = useState(() => offeredDraft(key, note?.body ?? ""));
   const [stale, setStale] = useState(false);
   const [problem, setProblem] = useState<string>();
+  const [previewing, setPreviewing] = useState(false);
+  const tabs = useId();
 
   // isPending reaches the button too late for a double click
   const saving = useRef(false);
@@ -279,7 +282,56 @@ export function NoteEditor({ note, topicId, rows, onSaved }: NoteEditorProps) {
           <TextField field={field("title")} label="Title (optional)" />
         </div>
         <SelectField field={field("topic_id")} label="Topic" options={topics} />
-        <TextAreaField field={field("body")} label="Note" />
+        <div>
+          <div
+            role="tablist"
+            aria-label="Note view"
+            className="mb-2 flex gap-1"
+          >
+            {(["Write", "Preview"] as const).map((name) => {
+              const selected = (name === "Preview") === previewing;
+              return (
+                <button
+                  key={name}
+                  type="button"
+                  role="tab"
+                  id={`${tabs}-${name}-tab`}
+                  aria-selected={selected}
+                  aria-controls={`${tabs}-${name}`}
+                  className={`rounded px-3 py-1 text-sm ${selected ? "bg-subtle font-medium" : "text-muted"}`}
+                  onClick={() => {
+                    setPreviewing(name === "Preview");
+                  }}
+                >
+                  {name}
+                </button>
+              );
+            })}
+          </div>
+          {/* Both stay mounted: hiding the editor keeps its text, draft and focus order */}
+          <div
+            role="tabpanel"
+            id={`${tabs}-Write`}
+            aria-labelledby={`${tabs}-Write-tab`}
+            hidden={previewing}
+          >
+            <TextAreaField field={field("body")} label="Note" />
+          </div>
+          <div
+            role="tabpanel"
+            id={`${tabs}-Preview`}
+            aria-labelledby={`${tabs}-Preview-tab`}
+            hidden={!previewing}
+            className="min-h-40 rounded border border-border p-3"
+          >
+            {previewing &&
+              (values.body.trim() ? (
+                <MarkdownBody body={values.body} variant="note" />
+              ) : (
+                <p className="text-muted">Nothing to preview</p>
+              ))}
+          </div>
+        </div>
         <div className="grid gap-4 sm:grid-cols-3">
           <TextField field={field("source_label")} label="Source (optional)" />
           <TextField

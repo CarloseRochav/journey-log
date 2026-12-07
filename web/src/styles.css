@@ -25,6 +25,11 @@
   --warning-subtle: #fef3c7;
   --warning-text: #78350f;
   --chart: #257de0;
+  --code-keyword: #9d174d;
+  --code-string: #166534;
+  --code-number: #9a3412;
+  --code-title: #1e40af;
+  --code-type: #6b21a8;
 }
 
 [data-theme="dark"] {
@@ -47,6 +52,11 @@
   --warning-subtle: #451a03;
   --warning-text: #fde68a;
   --chart: #60a5fa;
+  --code-keyword: #f9a8d4;
+  --code-string: #86efac;
+  --code-number: #fdba74;
+  --code-title: #93c5fd;
+  --code-type: #d8b4fe;
 }
 
 /* Inline: a utility reads the variable where it is used, so a nested theme applies */
@@ -81,5 +91,49 @@
   :root,
   [data-theme] {
     color: var(--text);
+  }
+}
+
+/* Highlighted code in notes. Each color is checked against --subtle, the code's background */
+@layer base {
+  .hljs-comment,
+  .hljs-quote,
+  .hljs-meta {
+    color: var(--muted);
+    font-style: italic;
+  }
+  .hljs-keyword,
+  .hljs-selector-tag,
+  .hljs-literal,
+  .hljs-doctag {
+    color: var(--code-keyword);
+  }
+  .hljs-string,
+  .hljs-regexp,
+  .hljs-addition,
+  .hljs-symbol {
+    color: var(--code-string);
+  }
+  .hljs-number,
+  .hljs-attr,
+  .hljs-attribute,
+  .hljs-variable,
+  .hljs-template-variable {
+    color: var(--code-number);
+  }
+  .hljs-title,
+  .hljs-section,
+  .hljs-name,
+  .hljs-selector-id,
+  .hljs-selector-class {
+    color: var(--code-title);
+  }
+  .hljs-type,
+  .hljs-built_in,
+  .hljs-params {
+    color: var(--code-type);
+  }
+  .hljs-deletion {
+    color: var(--danger);
   }
 }

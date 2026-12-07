@@ -140,3 +140,105 @@ describe("MarkdownBody", () => {
     expect(anchor?.getAttribute("href")).toBeNull();
   });
 });
+
+describe('MarkdownBody variant="note"', () => {
+  it("renders GFM tables", () => {
+    const body = "| Term | Meaning |\n| --- | --- |\n| SYN | synchronize |";
+
+    render(<MarkdownBody body={body} variant="note" />);
+
+    const table = screen.getByRole("table");
+    expect(table.querySelectorAll("thead th")).toHaveLength(2);
+    expect(screen.getByRole("cell", { name: "synchronize" })).toBeTruthy();
+  });
+
+  it("renders task lists as checkboxes", () => {
+    render(
+      <MarkdownBody body={"- [x] Read RFC\n- [ ] Draw it"} variant="note" />,
+    );
+
+    const boxes = screen.getAllByRole<HTMLInputElement>("checkbox");
+    expect(boxes.map((box) => box.checked)).toEqual([true, false]);
+  });
+
+  it("renders inline math", () => {
+    const { container } = render(
+      <MarkdownBody body="Area is $a^2$ here." variant="note" />,
+    );
+
+    expect(container.querySelector(".katex")).not.toBeNull();
+    expect(container.querySelector(".katex-display")).toBeNull();
+  });
+
+  it("renders block math", () => {
+    const { container } = render(
+      <MarkdownBody body={"$$\n\\int_0^1 x\\,dx\n$$"} variant="note" />,
+    );
+
+    expect(container.querySelector(".katex-display")).not.toBeNull();
+  });
+
+  it("highlights a fenced code block and labels its language", () => {
+    const { container } = render(
+      <MarkdownBody body={"```ts\nconst x = 1;\n```"} variant="note" />,
+    );
+
+    const code = container.querySelector("pre code.hljs");
+    expect(code).not.toBeNull();
+    expect(code?.querySelector(".hljs-keyword")).not.toBeNull();
+    expect(code?.textContent).toContain("const x = 1;");
+    expect(screen.getByText("ts")).toBeTruthy();
+  });
+
+  it("renders raw HTML like <script> as literal text", () => {
+    const payload = `<script>alert(1)</script>\n\n<img src="x" onerror="alert(1)" />`;
+
+    const { container } = render(
+      <MarkdownBody body={payload} variant="note" />,
+    );
+
+    expect(container.querySelector("script")).toBeNull();
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.textContent).toContain("<script>alert(1)</script>");
+    expect(container.textContent).toContain(
+      `<img src="x" onerror="alert(1)" />`,
+    );
+  });
+
+  it("strips javascript: URLs from links", () => {
+    const { container } = render(
+      <MarkdownBody body="[click](javascript:alert(1))" variant="note" />,
+    );
+
+    const anchor = container.querySelector("a");
+    expect(anchor?.textContent).toBe("click");
+    expect(anchor?.getAttribute("href")).toBeNull();
+  });
+
+  it("makes no link from \\href in math", () => {
+    const { container } = render(
+      <MarkdownBody body={"$\\href{javascript:alert(1)}{x}$"} variant="note" />,
+    );
+
+    expect(container.querySelector("a")).toBeNull();
+  });
+});
+
+describe('MarkdownBody variant="entry"', () => {
+  it("keeps dollar signs as text", () => {
+    const { container } = render(
+      <MarkdownBody body="Costs $5 and $10" variant="entry" />,
+    );
+
+    expect(container.querySelector(".katex")).toBeNull();
+    expect(container.textContent).toContain("$5 and $10");
+  });
+
+  it("does not highlight code", () => {
+    const { container } = render(
+      <MarkdownBody body={"```ts\nconst x = 1;\n```"} />,
+    );
+
+    expect(container.querySelector(".hljs-keyword")).toBeNull();
+  });
+});
