@@ -177,3 +177,21 @@ async def test_log_does_not_find_the_entry_of_another_user(a: Session, b: Sessio
     assert logged.status_code == 200
     assert (logged.json()["id"] != entry["id"], logged.json()["title"]) == (True, "")
     assert (await a.send("GET", f"/api/entries/{entry['id']}")).json() == entry
+
+
+async def test_search_finds_only_own_notes(a: Session, b: Session) -> None:
+    topic = (await a.send("POST", TOPICS, {"title": "Private"})).json()
+    written = await a.send("POST", NOTES, {"topic_id": topic["id"], "body": "Private secret"})
+    assert written.status_code == 201, written.text
+    own_topic = (await b.send("POST", TOPICS, {"title": "Own"})).json()
+    mine = (await b.send("POST", NOTES, {"topic_id": own_topic["id"], "body": "Private"})).json()
+
+    for query in ("q=private", "q=secret", f"q=private&topic_id={topic['id']}"):
+        response = await b.send("GET", f"/api/study/search?{query}")
+        assert response.status_code == 200, query
+        assert [row["id"] for row in response.json()] == (
+            [mine["id"]] if query == "q=private" else []
+        ), query
+
+    response = await a.send("GET", "/api/study/search?q=secret")
+    assert [row["id"] for row in response.json()] == [written.json()["id"]]

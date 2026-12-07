@@ -171,6 +171,18 @@ class TrashPage(BaseModel):
     next_cursor: str | None
 
 
+class SearchHit(BaseModel):
+    id: UUID
+    topic_id: UUID
+    # Titles from the root to the note's topic
+    topic_path: list[str]
+    note_date: date
+    title: str | None
+    # Plain text: each match is between \u0002 and \u0003
+    snippet: str
+    rank: float
+
+
 class TrashedIn(RequestModel):
     trashed: Flag
 

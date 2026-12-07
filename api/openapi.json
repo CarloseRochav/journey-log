@@ -3287,6 +3287,100 @@
         }
       }
     },
+    "/api/study/search": {
+      "get": {
+        "tags": [
+          "study"
+        ],
+        "summary": "Search Study Notes",
+        "description": "Live notes matching q, best first, optionally in a topic's live subtree.\n\nQuotes, \"or\" and -word work as on a search engine; accents are ignored. A query without a\nword to look for (empty, punctuation only, or only -words) answers an empty list.",
+        "operationId": "search_study_notes",
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 500,
+              "pattern": "^[^\\x00]*$",
+              "default": "",
+              "title": "Q"
+            }
+          },
+          {
+            "name": "topic_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Topic Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SearchHit"
+                  },
+                  "title": "Response Search Study Notes"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "There is no session, or it has ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotAuthenticated"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      }
+    },
     "/api/study/notes/{note_id}": {
       "get": {
         "tags": [
@@ -5453,6 +5547,62 @@
         ],
         "title": "RunOut",
         "description": "A run without a lapse. ended_* are null for the current run; minutes is null unless\nboth ends have a time."
+      },
+      "SearchHit": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "topic_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Topic Id"
+          },
+          "topic_path": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Topic Path"
+          },
+          "note_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Note Date"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "snippet": {
+            "type": "string",
+            "title": "Snippet"
+          },
+          "rank": {
+            "type": "number",
+            "title": "Rank"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "topic_id",
+          "topic_path",
+          "note_date",
+          "title",
+          "snippet",
+          "rank"
+        ],
+        "title": "SearchHit"
       },
       "SeriesPoint": {
         "properties": {
