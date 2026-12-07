@@ -1,9 +1,31 @@
-import Markdown, { type Components } from "react-markdown";
+import "katex/dist/katex.min.css";
+
+import Markdown, {
+  type Components,
+  type ExtraProps,
+  type Options,
+} from "react-markdown";
+import rehypeHighlight from "rehype-highlight";
+import rehypeKatex from "rehype-katex";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
 
-// Breaks: a line of a journal stays a line, also in entries older than markdown
-const REMARK_PLUGINS = [remarkGfm, remarkBreaks];
+type Variant = "entry" | "note";
+
+// Breaks: a line of a journal stays a line, also in entries older than markdown.
+// Math only in notes: a journal writes $5 and means money.
+const REMARK_PLUGINS: Record<Variant, Options["remarkPlugins"]> = {
+  entry: [remarkGfm, remarkBreaks],
+  note: [remarkGfm, remarkMath, remarkBreaks],
+};
+
+// KaTeX first, so highlighting never sees a math block. KaTeX keeps its default
+// trust: false, so \href and \htmlClass in a note render no link and no HTML.
+const REHYPE_PLUGINS: Record<Variant, Options["rehypePlugins"]> = {
+  entry: [],
+  note: [[rehypeKatex, { errorColor: "var(--danger)" }], rehypeHighlight],
+};
 
 // Styled explicitly because Tailwind Preflight resets headings, lists and tables.
 // Never add rehype-raw: raw HTML in entries must render as literal text.
@@ -79,16 +101,29 @@ const COMPONENTS: Components = {
     </blockquote>
   ),
   hr: () => <hr className="my-4 border-border" />,
-  code: ({ children }) => (
-    <code className="rounded bg-subtle px-1 py-0.5 font-mono text-sm">
+  // The class carries the language and, in notes, the highlighted tokens
+  code: ({ children, className }) => (
+    <code
+      className={`rounded bg-subtle px-1 py-0.5 font-mono text-sm ${className ?? ""}`}
+    >
       {children}
     </code>
   ),
-  pre: ({ children }) => (
-    <pre className="overflow-x-auto rounded-lg border border-border bg-subtle p-3 font-mono text-sm [&_code]:bg-transparent [&_code]:p-0">
-      {children}
-    </pre>
-  ),
+  pre: ({ children, node }) => {
+    const language = languageOf(node?.children[0]);
+    return (
+      <div className="relative">
+        {language && (
+          <span className="absolute top-1 right-2 font-mono text-xs text-muted">
+            {language}
+          </span>
+        )}
+        <pre className="overflow-x-auto rounded-lg border border-border bg-subtle p-3 font-mono text-sm [&_code]:bg-transparent [&_code]:p-0">
+          {children}
+        </pre>
+      </div>
+    );
+  },
   // Never loaded: the server of an image would learn when the entry is read
   img: ({ alt }) => <>{alt}</>,
   a: ({
@@ -145,12 +180,33 @@ const COMPONENTS: Components = {
   del: ({ children }) => <del className="text-muted">{children}</del>,
 };
 
+type HastChild = NonNullable<ExtraProps["node"]>["children"][number];
+
+/** The language of a fenced block, from the language-* class of its code. */
+function languageOf(child: HastChild | undefined): string | null {
+  if (child?.type !== "element" || child.tagName !== "code") return null;
+  const classes = child.properties.className;
+  if (!Array.isArray(classes)) return null;
+  for (const name of classes) {
+    if (typeof name === "string" && name.startsWith("language-")) {
+      return name.slice("language-".length);
+    }
+  }
+  return null;
+}
+
 interface MarkdownBodyProps {
   body: string;
   className?: string;
+  /** Notes add math and highlighted code */
+  variant?: Variant;
 }
 
-export function MarkdownBody({ body, className }: MarkdownBodyProps) {
+export function MarkdownBody({
+  body,
+  className,
+  variant = "entry",
+}: MarkdownBodyProps) {
   return (
     <div
       className={
@@ -159,7 +215,11 @@ export function MarkdownBody({ body, className }: MarkdownBodyProps) {
           : "space-y-3 wrap-anywhere"
       }
     >
-      <Markdown remarkPlugins={REMARK_PLUGINS} components={COMPONENTS}>
+      <Markdown
+        remarkPlugins={REMARK_PLUGINS[variant]}
+        rehypePlugins={REHYPE_PLUGINS[variant]}
+        components={COMPONENTS}
+      >
         {body}
       </Markdown>
     </div>

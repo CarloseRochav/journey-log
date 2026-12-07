@@ -226,3 +226,42 @@ describe("NoteEditor", () => {
     });
   });
 });
+
+describe("NoteEditor preview", () => {
+  it("previews the typed text as markdown and returns to it", () => {
+    stubApi({});
+    renderEditor();
+
+    type("Some **bold** idea");
+    const preview = screen.getByRole("tab", { name: "Preview" });
+    expect(screen.getByRole("tablist").contains(preview)).toBe(true);
+    fireEvent.click(preview);
+
+    expect(preview.getAttribute("aria-selected")).toBe("true");
+    expect(
+      screen.getByRole("tab", { name: "Write" }).getAttribute("aria-selected"),
+    ).toBe("false");
+    expect(screen.getByText("bold").tagName).toBe("STRONG");
+    // Still mounted, but hidden from the accessibility tree while previewing
+    expect(
+      screen.getByRole("textbox", { name: "Note", hidden: true }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: "Note" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Write" }));
+
+    expect(body().value).toBe("Some **bold** idea");
+    expect(
+      screen.getByRole("tab", { name: "Write" }).getAttribute("aria-selected"),
+    ).toBe("true");
+  });
+
+  it("says when there is nothing to preview", () => {
+    stubApi({});
+    renderEditor();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Preview" }));
+
+    expect(screen.getByText("Nothing to preview")).toBeTruthy();
+  });
+});

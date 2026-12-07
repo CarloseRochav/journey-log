@@ -12,7 +12,7 @@ import type { EntryOut, MetricOut } from "../../client/types.gen";
 import { isNotAuthenticated } from "../../lib/api";
 import { formatDate } from "../../lib/dates";
 import { metricsOf } from "./entryForm";
-import { MarkdownBody } from "./MarkdownBody";
+import { MarkdownBody } from "../../components/MarkdownBody";
 
 const BUTTON =
   "rounded border border-border-strong bg-surface px-3 py-1 text-sm disabled:opacity-50";
