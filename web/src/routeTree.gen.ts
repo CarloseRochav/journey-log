@@ -23,6 +23,7 @@ import { Route as AuthedSettingsKpisRouteImport } from './routes/_authed/setting
 import { Route as AuthedSettingsMetricsRouteImport } from './routes/_authed/settings/metrics'
 import { Route as AuthedStudyIndexRouteImport } from './routes/_authed/study/index'
 import { Route as AuthedStudyTopicIdRouteImport } from './routes/_authed/study/$topicId'
+import { Route as AuthedStudyLogRouteImport } from './routes/_authed/study/log'
 import { Route as AuthedStudySearchRouteImport } from './routes/_authed/study/search'
 import { Route as AuthedStudyTrashRouteImport } from './routes/_authed/study/trash'
 import { Route as AuthedTrackersIndexRouteImport } from './routes/_authed/trackers/index'
@@ -99,6 +100,11 @@ const AuthedStudyTopicIdRoute = AuthedStudyTopicIdRouteImport.update({
   path: '/$topicId',
   getParentRoute: () => AuthedStudyRoute,
 } as any)
+const AuthedStudyLogRoute = AuthedStudyLogRouteImport.update({
+  id: '/log',
+  path: '/log',
+  getParentRoute: () => AuthedStudyRoute,
+} as any)
 const AuthedStudySearchRoute = AuthedStudySearchRouteImport.update({
   id: '/search',
   path: '/search',
@@ -142,6 +148,7 @@ export interface FileRoutesByFullPath {
   '/settings/kpis': typeof AuthedSettingsKpisRoute
   '/settings/metrics': typeof AuthedSettingsMetricsRoute
   '/study/$topicId': typeof AuthedStudyTopicIdRoute
+  '/study/log': typeof AuthedStudyLogRoute
   '/study/search': typeof AuthedStudySearchRoute
   '/study/trash': typeof AuthedStudyTrashRoute
   '/trackers/$trackerId': typeof AuthedTrackersTrackerIdRoute
@@ -162,6 +169,7 @@ export interface FileRoutesByTo {
   '/settings/kpis': typeof AuthedSettingsKpisRoute
   '/settings/metrics': typeof AuthedSettingsMetricsRoute
   '/study/$topicId': typeof AuthedStudyTopicIdRoute
+  '/study/log': typeof AuthedStudyLogRoute
   '/study/search': typeof AuthedStudySearchRoute
   '/study/trash': typeof AuthedStudyTrashRoute
   '/trackers/$trackerId': typeof AuthedTrackersTrackerIdRoute
@@ -185,6 +193,7 @@ export interface FileRoutesById {
   '/_authed/settings/kpis': typeof AuthedSettingsKpisRoute
   '/_authed/settings/metrics': typeof AuthedSettingsMetricsRoute
   '/_authed/study/$topicId': typeof AuthedStudyTopicIdRoute
+  '/_authed/study/log': typeof AuthedStudyLogRoute
   '/_authed/study/search': typeof AuthedStudySearchRoute
   '/_authed/study/trash': typeof AuthedStudyTrashRoute
   '/_authed/trackers/$trackerId': typeof AuthedTrackersTrackerIdRoute
@@ -208,6 +217,7 @@ export interface FileRouteTypes {
     | '/settings/kpis'
     | '/settings/metrics'
     | '/study/$topicId'
+    | '/study/log'
     | '/study/search'
     | '/study/trash'
     | '/trackers/$trackerId'
@@ -228,6 +238,7 @@ export interface FileRouteTypes {
     | '/settings/kpis'
     | '/settings/metrics'
     | '/study/$topicId'
+    | '/study/log'
     | '/study/search'
     | '/study/trash'
     | '/trackers/$trackerId'
@@ -250,6 +261,7 @@ export interface FileRouteTypes {
     | '/_authed/settings/kpis'
     | '/_authed/settings/metrics'
     | '/_authed/study/$topicId'
+    | '/_authed/study/log'
     | '/_authed/study/search'
     | '/_authed/study/trash'
     | '/_authed/trackers/$trackerId'
@@ -366,6 +378,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedStudyTopicIdRouteImport
       parentRoute: typeof AuthedStudyRoute
     }
+    '/_authed/study/log': {
+      id: '/_authed/study/log'
+      path: '/log'
+      fullPath: '/study/log'
+      preLoaderRoute: typeof AuthedStudyLogRouteImport
+      parentRoute: typeof AuthedStudyRoute
+    }
     '/_authed/study/search': {
       id: '/_authed/study/search'
       path: '/search'
@@ -413,6 +432,7 @@ declare module '@tanstack/react-router' {
 
 interface AuthedStudyRouteChildren {
   AuthedStudyTopicIdRoute: typeof AuthedStudyTopicIdRoute
+  AuthedStudyLogRoute: typeof AuthedStudyLogRoute
   AuthedStudySearchRoute: typeof AuthedStudySearchRoute
   AuthedStudyTrashRoute: typeof AuthedStudyTrashRoute
   AuthedStudyIndexRoute: typeof AuthedStudyIndexRoute
@@ -422,6 +442,7 @@ interface AuthedStudyRouteChildren {
 
 const AuthedStudyRouteChildren: AuthedStudyRouteChildren = {
   AuthedStudyTopicIdRoute: AuthedStudyTopicIdRoute,
+  AuthedStudyLogRoute: AuthedStudyLogRoute,
   AuthedStudySearchRoute: AuthedStudySearchRoute,
   AuthedStudyTrashRoute: AuthedStudyTrashRoute,
   AuthedStudyIndexRoute: AuthedStudyIndexRoute,

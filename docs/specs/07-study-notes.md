@@ -287,3 +287,6 @@ Added after slice 05 and done before 06 ([decision 9](#questions-asked)): the nu
 | Snippet markers are control characters, not HTML | The snippet is rendered as text |
 | The Markdown export is built from `export_user_data()` | One source for every format, as in phase 5 |
 | Every file name carries the note's short id | Two notes of a day with the same title never collide |
+| The study log, weekly totals and streak count notes under an archived topic; only trashed notes are left out | Archiving hides a topic, it does not undo the studying |
+| `study_log` has a row only for a day with a note, newest first; `study_week_totals` has every week, oldest first | A log lists what happened; a chart needs every week |
+| A live-note index on `(user_id, note_date)` (slice 06) | The listing index starts with the topic, and the stats read by date |

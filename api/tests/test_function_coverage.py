@@ -8,7 +8,7 @@ import re
 import secrets
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import cast
 from uuid import UUID
@@ -201,6 +201,12 @@ CASES: dict[str, list[Case]] = {
         # Drops expired sessions and login failures, but not those of a
         case(OWN, lambda w: [secrets.token_bytes(32)]),
     ],
+    "app.study_log(date,date)": [
+        # The day of a's note, and of nothing of b's
+        case(NO_ROW, lambda w: [DAY_A, DAY_A]),
+        # a's day is inside the range but not sent: shown, it would be a leak
+        case(OWN, lambda w: [DAY_A - timedelta(days=28), DAY_B]),
+    ],
     "app.study_note_get(uuid)": [
         case(NO_ROW, lambda w: [w.a.note]),
         case(NO_ROW, lambda w: [w.a.trashed_note]),
@@ -242,6 +248,10 @@ CASES: dict[str, list[Case]] = {
         case(OWN, lambda w: [f'"note body {w.b.name}"', None, 50]),
         case(OWN, lambda w: [f'"note body {w.b.name}"', w.b.topic, 50]),
     ],
+    "app.study_streak()": [
+        # a's last day is not b's: shown, it would be a leak
+        case(OWN, lambda w: []),
+    ],
     "app.study_topic_archive(uuid)": [case(NO_ROW, lambda w: [w.a.topic])],
     "app.study_topic_create(jsonb)": [
         # A title of a is free for b. a's own text, exactly, so the echo is not a leak
@@ -268,6 +278,12 @@ CASES: dict[str, list[Case]] = {
     "app.study_topics_tree(boolean)": [
         case(OWN, lambda w: [False]),
         case(OWN, lambda w: [True]),
+    ],
+    # Always a row per week; the counts are numbers, which the leak check does not see:
+    # test_study_log_functions.py checks that a's notes count nowhere for b
+    "app.study_week_totals(date,date)": [
+        case(OWN, lambda w: [DAY_A, DAY_A]),
+        case(OWN, lambda w: [DAY_A - timedelta(days=28), DAY_B]),
     ],
     "app.tags_list()": [case(OWN, lambda w: [])],
     "app.tracker_create(jsonb)": [

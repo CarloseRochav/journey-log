@@ -3,8 +3,8 @@
 import { type InfiniteData, infiniteQueryOptions, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { archiveMetric, archiveStudyTopic, createEntry, createKpi, createLapse, createStudyNote, createStudyTopic, createTracker, defineMetric, deleteEntry, deleteKpi, deleteStudyTopic, exportCsv, exportJson, getEntry, getHealth, getKpiStatus, getMe, getMetricCompare, getMetricSeries, getMetricStreak, getMetricSummary, getStudyNote, getTrackerStatus, listEntries, listKpis, listLapses, listMetrics, listRuns, listStudyNotes, listStudyTopics, listStudyTrash, listTags, listTrackers, logEntry, login, logout, moveStudyTopic, type Options, searchStudyNotes, trashStudyNote, undoLapse, unvoidLapse, updateEntry, updateKpi, updateLapse, updateMetric, updateStudyNote, updateStudyTopic, updateTracker, voidLapse } from '../sdk.gen';
-import type { ArchiveMetricData, ArchiveMetricError, ArchiveMetricResponse, ArchiveStudyTopicData, ArchiveStudyTopicError, ArchiveStudyTopicResponse, CreateEntryData, CreateEntryError, CreateEntryResponse, CreateKpiData, CreateKpiError, CreateKpiResponse, CreateLapseData, CreateLapseError, CreateLapseResponse, CreateStudyNoteData, CreateStudyNoteError, CreateStudyNoteResponse, CreateStudyTopicData, CreateStudyTopicError, CreateStudyTopicResponse, CreateTrackerData, CreateTrackerError, CreateTrackerResponse, DefineMetricData, DefineMetricError, DefineMetricResponse, DeleteEntryData, DeleteEntryError, DeleteEntryResponse, DeleteKpiData, DeleteKpiError, DeleteKpiResponse, DeleteStudyTopicData, DeleteStudyTopicError, DeleteStudyTopicResponse, ExportCsvData, ExportCsvError, ExportCsvResponse, ExportJsonData, ExportJsonError, ExportJsonResponse, GetEntryData, GetEntryError, GetEntryResponse, GetHealthData, GetHealthError, GetHealthResponse, GetKpiStatusData, GetKpiStatusError, GetKpiStatusResponse, GetMeData, GetMeError, GetMeResponse, GetMetricCompareData, GetMetricCompareError, GetMetricCompareResponse, GetMetricSeriesData, GetMetricSeriesError, GetMetricSeriesResponse, GetMetricStreakData, GetMetricStreakError, GetMetricStreakResponse, GetMetricSummaryData, GetMetricSummaryError, GetMetricSummaryResponse, GetStudyNoteData, GetStudyNoteError, GetStudyNoteResponse, GetTrackerStatusData, GetTrackerStatusError, GetTrackerStatusResponse, ListEntriesData, ListEntriesError, ListEntriesResponse, ListKpisData, ListKpisError, ListKpisResponse, ListLapsesData, ListLapsesError, ListLapsesResponse, ListMetricsData, ListMetricsError, ListMetricsResponse, ListRunsData, ListRunsError, ListRunsResponse, ListStudyNotesData, ListStudyNotesError, ListStudyNotesResponse, ListStudyTopicsData, ListStudyTopicsError, ListStudyTopicsResponse, ListStudyTrashData, ListStudyTrashError, ListStudyTrashResponse, ListTagsData, ListTagsError, ListTagsResponse, ListTrackersData, ListTrackersError, ListTrackersResponse, LogEntryData, LogEntryError, LogEntryResponse, LoginData, LoginError, LoginResponse, LogoutData, LogoutError, LogoutResponse, MoveStudyTopicData, MoveStudyTopicError, MoveStudyTopicResponse, SearchStudyNotesData, SearchStudyNotesError, SearchStudyNotesResponse, TrashStudyNoteData, TrashStudyNoteError, TrashStudyNoteResponse, UndoLapseData, UndoLapseError, UndoLapseResponse, UnvoidLapseData, UnvoidLapseError, UnvoidLapseResponse, UpdateEntryData, UpdateEntryError, UpdateEntryResponse, UpdateKpiData, UpdateKpiError, UpdateKpiResponse, UpdateLapseData, UpdateLapseError, UpdateLapseResponse, UpdateMetricData, UpdateMetricError, UpdateMetricResponse, UpdateStudyNoteData, UpdateStudyNoteError, UpdateStudyNoteResponse, UpdateStudyTopicData, UpdateStudyTopicError, UpdateStudyTopicResponse, UpdateTrackerData, UpdateTrackerError, UpdateTrackerResponse, VoidLapseData, VoidLapseError, VoidLapseResponse } from '../types.gen';
+import { archiveMetric, archiveStudyTopic, createEntry, createKpi, createLapse, createStudyNote, createStudyTopic, createTracker, defineMetric, deleteEntry, deleteKpi, deleteStudyTopic, exportCsv, exportJson, getEntry, getHealth, getKpiStatus, getMe, getMetricCompare, getMetricSeries, getMetricStreak, getMetricSummary, getStudyLog, getStudyNote, getStudyStreak, getStudyWeekTotals, getTrackerStatus, listEntries, listKpis, listLapses, listMetrics, listRuns, listStudyNotes, listStudyTopics, listStudyTrash, listTags, listTrackers, logEntry, login, logout, moveStudyTopic, type Options, searchStudyNotes, trashStudyNote, undoLapse, unvoidLapse, updateEntry, updateKpi, updateLapse, updateMetric, updateStudyNote, updateStudyTopic, updateTracker, voidLapse } from '../sdk.gen';
+import type { ArchiveMetricData, ArchiveMetricError, ArchiveMetricResponse, ArchiveStudyTopicData, ArchiveStudyTopicError, ArchiveStudyTopicResponse, CreateEntryData, CreateEntryError, CreateEntryResponse, CreateKpiData, CreateKpiError, CreateKpiResponse, CreateLapseData, CreateLapseError, CreateLapseResponse, CreateStudyNoteData, CreateStudyNoteError, CreateStudyNoteResponse, CreateStudyTopicData, CreateStudyTopicError, CreateStudyTopicResponse, CreateTrackerData, CreateTrackerError, CreateTrackerResponse, DefineMetricData, DefineMetricError, DefineMetricResponse, DeleteEntryData, DeleteEntryError, DeleteEntryResponse, DeleteKpiData, DeleteKpiError, DeleteKpiResponse, DeleteStudyTopicData, DeleteStudyTopicError, DeleteStudyTopicResponse, ExportCsvData, ExportCsvError, ExportCsvResponse, ExportJsonData, ExportJsonError, ExportJsonResponse, GetEntryData, GetEntryError, GetEntryResponse, GetHealthData, GetHealthError, GetHealthResponse, GetKpiStatusData, GetKpiStatusError, GetKpiStatusResponse, GetMeData, GetMeError, GetMeResponse, GetMetricCompareData, GetMetricCompareError, GetMetricCompareResponse, GetMetricSeriesData, GetMetricSeriesError, GetMetricSeriesResponse, GetMetricStreakData, GetMetricStreakError, GetMetricStreakResponse, GetMetricSummaryData, GetMetricSummaryError, GetMetricSummaryResponse, GetStudyLogData, GetStudyLogError, GetStudyLogResponse, GetStudyNoteData, GetStudyNoteError, GetStudyNoteResponse, GetStudyStreakData, GetStudyStreakError, GetStudyStreakResponse, GetStudyWeekTotalsData, GetStudyWeekTotalsError, GetStudyWeekTotalsResponse, GetTrackerStatusData, GetTrackerStatusError, GetTrackerStatusResponse, ListEntriesData, ListEntriesError, ListEntriesResponse, ListKpisData, ListKpisError, ListKpisResponse, ListLapsesData, ListLapsesError, ListLapsesResponse, ListMetricsData, ListMetricsError, ListMetricsResponse, ListRunsData, ListRunsError, ListRunsResponse, ListStudyNotesData, ListStudyNotesError, ListStudyNotesResponse, ListStudyTopicsData, ListStudyTopicsError, ListStudyTopicsResponse, ListStudyTrashData, ListStudyTrashError, ListStudyTrashResponse, ListTagsData, ListTagsError, ListTagsResponse, ListTrackersData, ListTrackersError, ListTrackersResponse, LogEntryData, LogEntryError, LogEntryResponse, LoginData, LoginError, LoginResponse, LogoutData, LogoutError, LogoutResponse, MoveStudyTopicData, MoveStudyTopicError, MoveStudyTopicResponse, SearchStudyNotesData, SearchStudyNotesError, SearchStudyNotesResponse, TrashStudyNoteData, TrashStudyNoteError, TrashStudyNoteResponse, UndoLapseData, UndoLapseError, UndoLapseResponse, UnvoidLapseData, UnvoidLapseError, UnvoidLapseResponse, UpdateEntryData, UpdateEntryError, UpdateEntryResponse, UpdateKpiData, UpdateKpiError, UpdateKpiResponse, UpdateLapseData, UpdateLapseError, UpdateLapseResponse, UpdateMetricData, UpdateMetricError, UpdateMetricResponse, UpdateStudyNoteData, UpdateStudyNoteError, UpdateStudyNoteResponse, UpdateStudyTopicData, UpdateStudyTopicError, UpdateStudyTopicResponse, UpdateTrackerData, UpdateTrackerError, UpdateTrackerResponse, VoidLapseData, VoidLapseError, VoidLapseResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -1043,3 +1043,65 @@ export const listStudyTrashInfiniteOptions = (options?: Options<ListStudyTrashDa
     });
     return opts as Omit<typeof opts, 'initialData'>;
 };
+
+export const getStudyLogQueryKey = (options: Options<GetStudyLogData>) => createQueryKey('getStudyLog', options);
+
+/**
+ * Get Study Log
+ *
+ * Days of the range with a live note, newest first: notes and minutes.
+ *
+ * The range spans at most 1827 days.
+ */
+export const getStudyLogOptions = (options: Options<GetStudyLogData>) => queryOptions<GetStudyLogResponse, GetStudyLogError, GetStudyLogResponse, ReturnType<typeof getStudyLogQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getStudyLog({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getStudyLogQueryKey(options)
+});
+
+export const getStudyWeekTotalsQueryKey = (options: Options<GetStudyWeekTotalsData>) => createQueryKey('getStudyWeekTotals', options);
+
+/**
+ * Get Study Week Totals
+ *
+ * Notes and minutes per week (from Monday) the range touches, empty weeks included.
+ */
+export const getStudyWeekTotalsOptions = (options: Options<GetStudyWeekTotalsData>) => queryOptions<GetStudyWeekTotalsResponse, GetStudyWeekTotalsError, GetStudyWeekTotalsResponse, ReturnType<typeof getStudyWeekTotalsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getStudyWeekTotals({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getStudyWeekTotalsQueryKey(options)
+});
+
+export const getStudyStreakQueryKey = (options?: Options<GetStudyStreakData>) => createQueryKey('getStudyStreak', options);
+
+/**
+ * Get Study Streak
+ *
+ * Learning days in a row: current (ending today or yesterday) and longest.
+ */
+export const getStudyStreakOptions = (options?: Options<GetStudyStreakData>) => queryOptions<GetStudyStreakResponse, GetStudyStreakError, GetStudyStreakResponse, ReturnType<typeof getStudyStreakQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getStudyStreak({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getStudyStreakQueryKey(options)
+});
