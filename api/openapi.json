@@ -3775,6 +3775,205 @@
           }
         }
       }
+    },
+    "/api/study/log": {
+      "get": {
+        "tags": [
+          "study"
+        ],
+        "summary": "Get Study Log",
+        "description": "Days of the range with a live note, newest first: notes and minutes.\n\nThe range spans at most 1827 days.",
+        "operationId": "get_study_log",
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StudyDay"
+                  },
+                  "title": "Response Get Study Log"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "There is no session, or it has ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotAuthenticated"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidRequest"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidRange"
+                    }
+                  ],
+                  "title": "Response 422 Get Study Log"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      }
+    },
+    "/api/study/weeks": {
+      "get": {
+        "tags": [
+          "study"
+        ],
+        "summary": "Get Study Week Totals",
+        "description": "Notes and minutes per week (from Monday) the range touches, empty weeks included.",
+        "operationId": "get_study_week_totals",
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StudyWeek"
+                  },
+                  "title": "Response Get Study Week Totals"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "There is no session, or it has ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotAuthenticated"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidRequest"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidRange"
+                    }
+                  ],
+                  "title": "Response 422 Get Study Week Totals"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      }
+    },
+    "/api/study/streak": {
+      "get": {
+        "tags": [
+          "study"
+        ],
+        "summary": "Get Study Streak",
+        "description": "Learning days in a row: current (ending today or yesterday) and longest.",
+        "operationId": "get_study_streak",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudyStreak"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "There is no session, or it has ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotAuthenticated"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -5791,6 +5990,85 @@
           "last_day"
         ],
         "title": "StreakOut"
+      },
+      "StudyDay": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "notes": {
+            "type": "integer",
+            "title": "Notes"
+          },
+          "minutes": {
+            "type": "integer",
+            "title": "Minutes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "notes",
+          "minutes"
+        ],
+        "title": "StudyDay"
+      },
+      "StudyStreak": {
+        "properties": {
+          "current_days": {
+            "type": "integer",
+            "title": "Current Days"
+          },
+          "longest_days": {
+            "type": "integer",
+            "title": "Longest Days"
+          },
+          "last_day": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Day"
+          }
+        },
+        "type": "object",
+        "required": [
+          "current_days",
+          "longest_days",
+          "last_day"
+        ],
+        "title": "StudyStreak"
+      },
+      "StudyWeek": {
+        "properties": {
+          "week_start": {
+            "type": "string",
+            "format": "date",
+            "title": "Week Start"
+          },
+          "notes": {
+            "type": "integer",
+            "title": "Notes"
+          },
+          "minutes": {
+            "type": "integer",
+            "title": "Minutes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "week_start",
+          "notes",
+          "minutes"
+        ],
+        "title": "StudyWeek"
       },
       "SummaryOut": {
         "properties": {

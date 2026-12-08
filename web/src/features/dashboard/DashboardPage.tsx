@@ -10,6 +10,7 @@ import {
 import { LoadError, Loading } from "../../components/LoadError";
 import { useToday } from "../../lib/today";
 import { RangeControls } from "./RangeControls";
+import { StudyCard } from "./StudyCard";
 import {
   type Bucket,
   DEFAULT_BUCKET,
@@ -71,6 +72,15 @@ export function DashboardPage() {
       ) : (
         <Loading />
       )}
+      {/* Its own queries: it shows whatever the other sections do */}
+      <section aria-labelledby="study" className="mt-8">
+        <h2 id="study" className="text-xl font-semibold">
+          Study
+        </h2>
+        <div className="mt-4 grid items-start gap-4 sm:grid-cols-2">
+          <StudyCard today={today} />
+        </div>
+      </section>
     </>
   );
 }

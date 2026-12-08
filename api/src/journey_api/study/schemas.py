@@ -187,6 +187,25 @@ class SearchHit(BaseModel):
     rank: float
 
 
+class StudyDay(BaseModel):
+    day: date
+    notes: int
+    minutes: int
+
+
+class StudyWeek(BaseModel):
+    # A Monday
+    week_start: date
+    notes: int
+    minutes: int
+
+
+class StudyStreak(BaseModel):
+    current_days: int
+    longest_days: int
+    last_day: date | None
+
+
 class TrashedIn(RequestModel):
     trashed: Flag
 

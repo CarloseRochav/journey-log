@@ -1063,6 +1063,60 @@ export type StreakOut = {
 };
 
 /**
+ * StudyDay
+ */
+export type StudyDay = {
+    /**
+     * Day
+     */
+    day: string;
+    /**
+     * Notes
+     */
+    notes: number;
+    /**
+     * Minutes
+     */
+    minutes: number;
+};
+
+/**
+ * StudyStreak
+ */
+export type StudyStreak = {
+    /**
+     * Current Days
+     */
+    current_days: number;
+    /**
+     * Longest Days
+     */
+    longest_days: number;
+    /**
+     * Last Day
+     */
+    last_day: string | null;
+};
+
+/**
+ * StudyWeek
+ */
+export type StudyWeek = {
+    /**
+     * Week Start
+     */
+    week_start: string;
+    /**
+     * Notes
+     */
+    notes: number;
+    /**
+     * Minutes
+     */
+    minutes: number;
+};
+
+/**
  * SummaryOut
  */
 export type SummaryOut = {
@@ -3425,3 +3479,112 @@ export type ListStudyTrashResponses = {
 };
 
 export type ListStudyTrashResponse = ListStudyTrashResponses[keyof ListStudyTrashResponses];
+
+export type GetStudyLogData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * From
+         */
+        from: string;
+        /**
+         * To
+         */
+        to: string;
+    };
+    url: '/api/study/log';
+};
+
+export type GetStudyLogErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+    /**
+     * Response 422 Get Study Log
+     *
+     * Unprocessable Content
+     */
+    422: InvalidRequest | InvalidRange;
+};
+
+export type GetStudyLogError = GetStudyLogErrors[keyof GetStudyLogErrors];
+
+export type GetStudyLogResponses = {
+    /**
+     * Response Get Study Log
+     *
+     * Successful Response
+     */
+    200: Array<StudyDay>;
+};
+
+export type GetStudyLogResponse = GetStudyLogResponses[keyof GetStudyLogResponses];
+
+export type GetStudyWeekTotalsData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * From
+         */
+        from: string;
+        /**
+         * To
+         */
+        to: string;
+    };
+    url: '/api/study/weeks';
+};
+
+export type GetStudyWeekTotalsErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+    /**
+     * Response 422 Get Study Week Totals
+     *
+     * Unprocessable Content
+     */
+    422: InvalidRequest | InvalidRange;
+};
+
+export type GetStudyWeekTotalsError = GetStudyWeekTotalsErrors[keyof GetStudyWeekTotalsErrors];
+
+export type GetStudyWeekTotalsResponses = {
+    /**
+     * Response Get Study Week Totals
+     *
+     * Successful Response
+     */
+    200: Array<StudyWeek>;
+};
+
+export type GetStudyWeekTotalsResponse = GetStudyWeekTotalsResponses[keyof GetStudyWeekTotalsResponses];
+
+export type GetStudyStreakData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/study/streak';
+};
+
+export type GetStudyStreakErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+};
+
+export type GetStudyStreakError = GetStudyStreakErrors[keyof GetStudyStreakErrors];
+
+export type GetStudyStreakResponses = {
+    /**
+     * Successful Response
+     */
+    200: StudyStreak;
+};
+
+export type GetStudyStreakResponse = GetStudyStreakResponses[keyof GetStudyStreakResponses];

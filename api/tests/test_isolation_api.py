@@ -212,3 +212,36 @@ async def test_topic_of_another_user_cannot_be_deleted(a: Session, b: Session) -
     # It was deletable: by its own user
     response = await a.send("DELETE", f"{TOPICS}/{topic['id']}")
     assert (response.status_code, response.content) == (204, b"")
+
+
+async def test_study_stats_count_only_own_notes(a: Session, b: Session) -> None:
+    topic = (await a.send("POST", TOPICS, {"title": "Private"})).json()
+    for day in ("2026-03-02", "2026-03-03"):
+        note = {"topic_id": topic["id"], "body": "Private", "note_date": day, "minutes": 30}
+        assert (await a.send("POST", NOTES, note)).status_code == 201
+    # Today: a's current run
+    assert (await a.send("POST", NOTES, {"topic_id": topic["id"], "body": "Now"})).is_success
+    own_topic = (await b.send("POST", TOPICS, {"title": "Own"})).json()
+    mine = {"topic_id": own_topic["id"], "body": "Mine", "note_date": "2026-03-03", "minutes": 5}
+    assert (await b.send("POST", NOTES, mine)).status_code == 201
+    span = "from=2026-03-02&to=2026-03-08"
+
+    response = await b.send("GET", f"/api/study/log?{span}")
+    assert (response.status_code, response.json()) == (
+        200,
+        [{"day": "2026-03-03", "notes": 1, "minutes": 5}],
+    )
+    response = await b.send("GET", f"/api/study/weeks?{span}")
+    assert (response.status_code, response.json()) == (
+        200,
+        [{"week_start": "2026-03-02", "notes": 1, "minutes": 5}],
+    )
+    response = await b.send("GET", "/api/study/streak")
+    assert (response.status_code, response.json()) == (
+        200,
+        {"current_days": 0, "longest_days": 1, "last_day": "2026-03-03"},
+    )
+
+    response = await a.send("GET", f"/api/study/weeks?{span}")
+    assert response.json() == [{"week_start": "2026-03-02", "notes": 2, "minutes": 60}]
+    assert (await a.send("GET", "/api/study/streak")).json()["current_days"] == 1

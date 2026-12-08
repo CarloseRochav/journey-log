@@ -54,7 +54,10 @@ export function StudySidebar() {
         />
         <label htmlFor={checkbox}>Show archived</label>
       </p>
-      <p className="mt-3 text-sm">
+      <p className="mt-3 flex gap-3 text-sm">
+        <Link to="/study/log" className="underline">
+          Log
+        </Link>
         <Link to="/study/trash" className="underline">
           Trash
         </Link>

@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { ArchiveMetricData, ArchiveMetricErrors, ArchiveMetricResponses, ArchiveStudyTopicData, ArchiveStudyTopicErrors, ArchiveStudyTopicResponses, CreateEntryData, CreateEntryErrors, CreateEntryResponses, CreateKpiData, CreateKpiErrors, CreateKpiResponses, CreateLapseData, CreateLapseErrors, CreateLapseResponses, CreateStudyNoteData, CreateStudyNoteErrors, CreateStudyNoteResponses, CreateStudyTopicData, CreateStudyTopicErrors, CreateStudyTopicResponses, CreateTrackerData, CreateTrackerErrors, CreateTrackerResponses, DefineMetricData, DefineMetricErrors, DefineMetricResponses, DeleteEntryData, DeleteEntryErrors, DeleteEntryResponses, DeleteKpiData, DeleteKpiErrors, DeleteKpiResponses, DeleteStudyTopicData, DeleteStudyTopicErrors, DeleteStudyTopicResponses, ExportCsvData, ExportCsvErrors, ExportCsvResponses, ExportJsonData, ExportJsonErrors, ExportJsonResponses, GetEntryData, GetEntryErrors, GetEntryResponses, GetHealthData, GetHealthErrors, GetHealthResponses, GetKpiStatusData, GetKpiStatusErrors, GetKpiStatusResponses, GetMeData, GetMeErrors, GetMeResponses, GetMetricCompareData, GetMetricCompareErrors, GetMetricCompareResponses, GetMetricSeriesData, GetMetricSeriesErrors, GetMetricSeriesResponses, GetMetricStreakData, GetMetricStreakErrors, GetMetricStreakResponses, GetMetricSummaryData, GetMetricSummaryErrors, GetMetricSummaryResponses, GetStudyNoteData, GetStudyNoteErrors, GetStudyNoteResponses, GetTrackerStatusData, GetTrackerStatusErrors, GetTrackerStatusResponses, ListEntriesData, ListEntriesErrors, ListEntriesResponses, ListKpisData, ListKpisErrors, ListKpisResponses, ListLapsesData, ListLapsesErrors, ListLapsesResponses, ListMetricsData, ListMetricsErrors, ListMetricsResponses, ListRunsData, ListRunsErrors, ListRunsResponses, ListStudyNotesData, ListStudyNotesErrors, ListStudyNotesResponses, ListStudyTopicsData, ListStudyTopicsErrors, ListStudyTopicsResponses, ListStudyTrashData, ListStudyTrashErrors, ListStudyTrashResponses, ListTagsData, ListTagsErrors, ListTagsResponses, ListTrackersData, ListTrackersErrors, ListTrackersResponses, LogEntryData, LogEntryErrors, LogEntryResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutErrors, LogoutResponses, MoveStudyTopicData, MoveStudyTopicErrors, MoveStudyTopicResponses, SearchStudyNotesData, SearchStudyNotesErrors, SearchStudyNotesResponses, TrashStudyNoteData, TrashStudyNoteErrors, TrashStudyNoteResponses, UndoLapseData, UndoLapseErrors, UndoLapseResponses, UnvoidLapseData, UnvoidLapseErrors, UnvoidLapseResponses, UpdateEntryData, UpdateEntryErrors, UpdateEntryResponses, UpdateKpiData, UpdateKpiErrors, UpdateKpiResponses, UpdateLapseData, UpdateLapseErrors, UpdateLapseResponses, UpdateMetricData, UpdateMetricErrors, UpdateMetricResponses, UpdateStudyNoteData, UpdateStudyNoteErrors, UpdateStudyNoteResponses, UpdateStudyTopicData, UpdateStudyTopicErrors, UpdateStudyTopicResponses, UpdateTrackerData, UpdateTrackerErrors, UpdateTrackerResponses, VoidLapseData, VoidLapseErrors, VoidLapseResponses } from './types.gen';
+import type { ArchiveMetricData, ArchiveMetricErrors, ArchiveMetricResponses, ArchiveStudyTopicData, ArchiveStudyTopicErrors, ArchiveStudyTopicResponses, CreateEntryData, CreateEntryErrors, CreateEntryResponses, CreateKpiData, CreateKpiErrors, CreateKpiResponses, CreateLapseData, CreateLapseErrors, CreateLapseResponses, CreateStudyNoteData, CreateStudyNoteErrors, CreateStudyNoteResponses, CreateStudyTopicData, CreateStudyTopicErrors, CreateStudyTopicResponses, CreateTrackerData, CreateTrackerErrors, CreateTrackerResponses, DefineMetricData, DefineMetricErrors, DefineMetricResponses, DeleteEntryData, DeleteEntryErrors, DeleteEntryResponses, DeleteKpiData, DeleteKpiErrors, DeleteKpiResponses, DeleteStudyTopicData, DeleteStudyTopicErrors, DeleteStudyTopicResponses, ExportCsvData, ExportCsvErrors, ExportCsvResponses, ExportJsonData, ExportJsonErrors, ExportJsonResponses, GetEntryData, GetEntryErrors, GetEntryResponses, GetHealthData, GetHealthErrors, GetHealthResponses, GetKpiStatusData, GetKpiStatusErrors, GetKpiStatusResponses, GetMeData, GetMeErrors, GetMeResponses, GetMetricCompareData, GetMetricCompareErrors, GetMetricCompareResponses, GetMetricSeriesData, GetMetricSeriesErrors, GetMetricSeriesResponses, GetMetricStreakData, GetMetricStreakErrors, GetMetricStreakResponses, GetMetricSummaryData, GetMetricSummaryErrors, GetMetricSummaryResponses, GetStudyLogData, GetStudyLogErrors, GetStudyLogResponses, GetStudyNoteData, GetStudyNoteErrors, GetStudyNoteResponses, GetStudyStreakData, GetStudyStreakErrors, GetStudyStreakResponses, GetStudyWeekTotalsData, GetStudyWeekTotalsErrors, GetStudyWeekTotalsResponses, GetTrackerStatusData, GetTrackerStatusErrors, GetTrackerStatusResponses, ListEntriesData, ListEntriesErrors, ListEntriesResponses, ListKpisData, ListKpisErrors, ListKpisResponses, ListLapsesData, ListLapsesErrors, ListLapsesResponses, ListMetricsData, ListMetricsErrors, ListMetricsResponses, ListRunsData, ListRunsErrors, ListRunsResponses, ListStudyNotesData, ListStudyNotesErrors, ListStudyNotesResponses, ListStudyTopicsData, ListStudyTopicsErrors, ListStudyTopicsResponses, ListStudyTrashData, ListStudyTrashErrors, ListStudyTrashResponses, ListTagsData, ListTagsErrors, ListTagsResponses, ListTrackersData, ListTrackersErrors, ListTrackersResponses, LogEntryData, LogEntryErrors, LogEntryResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutErrors, LogoutResponses, MoveStudyTopicData, MoveStudyTopicErrors, MoveStudyTopicResponses, SearchStudyNotesData, SearchStudyNotesErrors, SearchStudyNotesResponses, TrashStudyNoteData, TrashStudyNoteErrors, TrashStudyNoteResponses, UndoLapseData, UndoLapseErrors, UndoLapseResponses, UnvoidLapseData, UnvoidLapseErrors, UnvoidLapseResponses, UpdateEntryData, UpdateEntryErrors, UpdateEntryResponses, UpdateKpiData, UpdateKpiErrors, UpdateKpiResponses, UpdateLapseData, UpdateLapseErrors, UpdateLapseResponses, UpdateMetricData, UpdateMetricErrors, UpdateMetricResponses, UpdateStudyNoteData, UpdateStudyNoteErrors, UpdateStudyNoteResponses, UpdateStudyTopicData, UpdateStudyTopicErrors, UpdateStudyTopicResponses, UpdateTrackerData, UpdateTrackerErrors, UpdateTrackerResponses, VoidLapseData, VoidLapseErrors, VoidLapseResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -747,5 +747,52 @@ export const listStudyTrash = <ThrowOnError extends boolean = false>(options?: O
             type: 'apiKey'
         }],
     url: '/api/study/trash',
+    ...options
+});
+
+/**
+ * Get Study Log
+ *
+ * Days of the range with a live note, newest first: notes and minutes.
+ *
+ * The range spans at most 1827 days.
+ */
+export const getStudyLog = <ThrowOnError extends boolean = false>(options: Options<GetStudyLogData, ThrowOnError>): RequestResult<GetStudyLogResponses, GetStudyLogErrors, ThrowOnError> => (options.client ?? client).get<GetStudyLogResponses, GetStudyLogErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'journey_session',
+            type: 'apiKey'
+        }],
+    url: '/api/study/log',
+    ...options
+});
+
+/**
+ * Get Study Week Totals
+ *
+ * Notes and minutes per week (from Monday) the range touches, empty weeks included.
+ */
+export const getStudyWeekTotals = <ThrowOnError extends boolean = false>(options: Options<GetStudyWeekTotalsData, ThrowOnError>): RequestResult<GetStudyWeekTotalsResponses, GetStudyWeekTotalsErrors, ThrowOnError> => (options.client ?? client).get<GetStudyWeekTotalsResponses, GetStudyWeekTotalsErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'journey_session',
+            type: 'apiKey'
+        }],
+    url: '/api/study/weeks',
+    ...options
+});
+
+/**
+ * Get Study Streak
+ *
+ * Learning days in a row: current (ending today or yesterday) and longest.
+ */
+export const getStudyStreak = <ThrowOnError extends boolean = false>(options?: Options<GetStudyStreakData, ThrowOnError>): RequestResult<GetStudyStreakResponses, GetStudyStreakErrors, ThrowOnError> => (options?.client ?? client).get<GetStudyStreakResponses, GetStudyStreakErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'journey_session',
+            type: 'apiKey'
+        }],
+    url: '/api/study/streak',
     ...options
 });
