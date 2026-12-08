@@ -11,6 +11,7 @@ The host has only Docker, just, git, gh and python3. Project tools run in the `d
 - `just create-user <email> [--timezone <name>]` | `just set-password <email>`: password typed, or on stdin
 - `just backup [nightly|pre-migration]` | `just restore-test <file>` | `just release-migrate` | `just db-checks` | `just restore <file>`: spec 06, docs/RECOVERY.md. Test them with `bash .github/scripts/backup-test.sh`
 - `just seed-local <email>` applies the personal seed file. Only its owner runs it, never an agent
+- `just export-notes <email> [dir]`: study notes as Markdown into the gitignored `exports/<dir>` (default `notes`)
 - `just gen-client` after changing a route or Pydantic model; commit its output. `just check` fails while it is out of date
 - Route function names are unique: they name the client's functions
 - Single test: `DEV_UID=$(id -u) docker compose run --rm dev uv run --project api pytest api/tests/path.py::test_name`

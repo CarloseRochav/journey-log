@@ -114,6 +114,11 @@ describe("DataPage", () => {
   it.each([
     ["Download JSON", "journey-log-2026-12-01.json", "application/json"],
     ["Download CSV (zip)", "journey-log-2026-12-01.zip", "application/zip"],
+    [
+      "Download notes (Markdown zip)",
+      "journey-log-notes-2026-12-01.zip",
+      "application/zip",
+    ],
   ])("%s saves the file with the API's name", async (label, name, type) => {
     stubApi(() => file(name, type));
     const saves = spySaves();

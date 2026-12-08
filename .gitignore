@@ -9,6 +9,9 @@ api/seeds/local/
 # Encrypted dumps (just backup); they hold the journal
 backups/
 
+# Markdown exports (just export-notes); they hold the notes
+exports/
+
 # Local reports and guides, never published
 reports/
 

@@ -2958,6 +2958,31 @@ export type ExportCsvResponses = {
 
 export type ExportCsvResponse = ExportCsvResponses[keyof ExportCsvResponses];
 
+export type ExportNotesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/export/notes';
+};
+
+export type ExportNotesErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+};
+
+export type ExportNotesError = ExportNotesErrors[keyof ExportNotesErrors];
+
+export type ExportNotesResponses = {
+    /**
+     * A zip of the live study notes as Markdown, one folder per topic
+     */
+    200: Blob | File;
+};
+
+export type ExportNotesResponse = ExportNotesResponses[keyof ExportNotesResponses];
+
 export type ListStudyTopicsData = {
     body?: never;
     path?: never;

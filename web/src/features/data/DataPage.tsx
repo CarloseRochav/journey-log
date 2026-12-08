@@ -1,10 +1,10 @@
 import { useMutation } from "@tanstack/react-query";
 
-import { exportCsv, exportJson } from "../../client/sdk.gen";
+import { exportCsv, exportJson, exportNotes } from "../../client/sdk.gen";
 import { fetchWithTimeout, isNotAuthenticated } from "../../lib/api";
 import { EXPORT_TIMEOUT_MS, filenameFrom, saveBlob } from "../../lib/download";
 
-/** Options of both exports: a blob, so an error is thrown and never saved as a file. */
+/** Options of every export: a blob, so an error is thrown and never saved as a file. */
 function options() {
   return {
     parseAs: "blob",
@@ -24,8 +24,8 @@ export function DataPage() {
     <>
       <h1 className="text-2xl font-semibold">Your data</h1>
       <p className="mt-2 text-muted">
-        Download everything you have logged: entries, metrics, trackers, lapses
-        and KPIs, archived and voided ones too.
+        Download everything you have logged: entries, metrics, trackers, lapses,
+        KPIs and study notes, archived, voided and trashed ones too.
       </p>
       <div className="mt-6 flex flex-col gap-6">
         <Download
@@ -42,6 +42,14 @@ export function DataPage() {
           run={async () => {
             const { data, response } = await exportCsv(options());
             save(data, filenameFrom(response, "journey-log.zip"));
+          }}
+        />
+        <Download
+          label="Download notes (Markdown zip)"
+          description="Your study notes as Markdown files, one folder per topic, readable without the app. Notes in the trash are only in the JSON."
+          run={async () => {
+            const { data, response } = await exportNotes(options());
+            save(data, filenameFrom(response, "journey-log-notes.zip"));
           }}
         />
       </div>
