@@ -268,3 +268,28 @@ def test_a_write_error_names_no_note(
 
     err = capsys.readouterr().err
     assert err == "journey: cannot write the export: No space left on device\n"
+
+
+def test_write_tree_refuses_a_file_leaving_the_folder(tmp_path: Path) -> None:
+    target = tmp_path / "notes"
+
+    with pytest.raises(tree.UnsafePathError):
+        tree.write_tree(target, [(PurePosixPath("../out.md"), b"x")])
+
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_an_unsafe_file_name_is_one_line_naming_no_note(
+    data: Data, root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def unsafe(document: object) -> list[tuple[PurePosixPath, bytes]]:
+        return [(PurePosixPath("../2026-03-01-secret-title.md"), b"x")]
+
+    monkeypatch.setattr(cli.notes, "note_files", unsafe)
+
+    assert export(data.user.email, "notes", root) == 1
+
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert err == "journey: cannot write the export: a note's file name would leave the folder\n"
+    assert list(root.iterdir()) == []

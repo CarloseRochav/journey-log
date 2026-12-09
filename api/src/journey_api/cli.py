@@ -180,6 +180,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             apply_seed(args.email, args.file)
     except (CommandError, seed_local.SeedError) as error:
         message = str(error)
+    except tree.UnsafePathError:
+        # Nothing written: the check comes before the file, and the name stays out of the message
+        message = "cannot write the export: a note's file name would leave the folder"
     except (InvalidSchemaName, UndefinedFunction):
         message = "the database is not up to date; run: just migrate"
     except psycopg.Error as error:

@@ -13,6 +13,8 @@ from collections.abc import Mapping, Sequence
 from pathlib import PurePosixPath
 from typing import cast
 
+from journey_api.export.tree import UnsafePathError
+
 SLUG_MAX_LENGTH = 60
 SHORT_ID_LENGTH = 8
 # Not the current time: the same notes give the same bytes
@@ -23,10 +25,6 @@ ZIP_TIME = (1980, 1, 1, 0, 0, 0)
 YAML_UNSAFE = re.compile(r"[\x7f-\x9f\u2028\u2029\ufeff\ufffe\uffff]")
 
 type Row = Mapping[str, object]
-
-
-class UnsafePathError(RuntimeError):
-    """A file name that could leave the export's root. Never written."""
 
 
 def slug(text: str) -> str:

@@ -7,6 +7,10 @@ from collections.abc import Sequence
 from pathlib import Path, PurePosixPath
 
 
+class UnsafePathError(RuntimeError):
+    """A file name that could leave the export's root. Never written."""
+
+
 def write_file(path: Path, content: bytes) -> None:
     # x: the temporary folder is new, so a file already there is a mistake
     with path.open("xb") as file:
@@ -40,7 +44,7 @@ def write_tree(target: Path, files: Sequence[tuple[PurePosixPath, bytes]]) -> No
         for path, content in files:
             destination = temporary.joinpath(*path.parts)
             if not destination.resolve().is_relative_to(temporary.resolve()):
-                raise ValueError("a file would leave the folder")
+                raise UnsafePathError("a file would leave the folder")
             destination.parent.mkdir(parents=True, exist_ok=True)
             write_file(destination, content)
     except BaseException:
