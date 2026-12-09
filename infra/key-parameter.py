@@ -2,7 +2,7 @@
 
   vault-get JOURNEY_LOGIN_IP_KEY | python3 infra/key-parameter.py
 
-Read by az through a pipe (--parameters @<(...)): the key is never an argument or a file.
+Written to a file in /dev/shm that az reads (with_key in infra/README.md): never an argument.
 """
 
 import json

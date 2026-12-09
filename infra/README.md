@@ -321,21 +321,25 @@ In a terminal of your own, with the vault open:
 openssl rand -base64 48 | vault-add JOURNEY_LOGIN_IP_KEY
 tag=$(az containerapp show -g rg-journey -n api \
   --query 'properties.template.containers[0].image' -o tsv); tag=${tag##*:}
-# The key as a parameters file on a pipe: never on a command line or on disk.
-# python3, not jq: the host has no jq
-az deployment group what-if --resource-group rg-journey --template-file infra/main.bicep \
-  --parameters imageTag="$tag" \
-  --parameters @<(vault-get JOURNEY_LOGIN_IP_KEY | python3 infra/key-parameter.py)
+# Runs az with the key in a parameters file in RAM (/dev/shm), readable only by you and removed
+# when az ends: never an argument. az reads @file only from a regular file, not from <(...)
+with_key() (
+  set -eo pipefail; umask 077
+  f=$(mktemp -p /dev/shm); trap 'rm -f "$f"' EXIT
+  vault-get JOURNEY_LOGIN_IP_KEY | python3 infra/key-parameter.py >"$f"
+  "$@" --parameters @"$f"
+)
+with_key az deployment group what-if --resource-group rg-journey \
+  --template-file infra/main.bicep --parameters imageTag="$tag"
 # Expected: api gains the secret login-ip-key, JOURNEY_LOGIN_IP_KEY and
 # JOURNEY_REQUIRE_CLIENT_IP; web gains API_REAL_IP_FROM. az prompts for the Neon URL as before
-az deployment group create --resource-group rg-journey --template-file infra/main.bicep \
-  --parameters imageTag="$tag" \
-  --parameters @<(vault-get JOURNEY_LOGIN_IP_KEY | python3 infra/key-parameter.py) \
+with_key az deployment group create --resource-group rg-journey \
+  --template-file infra/main.bicep --parameters imageTag="$tag" \
   --query properties.outputs.url.value -o tsv
 ```
 
 A new key only starts the counts afresh: rotate it the same way whenever you like. Later deploys
-of `main.bicep` (section 2) pass the same `--parameters @<(…)` line.
+of `main.bicep` (section 2) run through the same `with_key`.
 
 After the merge's deploy, check that the address counted is your phone's (spec 06, slice 04),
 with no address in any log. On the phone, over mobile data, look up its public address, then
