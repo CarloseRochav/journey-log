@@ -47,6 +47,17 @@ seed-local email:
         --volume "$PWD/api/seeds/local:/seeds:ro" migrate \
         journey seed-local "$1" /seeds/personal.toml
 
+# Write a user's study notes as Markdown into exports/<dir> (default notes), swapped in whole: <email> [dir]
+[no-exit-message]
+[positional-arguments]
+export-notes email dir="notes":
+    @case "$2" in ""|/*|..|../*|*/..|*/../*|.|./*|*/.|*/./*) \
+    echo "export-notes: the folder must be a path inside exports/" >&2; exit 1;; esac; \
+    mkdir -p exports; \
+    docker compose run --build --quiet-build --rm -T --user "$(id -u):$(id -g)" \
+        --volume "$PWD/exports:/exports" migrate \
+        journey export-notes "$1" "$2" --root /exports
+
 # Dump the database encrypted into backups/<prefix>/ (spec 06); uploads when JOURNEY_BACKUP_BLOB_URL is set
 backup prefix="nightly":
     #!/usr/bin/env bash

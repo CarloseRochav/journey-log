@@ -5,11 +5,13 @@ import zipfile
 from collections.abc import Iterator
 from datetime import date, datetime, timedelta
 from decimal import Decimal
+from typing import Any, cast
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 import psycopg
 import pytest
+import yaml
 from httpx import AsyncClient, Response
 
 from conftest import Session, Tenants, as_cookie, create_user, new_token
@@ -51,7 +53,7 @@ def as_dicts(content: bytes) -> list[dict[str, str]]:
     return [dict(zip(header, row, strict=True)) for row in rows]
 
 
-@pytest.mark.parametrize("path", ["/api/export/json", "/api/export/csv"])
+@pytest.mark.parametrize("path", ["/api/export/json", "/api/export/csv", "/api/export/notes"])
 async def test_needs_a_session(client: AsyncClient, path: str) -> None:
     response = await client.get(path)
 
@@ -169,3 +171,89 @@ def test_numbers_and_other_values_are_not_escaped() -> None:
     assert cell(False) == "false"
     assert cell("plain") == "plain"
     assert cell(["-x"]) == '["-x"]'  # starts with [, not a formula
+
+
+def study_notes(document: dict[str, object]) -> dict[str, dict[str, Any]]:
+    rows = cast(list[dict[str, Any]], document["study_notes"])
+    return {row["id"]: row for row in rows}
+
+
+def note_parts(content: bytes) -> tuple[dict[str, Any], bytes]:
+    """The parsed front matter and the body after the closing ---."""
+    assert content.startswith(b"---\n")
+    end = content.index(b"\n---\n", 3)
+    front = yaml.safe_load(content[4 : end + 1].decode("utf-8"))
+    assert isinstance(front, dict)
+    return cast(dict[str, Any], front), content[end + 5 :]
+
+
+async def test_notes_zip_follows_the_topic_paths(tenants: Tenants, a: Session, data: Data) -> None:
+    fill(tenants, tenants.b, "of_b", DAY)
+
+    response = await a.send("GET", "/api/export/notes")
+
+    assert response.status_code == 200, response.text
+    assert response.headers["content-type"] == "application/zip"
+    by_id = study_notes(parse(export_text(tenants, data.user)))
+    archived_date = by_id[str(data.archived_note)]["note_date"]
+    note_path = f"topic-of-a/{DAY.isoformat()}-note-of-a-{str(data.note)[:8]}.md"
+    archived_path = (
+        f"topic-of-a/subtopic-of-a/{archived_date}-note-{str(data.archived_note)[:8]}.md"
+    )
+    contents = files(response)
+    # Only a's live notes: not the trashed one, nothing of b
+    assert set(contents) == {note_path, archived_path}
+
+    front, body = note_parts(contents[note_path])
+    note = by_id[str(data.note)]
+    assert front == {
+        "title": "Note of_a",
+        "date": DAY.isoformat(),
+        "topic": ["Topic of_a"],
+        "minutes": 25,
+        "source": {"label": "Source of_a", "url": "https://example.com/notes"},
+        "created": note["created_at"],
+        "updated": note["updated_at"],
+    }
+    assert body == f"{TRICKY_BODY} note of_a".encode()
+    archived_front, archived_body = note_parts(contents[archived_path])
+    assert archived_front["topic"] == ["Topic of_a", "Subtopic of_a"]
+    assert archived_front["title"] is None
+    assert archived_body == b"Archived note of_a"
+
+
+async def test_trashed_note_is_in_the_json_not_in_the_notes_zip(a: Session, data: Data) -> None:
+    contents = files(await a.send("GET", "/api/export/notes"))
+    json_response = await a.send("GET", "/api/export/json")
+
+    trashed = study_notes(parse(json_response.text))[str(data.trashed_note)]
+    assert trashed["deleted_at"] is not None
+    short = str(data.trashed_note)[:8]
+    assert [name for name in contents if short in name] == []
+    assert all(b"Trashed note" not in content for content in contents.values())
+
+
+async def test_notes_of_another_user_never_appear(tenants: Tenants, b: Session, data: Data) -> None:
+    response = await b.send("GET", "/api/export/notes")
+
+    assert response.status_code == 200, response.text
+    assert files(response) == {}
+    assert str(data.note)[:8].encode() not in response.content
+
+
+async def test_notes_download_headers(client: AsyncClient, far_east: Tenants) -> None:
+    session = Session(client, as_cookie(new_token(far_east, far_east.a)))
+
+    before = datetime.now(ZoneInfo(FAR_EAST)).date()
+    response = await session.send("GET", "/api/export/notes")
+    after = datetime.now(ZoneInfo(FAR_EAST)).date()
+
+    assert response.status_code == 200, response.text
+    assert response.headers["content-type"] == "application/zip"
+    assert response.headers["cache-control"] == "no-store"
+    match = re.fullmatch(
+        r'attachment; filename="journey-log-notes-(\d{4}-\d{2}-\d{2})\.zip"',
+        response.headers["content-disposition"],
+    )
+    assert match is not None
+    assert date.fromisoformat(match[1]) in {before, after}

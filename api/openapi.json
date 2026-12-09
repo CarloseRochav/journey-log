@@ -2713,6 +2713,43 @@
         ]
       }
     },
+    "/api/export/notes": {
+      "get": {
+        "tags": [
+          "export"
+        ],
+        "summary": "Export Notes",
+        "operationId": "export_notes",
+        "responses": {
+          "200": {
+            "description": "A zip of the live study notes as Markdown, one folder per topic",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "There is no session, or it has ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotAuthenticated"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ]
+      }
+    },
     "/api/study/topics": {
       "get": {
         "tags": [

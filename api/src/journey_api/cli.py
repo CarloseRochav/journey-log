@@ -5,7 +5,7 @@ import getpass
 import re
 import sys
 from collections.abc import Sequence
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import psycopg
 from psycopg.errors import (
@@ -20,6 +20,7 @@ from journey_api import seed_local
 from journey_api.auth.passwords import hash_password, password_problem
 from journey_api.auth.schemas import EMAIL_MAX_LENGTH
 from journey_api.config import load_owner_settings
+from journey_api.export import formats, notes, tree
 
 
 class CommandError(Exception):
@@ -107,6 +108,40 @@ def apply_seed(email: str, path: Path) -> None:
     print(f"Applied the seed file to {email}")
 
 
+def export_target(root: Path, folder: str) -> Path:
+    """A folder strictly inside root, given relative to it."""
+    relative = PurePosixPath(folder)
+    if relative.is_absolute() or not relative.parts or ".." in relative.parts:
+        raise CommandError(f"the folder must be a path inside {root}: {folder!r}")
+    target = root.resolve() / relative
+    # A link inside root that points out of it
+    if not target.resolve().is_relative_to(root.resolve()):
+        raise CommandError(f"the folder must be a path inside {root}: {folder!r}")
+    return target
+
+
+def export_notes(email: str, folder: str, root: Path) -> None:
+    target = export_target(root, folder)
+    with connect() as conn, conn.transaction():
+        row = conn.execute(
+            "SELECT id, timezone FROM app.user_get_by_email(%s)", (email,)
+        ).fetchone()
+        if row is None:
+            raise CommandError(f"no user has the email {email}")
+        user_id, timezone = row
+        # As the API acts as a user: their rows, and their today
+        conn.execute(
+            "SELECT set_config('app.user_id', %s, true), set_config('TimeZone', %s, true)",
+            (str(user_id), timezone),
+        )
+        export = conn.execute("SELECT app.export_user_data()::text").fetchone()
+    if export is None:
+        raise CommandError("app.export_user_data returned no row")
+    files = notes.note_files(formats.parse(export[0]))
+    tree.write_tree(target, files)
+    print(f"Wrote {len(files)} notes to {target}")
+
+
 def parse(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="journey")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -123,6 +158,11 @@ def parse(argv: Sequence[str] | None) -> argparse.Namespace:
     seed.add_argument("email")
     seed.add_argument("file", type=Path)
 
+    export = commands.add_parser("export-notes", help="write a user's study notes as Markdown")
+    export.add_argument("email")
+    export.add_argument("folder", help="relative to the root, replaced whole")
+    export.add_argument("--root", type=Path, default=Path("/exports"))
+
     return parser.parse_args(argv)
 
 
@@ -134,15 +174,23 @@ def main(argv: Sequence[str] | None = None) -> int:
             create_user(args.email, args.timezone)
         elif args.command == "set-password":
             set_password(args.email)
+        elif args.command == "export-notes":
+            export_notes(args.email, args.folder, args.root)
         else:
             apply_seed(args.email, args.file)
     except (CommandError, seed_local.SeedError) as error:
         message = str(error)
+    except tree.UnsafePathError:
+        # Nothing written: the check comes before the file, and the name stays out of the message
+        message = "cannot write the export: a note's file name would leave the folder"
     except (InvalidSchemaName, UndefinedFunction):
         message = "the database is not up to date; run: just migrate"
     except psycopg.Error as error:
         # Only the first part: the detail can quote the row, with its password hash
         message = error.diag.message_primary or "the connection to the database was lost"
+    except OSError as error:
+        # Writing the export: only the reason. The file name would be a note's date and title
+        message = f"cannot write the export: {error.strerror or 'input/output error'}"
     except KeyboardInterrupt:
         print(file=sys.stderr)
         return 130

@@ -20,7 +20,9 @@ dev = [
     "pyright",
     "pytest",
     "pytest-asyncio",
+    "pyyaml",
     "ruff",
+    "types-pyyaml",
 ]
 
 [build-system]
