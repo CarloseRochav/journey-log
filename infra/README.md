@@ -305,3 +305,49 @@ SELECT extname, extnamespace::regnamespace FROM pg_extension WHERE extname = 'un
 
 Without it the deploy stops at the migration with "the unaccent extension is missing", after
 the backup and before any change.
+
+## Login limit per IP (phase 6, slice 04)
+
+The API keys login failures per client address with an HMAC whose key only it holds
+(`JOURNEY_LOGIN_IP_KEY`), and refuses to start without one. **Before merging** the PR that adds
+it (main deploys on its own), make the key and deploy `main.bicep` once with it, keeping the
+images that run now: an older image ignores the new settings, so this order is safe, and the
+other one is not. From then on, `deploy.yml` refuses to update the apps if their settings lack
+the key.
+
+In a terminal of your own, with the vault open:
+
+```bash
+openssl rand -base64 48 | vault-add JOURNEY_LOGIN_IP_KEY
+tag=$(az containerapp show -g rg-journey -n api \
+  --query 'properties.template.containers[0].image' -o tsv); tag=${tag##*:}
+# The key as a parameters file on a pipe: never on a command line or on disk
+az deployment group what-if --resource-group rg-journey --template-file infra/main.bicep \
+  --parameters imageTag="$tag" \
+  --parameters @<(vault-get JOURNEY_LOGIN_IP_KEY | jq -R '{loginIpKey: {value: .}}')
+# Expected: api gains the secret login-ip-key, JOURNEY_LOGIN_IP_KEY and
+# JOURNEY_REQUIRE_CLIENT_IP; web gains API_REAL_IP_FROM. az prompts for the Neon URL as before
+az deployment group create --resource-group rg-journey --template-file infra/main.bicep \
+  --parameters imageTag="$tag" \
+  --parameters @<(vault-get JOURNEY_LOGIN_IP_KEY | jq -R '{loginIpKey: {value: .}}') \
+  --query properties.outputs.url.value -o tsv
+```
+
+A new key only starts the counts afresh: rotate it the same way whenever you like. Later deploys
+of `main.bicep` (section 2) pass the same `--parameters @<(…)` line.
+
+After the merge's deploy, check that the address counted is your phone's (spec 06, slice 04),
+with no address in any log. On the phone, over mobile data, look up its public address, then
+fail one login for an email of no account. On your computer, from the repository:
+
+```bash
+phone=<the phone's address>
+vault-get JOURNEY_LOGIN_IP_KEY | PYTHONPATH=api/src python3 -c '
+import sys
+from journey_api.auth.client_ip import client_ip_bucket, client_ip_hash
+print(client_ip_hash(client_ip_bucket(sys.argv[1]), sys.stdin.read().strip().encode()).hex())
+' "$phone"
+```
+
+In Neon's SQL Editor, as the owner, `SELECT encode(ip_hash, 'hex') FROM app.login_ip_attempts;`
+lists that hash. (An IPv6 address counts as its /64, which the script applies too.)

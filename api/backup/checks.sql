@@ -21,7 +21,7 @@ WITH
 SELECT 'tables_without_isolation' AS rule, c.relname::text AS object
 FROM app_tables c
 WHERE c.relkind IN ('r', 'p', 'm', 'f')
-  AND c.relname NOT IN ('users', 'sessions', 'login_attempts')
+  AND c.relname NOT IN ('users', 'sessions', 'login_attempts', 'login_ip_attempts')
   AND NOT (
     c.relrowsecurity AND c.relforcerowsecurity
     AND (SELECT count(*) FROM pg_policy p WHERE p.polrelid = c.oid) = 1

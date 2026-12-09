@@ -90,6 +90,7 @@ Metrics are rows, not columns: you define a metric once, then log numeric values
 | `users` | id, email, password\_hash, timezone (IANA name, e.g. `Etc/UTC`) | One row today; keeps the door open |
 | `sessions` | id, user\_id, token\_hash, expires\_at, last\_seen\_at | Login sessions; logout = delete row |
 | `login_attempts` | email\_hash, failed\_at (the last 5), expires\_at | Login rate limit, per email |
+| `login_ip_attempts` | ip\_hash (HMAC, keyed by the API), failed\_at (the last 20), expires\_at | Login rate limit, per client address (phase 6) |
 | `entries` | id, user\_id, entry\_date (`date`, one entry per user and date), title, body (markdown), created\_at, updated\_at | The journal itself |
 | `tags`, `entry_tags` | name / (entry\_id, tag\_id) | Free grouping: work, health, study |
 | `metric_definitions` | id, user\_id, key, name, unit, kind (`number`, `integer`, `boolean`, `scale`, `duration`), min, max, default\_agg, archived, show\_on\_dashboard | What you track |
@@ -293,7 +294,7 @@ async def get_conn(pool: PoolDep, user: CurrentUser) -> AsyncIterator[AsyncConne
 DbConn = Annotated[AsyncConnection, Depends(get_conn, scope="function")]
 ```
 
-**Rules:** `users`, `sessions` and `login_attempts` stay outside tenant RLS, because login must count the attempt and look a user up before any tenant is known; only the auth functions, `export_user_data` (the current user's time zone) and the owner-only `user_set_timezone` touch them. `journey_owner` must not be a superuser or have `BYPASSRLS` (check `SELECT rolbypassrls FROM pg_roles` locally and on Neon). Signup stays a CLI command; a public `POST /auth/register` can be added later behind an env flag.
+**Rules:** `users`, `sessions`, `login_attempts` and `login_ip_attempts` stay outside tenant RLS, because login must count the attempt and look a user up before any tenant is known; only the auth functions, `export_user_data` (the current user's time zone) and the owner-only `user_set_timezone` touch them. `journey_owner` must not be a superuser or have `BYPASSRLS` (check `SELECT rolbypassrls FROM pg_roles` locally and on Neon). Signup stays a CLI command; a public `POST /auth/register` can be added later behind an env flag.
 
 ## Repository layout and local Docker
 
@@ -484,7 +485,7 @@ Python 3.13 API (FastAPI, psycopg 3, Pydantic), Postgres 17, React + TanStack. P
 | Hook · PreToolUse `Edit\|Write` | Script exits 2 for `web/src/client/**` or a merged migration | Blocks the edit before it happens |
 | Hook · Stop | Runs `just check`; blocks the turn from ending while it fails | The agent cannot declare "done" on red tests |
 
-Add one SQL test that makes the RLS rule enforceable: it lists tables in schema `app` where `relrowsecurity` or `relforcerowsecurity` is false (excluding `users`, `sessions`, `login_attempts`) and fails if any exist. A forgotten policy then breaks `just check`, so the Stop hook catches it.
+Add one SQL test that makes the RLS rule enforceable: it lists tables in schema `app` where `relrowsecurity` or `relforcerowsecurity` is false (excluding `users`, `sessions`, `login_attempts`, `login_ip_attempts`) and fails if any exist. A forgotten policy then breaks `just check`, so the Stop hook catches it.
 
 ### Subagents
 
@@ -552,7 +553,7 @@ The Consumption plan's monthly free grant per subscription is 180,000 vCPU-secon
 - **Backups.** The first slice of phase 6, before any real data reaches production ([spec 06](specs/06-production.md)): a nightly gpg-encrypted plain-SQL `pg_dump` by `journey_backup` to private Blob storage (kept 8 days nightly, 35 weekly, 400 monthly), restore-tested every night by `just restore-test`; `just release-migrate` backs up before every production migration and stops if the backup fails. The JSON/CSV export of phase 5 is a second, portable copy, not a way back: nothing imports it.
 - **Backups of study notes (phase 7).** The nightly dump covers the study tables once `journey_backup` can read them, and the restore test checks them. The trash keeps a deleted note for 30 days, which covers a mistake made between two dumps. The JSON and Markdown exports are the portable copy, pulled monthly. Changing any of these numbers needs your approval.
 - **Check on Neon before phase 6:** a role with `BYPASSRLS` and `pg_read_all_data` can be created for `journey_backup`, and the `unaccent` extension is available for phase 7's search.
-- **Login hardening.** Rate-limit `/auth/login` (phase 5: count failures per email in a table, lock for 15 min after 5; phase 6: per IP) and set cookies `HttpOnly; Secure; SameSite=Lax`.
+- **Login hardening.** Rate-limit `/auth/login` (phase 5: count failures per email in a table, lock for 15 min after 5; phase 6: 20 per client address in 15 min, from the entry Azure's ingress appends to `X-Forwarded-For`) and set cookies `HttpOnly; Secure; SameSite=Lax`.
 - **Decided:** day one starts with the seeded starter metrics (Data model section); adjust after the first weeks of real use.
 - **Decided:** the default `*.azurecontainerapps.io` URL, no custom domain (spec 06).
 

@@ -1471,6 +1471,16 @@ export type TrashedNote = {
 };
 
 /**
+ * Unavailable
+ */
+export type Unavailable = {
+    /**
+     * Detail
+     */
+    detail: 'unavailable';
+};
+
+/**
  * UndoExpired
  */
 export type UndoExpired = {
@@ -1596,13 +1606,17 @@ export type LoginData = {
 
 export type LoginErrors = {
     /**
-     * Unknown email, wrong password or locked email
+     * Unknown email, wrong password, locked email or locked address
      */
     401: InvalidCredentials;
     /**
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * No client address where one is required: nginx did not send it
+     */
+    503: Unavailable;
 };
 
 export type LoginError = LoginErrors[keyof LoginErrors];

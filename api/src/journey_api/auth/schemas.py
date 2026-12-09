@@ -23,6 +23,10 @@ class InvalidCredentials(BaseModel):
     detail: Literal["invalid_credentials"]
 
 
+class Unavailable(BaseModel):
+    detail: Literal["unavailable"]
+
+
 class NotAuthenticated(BaseModel):
     detail: Literal["not_authenticated"]
 

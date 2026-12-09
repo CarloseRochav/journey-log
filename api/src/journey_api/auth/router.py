@@ -1,5 +1,8 @@
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 
+from journey_api.auth.client_ip import client_ip_bucket, client_ip_hash
 from journey_api.auth.deps import (
     COOKIE_NAME,
     CurrentUser,
@@ -7,7 +10,13 @@ from journey_api.auth.deps import (
     SessionToken,
     current_user,
 )
-from journey_api.auth.schemas import NOT_AUTHENTICATED, Credentials, InvalidCredentials, UserOut
+from journey_api.auth.schemas import (
+    NOT_AUTHENTICATED,
+    Credentials,
+    InvalidCredentials,
+    Unavailable,
+    UserOut,
+)
 from journey_api.auth.service import log_in, log_out
 from journey_api.config import SettingsDep
 from journey_api.db import PoolDep
@@ -15,6 +24,12 @@ from journey_api.request_log import set_log_user
 
 # The most that browsers keep; the server decides when the session ends
 COOKIE_MAX_AGE = 400 * 24 * 60 * 60
+
+# Set by nginx from the address Container Apps' ingress saw, replacing what the client sent.
+# X-Forwarded-For is never read: a client writes what it likes there
+CLIENT_IP_HEADER = "X-Client-IP"
+
+logger = logging.getLogger(__name__)
 
 public_router = APIRouter(prefix="/api/auth", tags=["auth"])
 router = APIRouter(
@@ -30,8 +45,12 @@ router = APIRouter(
     responses={
         status.HTTP_401_UNAUTHORIZED: {
             "model": InvalidCredentials,
-            "description": "Unknown email, wrong password or locked email",
-        }
+            "description": "Unknown email, wrong password, locked email or locked address",
+        },
+        status.HTTP_503_SERVICE_UNAVAILABLE: {
+            "model": Unavailable,
+            "description": "No client address where one is required: nginx did not send it",
+        },
     },
 )
 async def login(
@@ -41,7 +60,14 @@ async def login(
     request: Request,
     response: Response,
 ) -> UserOut:
-    result = await log_in(pool, credentials.email, credentials.password)
+    bucket = client_ip_bucket(request.headers.get(CLIENT_IP_HEADER))
+    if bucket is None and settings.require_client_ip:
+        # Refused, so that a change to nginx cannot switch the limit off unseen
+        logger.error("client_ip_missing", extra={"event": "client_ip_missing"})
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "unavailable")
+    key = settings.login_ip_key.get_secret_value().encode()
+    ip_hash = None if bucket is None else client_ip_hash(bucket, key)
+    result = await log_in(pool, credentials.email, credentials.password, ip_hash)
     if result is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid_credentials")
     user, token = result

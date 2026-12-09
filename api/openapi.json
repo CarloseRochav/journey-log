@@ -65,11 +65,21 @@
             }
           },
           "401": {
-            "description": "Unknown email, wrong password or locked email",
+            "description": "Unknown email, wrong password, locked email or locked address",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/InvalidCredentials"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No client address where one is required: nginx did not send it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Unavailable"
                 }
               }
             }
@@ -6760,6 +6770,20 @@
           "days_left"
         ],
         "title": "TrashedNote"
+      },
+      "Unavailable": {
+        "properties": {
+          "detail": {
+            "type": "string",
+            "const": "unavailable",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "Unavailable"
       },
       "UndoExpired": {
         "properties": {

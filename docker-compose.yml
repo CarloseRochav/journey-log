@@ -47,6 +47,10 @@ services:
       JOURNEY_DATABASE_URL: postgresql://journey_api:${JOURNEY_API_PASSWORD:-dev}@db:5432/journey
       # Some browsers drop Secure cookies on http://localhost
       JOURNEY_COOKIE_SECURE: "false"
+      # Through Vite no X-Client-IP is sent: no limit per address then. nginx (up-prod) sends it
+      JOURNEY_REQUIRE_CLIENT_IP: "false"
+      # Only for this stack: Container Apps refuses a dev-only- key
+      JOURNEY_LOGIN_IP_KEY: dev-only-compose-login-ip-key-0123456789
     ports:
       - "127.0.0.1:${JOURNEY_API_PORT:-8000}:8000"
     volumes:
@@ -97,6 +101,8 @@ services:
       target: prod
     environment:
       API_UPSTREAM: http://api:8000
+      # As in Container Apps; the IP test in CI sends X-Forwarded-For as the ingress would
+      API_REAL_IP_FROM: 0.0.0.0/0
     ports:
       - "127.0.0.1:${JOURNEY_NGINX_PORT:-8080}:80"
     healthcheck:

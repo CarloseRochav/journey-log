@@ -38,7 +38,7 @@ just create-user me@example.com   # to log in; asks for a password
 | `just check` | Every check, as in CI |
 | `just migrate` | Apply the migrations |
 | `just create-user <email> [--timezone <name>]` | Add a user; the time zone defaults to `Etc/UTC` |
-| `just set-password <email>` | Change a password, log that user out everywhere and lift a login lock |
+| `just set-password <email>` | Change a password, log that user out everywhere and lift the lock of that email (a lock per address ends on its own, 15 minutes after its last failure) |
 | `just seed-local <email>` | Apply your personal seed file to a user |
 | `just migration "<name>"` | Create a migration |
 | `just gen-client` | Regenerate `api/openapi.json` and `web/src/client` after an API change |

@@ -68,9 +68,21 @@ jobs:
       - name: Session, journal, analytics, exports and the login lock through nginx
         run: bash .github/scripts/acceptance.sh http://localhost:8080
 
+      # Every login counts against the address, successes too, and all come from Docker's gateway:
+      # a run makes 9 of the 20 allowed. Cleared, so that adding logins to the script cannot
+      # make this second run fail on the address
+      - name: Clear the login failures per address
+        run: >-
+          docker compose exec -T db psql --no-psqlrc --set ON_ERROR_STOP=1 --username postgres
+          --dbname journey --command 'DELETE FROM app.login_ip_attempts'
+
       # The lock lasts 15 minutes: a second run must not find the third user locked
       - name: The same again, within 15 minutes
         run: bash .github/scripts/acceptance.sh http://localhost:8080
+
+      # After both: it clears the failures counted per address
+      - name: The login limit per address, behind X-Forwarded-For
+        run: bash .github/scripts/client-ip-test.sh http://localhost:8080
 
       - name: Logs
         if: failure()

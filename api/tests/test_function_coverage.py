@@ -318,6 +318,7 @@ EXEMPT: dict[str, str] = {
     "app.entry_metrics_check()": "trigger: it cannot be called",
     "app.health_check()": "reads no data of a user",
     "app.login_attempt_start(text)": "login: counts for any email, before any tenant is known",
+    "app.login_ip_attempt_start(bytea)": "login: counts per client IP, before any tenant is known",
     "app.session_delete(bytea)": "the token decides whose session it is, not the current user",
     "app.study_max_depth()": "IMMUTABLE constant 6 that reads no table; not granted to the API",
     "app.study_topic_path(uuid)": (
@@ -434,7 +435,14 @@ def world(migrated_db: TestDatabase, superuser: psycopg.Connection, tenants: Ten
     # Last: a new session clears the failures
     for user in (tenants.a, tenants.b):
         query(superuser, call("app.login_attempt_start", [user.email]), user.email)
+        key = ip_hash_of(user)
+        query(superuser, call("app.login_ip_attempt_start", [key]), key)
     return world
+
+
+def ip_hash_of(user: Tenant) -> bytes:
+    """Stands for the HMAC of the address the user logs in from."""
+    return sha256(f"client ip of {user.email}")
 
 
 def snapshot(superuser: psycopg.Connection, user: Tenant) -> dict[str, list[object]]:
@@ -448,6 +456,9 @@ def snapshot(superuser: psycopg.Connection, user: Tenant) -> dict[str, list[obje
     # Has no user_id, but belongs to the user of the email
     failures = statement.format("login_attempts", "email_hash").encode()
     rows["login_attempts"] = [r["row"] for r in query(superuser, failures, sha256(user.email))]
+    # Has no user either, but is of the address the user logs in from
+    ip_failures = statement.format("login_ip_attempts", "ip_hash").encode()
+    rows["login_ip_attempts"] = [r["row"] for r in query(superuser, ip_failures, ip_hash_of(user))]
     return rows
 
 
