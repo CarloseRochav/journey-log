@@ -321,15 +321,16 @@ In a terminal of your own, with the vault open:
 openssl rand -base64 48 | vault-add JOURNEY_LOGIN_IP_KEY
 tag=$(az containerapp show -g rg-journey -n api \
   --query 'properties.template.containers[0].image' -o tsv); tag=${tag##*:}
-# The key as a parameters file on a pipe: never on a command line or on disk
+# The key as a parameters file on a pipe: never on a command line or on disk.
+# python3, not jq: the host has no jq
 az deployment group what-if --resource-group rg-journey --template-file infra/main.bicep \
   --parameters imageTag="$tag" \
-  --parameters @<(vault-get JOURNEY_LOGIN_IP_KEY | jq -R '{loginIpKey: {value: .}}')
+  --parameters @<(vault-get JOURNEY_LOGIN_IP_KEY | python3 infra/key-parameter.py)
 # Expected: api gains the secret login-ip-key, JOURNEY_LOGIN_IP_KEY and
 # JOURNEY_REQUIRE_CLIENT_IP; web gains API_REAL_IP_FROM. az prompts for the Neon URL as before
 az deployment group create --resource-group rg-journey --template-file infra/main.bicep \
   --parameters imageTag="$tag" \
-  --parameters @<(vault-get JOURNEY_LOGIN_IP_KEY | jq -R '{loginIpKey: {value: .}}') \
+  --parameters @<(vault-get JOURNEY_LOGIN_IP_KEY | python3 infra/key-parameter.py) \
   --query properties.outputs.url.value -o tsv
 ```
 
