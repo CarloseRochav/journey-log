@@ -318,28 +318,48 @@ the key.
 In a terminal of your own, with the vault open:
 
 ```bash
-openssl rand -base64 48 | vault-add JOURNEY_LOGIN_IP_KEY
-tag=$(az containerapp show -g rg-journey -n api \
-  --query 'properties.template.containers[0].image' -o tsv); tag=${tag##*:}
-# Runs az with the key in a parameters file in RAM (/dev/shm), readable only by you and removed
-# when az ends: never an argument. az reads @file only from a regular file, not from <(...)
-with_key() (
+openssl rand -base64 48 | vault-add JOURNEY_LOGIN_IP_KEY   # once; again only to rotate it
+```
+
+Then deploy with `deploy_main`, which needs no prompt and no secret on a command line:
+- it keeps the images that run now (the api's tag);
+- it builds Neon's pooled URL for `journey_api` from the vault and stops unless it equals the
+  one the api has, comparing hashes only;
+- it writes both secrets to parameters files in RAM (`/dev/shm`), readable only by you and
+  removed when `az` ends. `az` reads `@file` only from a regular file, not from `<(…)`.
+
+```bash
+deploy_main() (
   set -eo pipefail; umask 077
-  f=$(mktemp -p /dev/shm); trap 'rm -f "$f"' EXIT
+  vault-names >/dev/null || { echo "vault: run vault-open first" >&2; exit 1; }
+  tag=$(az containerapp show -g rg-journey -n api \
+    --query 'properties.template.containers[0].image' -o tsv | tr -d '\r'); tag=${tag##*:}
+  [ ${#tag} -ge 7 ] || { echo "could not read the api's image tag" >&2; exit 1; }
+  echo "tag: $tag"
+  db_url() { printf 'postgresql://journey_api:%s@%s/journey?sslmode=require' \
+    "$(vault-get JOURNEY_API_PASSWORD)" "$(vault-get NEON_HOST | sed 's/\./-pooler./')"; }
+  current=$(az containerapp secret show -g rg-journey -n api --secret-name database-url \
+    --query value -o tsv | tr -d '\r\n' | sha256sum)
+  [ "$(db_url | sha256sum)" = "$current" ] \
+    || { echo "the vault's URL is DIFFERENT from production's: stopping" >&2; exit 1; }
+  echo "database URL: same as production"
+  f=$(mktemp -p /dev/shm); g=$(mktemp -p /dev/shm); trap 'rm -f "$f" "$g"' EXIT
   vault-get JOURNEY_LOGIN_IP_KEY | python3 infra/key-parameter.py >"$f"
-  "$@" --parameters @"$f"
+  db_url | python3 infra/key-parameter.py databaseUrl >"$g"
+  az deployment group "$1" --resource-group rg-journey --template-file infra/main.bicep \
+    --parameters imageTag="$tag" --parameters @"$f" --parameters @"$g"
 )
-with_key az deployment group what-if --resource-group rg-journey \
-  --template-file infra/main.bicep --parameters imageTag="$tag"
+deploy_main what-if
 # Expected: api gains the secret login-ip-key, JOURNEY_LOGIN_IP_KEY and
-# JOURNEY_REQUIRE_CLIENT_IP; web gains API_REAL_IP_FROM. az prompts for the Neon URL as before
-with_key az deployment group create --resource-group rg-journey \
-  --template-file infra/main.bicep --parameters imageTag="$tag" \
-  --query properties.outputs.url.value -o tsv
+# JOURNEY_REQUIRE_CLIENT_IP; web gains API_REAL_IP_FROM. Also listed, and only noise: the probes
+# in another order, values Azure sets itself (traffic, exposedPort, workloadProfileName…) and
+# reference(…) expressions shown unevaluated
+deploy_main create
+ls -A /dev/shm   # nothing left
 ```
 
 A new key only starts the counts afresh: rotate it the same way whenever you like. Later deploys
-of `main.bicep` (section 2) run through the same `with_key`.
+of `main.bicep` (section 2) run through the same `deploy_main`.
 
 After the merge's deploy, check that the address counted is your phone's (spec 06, slice 04),
 with no address in any log. On the phone, over mobile data, look up its public address, then
