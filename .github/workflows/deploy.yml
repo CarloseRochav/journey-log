@@ -153,23 +153,27 @@ jobs:
           echo "::error::/api/health did not answer ok"
           exit 1
 
-      # The smoke check has woken both apps: their new revisions must now be the ones that run,
-      # and be healthy. A revision that crashes on start would otherwise be noticed by users
+      # The smoke check has woken both apps: their new revisions must now be the ones that serve,
+      # and be healthy. A revision that crashes on start would otherwise be noticed by users.
+      # One query per value: az's tsv puts each item of a list on a line of its own
       - name: The new revisions run and are healthy
         run: |
           set -euo pipefail
+          show() { az containerapp show --resource-group "$RESOURCE_GROUP" --name "$1" \
+            --query "$2" --output tsv; }
+          revision() { az containerapp revision show --resource-group "$RESOURCE_GROUP" \
+            --name "$1" --revision "$2" --query "$3" --output tsv; }
           for app in api web; do
             for attempt in $(seq 1 18); do
-              read -r latest ready < <(az containerapp show --resource-group "$RESOURCE_GROUP" \
-                --name "$app" --output tsv \
-                --query '[properties.latestRevisionName, properties.latestReadyRevisionName]')
-              read -r health running < <(az containerapp revision show \
-                --resource-group "$RESOURCE_GROUP" --name "$app" --revision "$latest" \
-                --output tsv --query '[properties.healthState, properties.runningState]')
-              echo "$app $latest: ready ${ready:-none}, $health, $running"
-              # RunningAtMaxScale: one replica, which is the maximum
+              latest=$(show "$app" properties.latestRevisionName)
+              ready=$(show "$app" properties.latestReadyRevisionName)
+              health=$(revision "$app" "$latest" properties.healthState)
+              running=$(revision "$app" "$latest" properties.runningState)
+              echo "$app $latest: ready ${ready:-none}, ${health:-?}, ${running:-?}"
+              # Running, RunningAtMaxScale (one replica, the maximum), or ScaledToZero once the
+              # smoke check's requests are over; a crashing revision is Failed or Degraded
               if [ "$latest" = "$ready" ] && [ "$health" = Healthy ] \
-                && [[ $running == Running* ]]; then
+                && [[ $running == Running* || $running == ScaledToZero ]]; then
                 continue 2
               fi
               sleep 10
