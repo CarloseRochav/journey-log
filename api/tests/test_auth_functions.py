@@ -1,5 +1,6 @@
 import secrets
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
+from uuid import uuid4
 
 import psycopg
 import pytest
@@ -12,7 +13,9 @@ from psycopg.errors import (
 )
 from psycopg.types.json import Jsonb
 
-from conftest import Tenants, new_session, password_hash, session_user
+import catalog
+from conftest import Tenants, new_session, password_hash, session_user, sha256
+from exports import fill
 
 LIFETIME = timedelta(days=30)
 
@@ -199,6 +202,77 @@ def test_set_password_of_an_unknown_email_is_false(owner: psycopg.Connection) ->
     assert row == (False,)
 
 
+@pytest.fixture
+def filled(tenants: Tenants) -> Tenants:
+    """Both users with rows in every table with a user, and a session each."""
+    fill(tenants, tenants.a, "of_a", date(2026, 3, 1))
+    fill(tenants, tenants.b, "of_b", date(2026, 5, 1))
+    new_session(tenants, tenants.a)
+    new_session(tenants, tenants.b)
+    return tenants
+
+
+def login_failures(superuser: psycopg.Connection, email: str) -> int:
+    row = superuser.execute(
+        "SELECT count(*) FROM app.login_attempts WHERE email_hash = %s", (sha256(email),)
+    ).fetchone()
+    assert row is not None
+    return row[0]
+
+
+def user_exists(superuser: psycopg.Connection, user_id: object) -> bool:
+    row = superuser.execute("SELECT count(*) FROM app.users WHERE id = %s", (user_id,)).fetchone()
+    assert row is not None
+    return row[0] == 1
+
+
+def test_delete_user_removes_every_row_of_that_user_only(
+    owner: psycopg.Connection, superuser: psycopg.Connection, filled: Tenants
+) -> None:
+    before_a = catalog.rows_of_user(superuser, filled.a.id)
+    before_b = catalog.rows_of_user(superuser, filled.b.id)
+    assert before_a, "no tables with a user found"
+    assert {t for t, n in before_a.items() if n == 0} == set(), "fill missed a table of a"
+    assert {t for t, n in before_b.items() if n == 0} == set(), "fill missed a table of b"
+
+    row = owner.execute("SELECT app.user_delete(%s)", (filled.a.email.upper(),)).fetchone()
+
+    assert row == (True,)
+    assert not user_exists(superuser, filled.a.id)
+    assert catalog.rows_of_user(superuser, filled.a.id) == dict.fromkeys(before_a, 0)
+    assert user_exists(superuser, filled.b.id)
+    assert catalog.rows_of_user(superuser, filled.b.id) == before_b
+
+
+def test_delete_user_clears_only_the_login_failures_of_that_email(
+    owner: psycopg.Connection,
+    api: psycopg.Connection,
+    superuser: psycopg.Connection,
+    tenants: Tenants,
+) -> None:
+    unknown = f"nobody-{uuid4()}@example.com"
+    for email in (tenants.a.email, tenants.b.email, unknown):
+        api.execute("SELECT app.login_attempt_start(%s)", (email,))
+        assert login_failures(superuser, email) == 1
+
+    row = owner.execute("SELECT app.user_delete(%s)", (tenants.a.email.upper(),)).fetchone()
+
+    assert row == (True,)
+    assert login_failures(superuser, tenants.a.email) == 0
+    assert login_failures(superuser, tenants.b.email) == 1
+    assert login_failures(superuser, unknown) == 1
+
+
+def test_delete_user_of_an_unknown_email_is_false(
+    owner: psycopg.Connection, superuser: psycopg.Connection, tenants: Tenants
+) -> None:
+    row = owner.execute("SELECT app.user_delete('nobody@example.com')").fetchone()
+
+    assert row == (False,)
+    assert user_exists(superuser, tenants.a.id)
+    assert user_exists(superuser, tenants.b.id)
+
+
 @pytest.mark.parametrize("query", ["SELECT * FROM app.users", "SELECT * FROM app.sessions"])
 def test_api_cannot_read_the_tables(api: psycopg.Connection, query: str) -> None:
     with pytest.raises(InsufficientPrivilege, match="permission denied for table"):
@@ -210,6 +284,7 @@ def test_api_cannot_read_the_tables(api: psycopg.Connection, query: str) -> None
     [
         "SELECT app.user_create('{}')",
         "SELECT app.user_set_password('a', 'b')",
+        "SELECT app.user_delete('a')",
         "SELECT app.current_user_id()",
         "SELECT app.metrics_seed()",
     ],

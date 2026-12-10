@@ -9,6 +9,7 @@ The host has only Docker, just, git, gh and python3. Project tools run in the `d
 
 - `just up` | `just up-prod` | `just down` | `just check` | `just migrate` | `just migration "<name>"`
 - `just create-user <email> [--timezone <name>]` | `just set-password <email>`: password typed, or on stdin
+- `just delete-user <email>`: the user and all their data; the email typed again, or on stdin
 - `just backup [nightly|pre-migration]` | `just restore-test <file>` | `just release-migrate` | `just db-checks` | `just restore <file>`: spec 06, docs/RECOVERY.md. Test them with `bash .github/scripts/backup-test.sh`
 - `just seed-local <email>` applies the personal seed file. Only its owner runs it, never an agent
 - `just export-notes <email> [dir]`: study notes as Markdown into the gitignored `exports/<dir>` (default `notes`)

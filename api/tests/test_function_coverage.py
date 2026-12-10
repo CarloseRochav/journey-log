@@ -332,6 +332,7 @@ EXEMPT: dict[str, str] = {
     "app.session_get(bytea)": "the token decides whose session it is; no tenant is known yet",
     "app.user_get_by_email(text)": "login: runs before any tenant is known",
     "app.user_set_password(text,text)": "the CLI's, for any user by email; not open to the API",
+    "app.user_delete(text)": "the CLI's, for any user by email; not open to the API",
 }
 
 

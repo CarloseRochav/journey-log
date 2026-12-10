@@ -4,8 +4,10 @@
 # ACCEPTANCE_EMAIL, ACCEPTANCE_OTHER_EMAIL and ACCEPTANCE_LOCKED_EMAIL are three users in
 # Etc/UTC, with the same ACCEPTANCE_PASSWORD: the emails in lowercase, none with JSON special
 # characters. The third one is locked out, then unlocked with set-password, through
-# `docker compose`: run it from the repository on the stack's host.
-# Writes to the first user's journal: not for a stack with real data.
+# `docker compose`: run it from the repository. Against a stack that is not on localhost,
+# JOURNEY_MIGRATION_DATABASE_URL must be that stack's database (production: infra/README.md).
+# Writes to the users' journals: on a stack with real data, only with dedicated users, deleted
+# afterwards.
 # Makes 9 logins, each counted against the address: at most 20 within 15 minutes (spec 06), so
 # two runs fit in that time, not three.
 set -euo pipefail
@@ -21,11 +23,19 @@ fail() {
     exit 1
 }
 
+# set-password, near the end, must reach the database of the stack under test
+if [[ $base =~ ^http://localhost(:[0-9]+)?/?$ ]]; then
+    # A production URL left in the shell must not receive a local run's set-password
+    unset JOURNEY_MIGRATION_DATABASE_URL
+elif [ -z "${JOURNEY_MIGRATION_DATABASE_URL:-}" ]; then
+    fail "$base is not local: set JOURNEY_MIGRATION_DATABASE_URL to its database"
+fi
+
 # request <expected status> <path> [curl options]: leaves the body and headers in $tmp
 request() {
     local expected=$1 path=$2 status
     shift 2
-    # --noproxy: the stack is local. No --location, no cookie jar: exactly what is asked for
+    # --noproxy: straight to the stack. No --location, no cookie jar: exactly what is asked for
     status=$(curl --silent --show-error --max-time 20 --noproxy '*' \
         --output "$tmp/body" --dump-header "$tmp/headers" --write-out '%{http_code}' \
         "$@" "$base$path") || fail "$path: no response"
@@ -131,6 +141,16 @@ users=$(printf '%s\n' "$ACCEPTANCE_EMAIL" "$ACCEPTANCE_OTHER_EMAIL" "$ACCEPTANCE
 no_session='{"detail":"not_authenticated"}'
 no_login='{"detail":"invalid_credentials"}'
 not_found='{"detail":"not_found"}'
+
+echo "health: waiting for the API and the database"
+# Production scales to zero, and its database sleeps: the first answer can take a while
+healthy='{"status":"ok","db":"ok"}'
+for attempt in $(seq 1 18); do
+    body=$(curl --silent --max-time 20 --noproxy '*' "$base/api/health" | tr -d ' ') || true
+    [ "$body" = "$healthy" ] && break
+    [ "$attempt" = 18 ] && fail "/api/health: not ok after 3 minutes: $body"
+    sleep 10
+done
 
 echo "me without a cookie: 401"
 request 401 /api/auth/me
@@ -321,7 +341,8 @@ expect_body "$no_login"
 header set-cookie | grep --quiet . && fail "a refused login set a cookie"
 
 echo "set-password, then the right password: 200"
-docker compose run --rm -T migrate journey set-password "$ACCEPTANCE_LOCKED_EMAIL" \
+# No dependencies: in production the database is not the local one
+docker compose run --rm --no-deps -T migrate journey set-password "$ACCEPTANCE_LOCKED_EMAIL" \
     <<<"$ACCEPTANCE_PASSWORD" || fail "set-password failed"
 log_in "$ACCEPTANCE_LOCKED_EMAIL"
 request 204 /api/auth/logout --request POST --header "$cookie"

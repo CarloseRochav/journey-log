@@ -101,6 +101,26 @@ def set_password(email: str) -> None:
     print(f"Changed the password of {email} and ended their sessions")
 
 
+def read_confirmation(email: str) -> str:
+    """The email typed again: asked for on a terminal, otherwise the first line on stdin."""
+    try:
+        if sys.stdin.isatty():
+            return input(f"Deletes {email} and all their data. Type the email again: ")
+        return sys.stdin.readline()
+    except EOFError:
+        return ""
+
+
+def delete_user(email: str) -> None:
+    if read_confirmation(email).strip().lower() != email.lower():
+        raise CommandError("the email typed again does not match; nothing was deleted")
+    with connect() as conn:
+        row = conn.execute("SELECT app.user_delete(%s)", (email,)).fetchone()
+    if row != (True,):
+        raise CommandError(f"no user has the email {email}")
+    print(f"Deleted {email} and all their data")
+
+
 def apply_seed(email: str, path: Path) -> None:
     seed = seed_local.read(path)
     with connect() as conn:
@@ -153,6 +173,9 @@ def parse(argv: Sequence[str] | None) -> argparse.Namespace:
     change = commands.add_parser("set-password", help="change a password and end the sessions")
     change.add_argument("email")
 
+    delete = commands.add_parser("delete-user", help="delete a user and all their data")
+    delete.add_argument("email")
+
     # No default path: a test or an agent must not read the personal file by accident
     seed = commands.add_parser("seed-local", help="apply a personal seed file to a user")
     seed.add_argument("email")
@@ -174,6 +197,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             create_user(args.email, args.timezone)
         elif args.command == "set-password":
             set_password(args.email)
+        elif args.command == "delete-user":
+            delete_user(args.email)
         elif args.command == "export-notes":
             export_notes(args.email, args.folder, args.root)
         else:

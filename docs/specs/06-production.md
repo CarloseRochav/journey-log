@@ -286,7 +286,9 @@ The deploy workflow's use of `just release-migrate` is verified in slice 03.
 
 **Branch** `phase-6/05-acceptance` · **Depends on** 04 · **Issue** `#93`
 
-- `.github/scripts/acceptance.sh` runs against the production URL with a dedicated test account. It is run by hand, never on a schedule, and its account's data is removed afterwards.
+- `.github/scripts/acceptance.sh` runs against the production URL with dedicated test accounts. It is run by hand, never on a schedule, and its accounts and their data are removed afterwards with `journey delete-user` (decision 7). The procedure is in infra/README.md.
+- `journey delete-user <email>` (`just delete-user`): `app.user_delete(text)` in migration `0019`, CLI only, with no grant. It deletes the user, every row of theirs through the foreign keys' `ON DELETE CASCADE`, and the email's login failures. The email must be typed again, or given on stdin.
+- The script waits for `/api/health` (the apps scale to zero and Neon sleeps). Off localhost it refuses to start without `JOURNEY_MIGRATION_DATABASE_URL`, so `set-password` cannot reach the local database by mistake.
 
 **Verify**
 
@@ -307,6 +309,7 @@ The deploy workflow's use of `just release-migrate` is verified in slice 03.
 | 4 | No deploy workflow exists; how is the checkbox "the deploy workflow runs `just backup` before `alembic upgrade`" handled? | A minimal `deploy.yml` now (recommended); move it to the deploy slice | **Moved to the deploy slice**, with: slice 01 delivers `just release-migrate` (backup, then `alembic upgrade head`, stopping on any failure) and local tests that a failing backup never invokes Alembic and a working one produces the dump first; pre-migration dumps under `pre-migration/`, named with the Alembic revision, kept about 60 days; slice 03's criterion: `deploy.yml` calls `just release-migrate` and never `alembic` directly | The guarantee is in one recipe, tested before any workflow uses it |
 | 5 | A custom domain, or the default URL? | Default URL (recommended); custom domain; leave open | **The default `*.azurecontainerapps.io` URL** | No DNS or certificate work; closes the plan's open question |
 | 6 | Does the nightly workflow also restore-test the dump it uploaded? | Every night (recommended); weekly; by hand only | **Every night**, on the blob downloaded back | The ping means "a restorable dump is stored", not "a dump ran" |
+| 7 | Slice 05: nothing deletes a user; how are the acceptance accounts removed from production? | `journey delete-user` with a tested `app.user_delete` (recommended); a documented `DELETE` in psql; keep the accounts and delete only their data | **`journey delete-user`** | A migration and a CLI command in slice 05; the email is typed again before anything is deleted; every run uses new accounts and deletes them |
 
 The user approved the plan this spec is written from.
 
