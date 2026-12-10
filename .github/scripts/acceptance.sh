@@ -6,6 +6,8 @@
 # characters. The third one is locked out, then unlocked with set-password, through
 # `docker compose`: run it from the repository on the stack's host.
 # Writes to the first user's journal: not for a stack with real data.
+# Makes 9 logins, each counted against the address: at most 20 within 15 minutes (spec 06), so
+# two runs fit in that time, not three.
 set -euo pipefail
 
 base=${1:?usage: acceptance.sh <base URL>}

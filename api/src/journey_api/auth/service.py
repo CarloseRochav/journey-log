@@ -11,7 +11,7 @@ from psycopg.rows import class_row
 from journey_api.auth.passwords import hash_password, verify_password
 from journey_api.db import Pool
 
-# For unknown and locked emails, so that they take as long as a wrong password
+# For unknown emails and locked emails or addresses, so that they take as long as a wrong password
 _DUMMY_HASH = hash_password(secrets.token_urlsafe(32))
 
 logger = logging.getLogger(__name__)
@@ -29,17 +29,33 @@ class _StoredUser(User):
     password_hash: str
 
 
-async def log_in(pool: Pool, email: str, password: str) -> tuple[User, str] | None:
-    """The user and the token of a new session, or None."""
-    # Commits the attempt as a failure before its password is verified
+async def log_in(
+    pool: Pool, email: str, password: str, ip_hash: bytes | None
+) -> tuple[User, str] | None:
+    """The user and the token of a new session, or None.
+
+    ip_hash keys the client's address (client_ip.py); None counts no address.
+    """
+    # Commits the attempt as a failure before its password is verified. The address first,
+    # then the email, in every login: two logins never deadlock
     async with pool.connection() as conn:
-        cursor = await conn.execute("SELECT app.login_attempt_start(%s)", (email,))
-        allowed = await cursor.fetchone() == (True,)
+        ip_allowed = True
+        if ip_hash is not None:
+            cursor = await conn.execute("SELECT app.login_ip_attempt_start(%s)", (ip_hash,))
+            ip_allowed = await cursor.fetchone() == (True,)
+        # A locked address counts nothing against the email it tries
+        allowed = False
+        if ip_allowed:
+            cursor = await conn.execute("SELECT app.login_attempt_start(%s)", (email,))
+            allowed = await cursor.fetchone() == (True,)
         async with conn.cursor(row_factory=class_row(_StoredUser)) as users:
             await users.execute("SELECT * FROM app.user_get_by_email(%s)", (email,))
             stored = await users.fetchone()
-    if not allowed:
-        # Without the email or its hash: either names the person
+    # Without the email, the address or a hash of either: each names the person
+    if not ip_allowed:
+        logger.info("login_ip_locked", extra={"event": "login_ip_locked"})
+        stored = None
+    elif not allowed:
         logger.info("login_locked", extra={"event": "login_locked"})
         stored = None
 

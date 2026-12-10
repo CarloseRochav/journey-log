@@ -21,6 +21,19 @@ from journey_api import main
 from journey_api.logs import JsonFormatter
 
 COOKIE = "journey_session"
+# The key of the client IP's HMAC in every test; the prefix marks it as not for production
+TEST_LOGIN_IP_KEY = "dev-only-test-login-ip-key-0123456789abcdef"
+
+
+@pytest.fixture(autouse=True)
+def app_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The settings every start of the app needs, whichever test starts it.
+
+    As in Compose: a dev key, and no IP limit without X-Client-IP. Outside Azure.
+    """
+    monkeypatch.setenv("JOURNEY_LOGIN_IP_KEY", TEST_LOGIN_IP_KEY)
+    monkeypatch.setenv("JOURNEY_REQUIRE_CLIENT_IP", "false")
+    monkeypatch.delenv("CONTAINER_APP_NAME", raising=False)
 
 
 @dataclass(frozen=True)

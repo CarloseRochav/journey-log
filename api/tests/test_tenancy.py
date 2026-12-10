@@ -99,6 +99,7 @@ def test_api_can_execute_only_these_functions(owner: psycopg.Connection) -> None
         "app.lapse_void(uuid,text)",
         "app.lapses_list(uuid,boolean)",
         "app.login_attempt_start(text)",
+        "app.login_ip_attempt_start(bytea)",
         "app.metric_archive(uuid,boolean)",
         "app.metric_define(jsonb)",
         "app.metric_series(uuid,text,date,date,text)",

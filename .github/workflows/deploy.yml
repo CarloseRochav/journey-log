@@ -2,8 +2,9 @@ name: Deploy
 
 # Each push to main, once CI has passed: both images to GHCR, a pre-migration backup and the
 # migration (just release-migrate, the only way a migration reaches production), then the apps on the
-# new images and a smoke check through the public URL (spec 06, slice 03; infra/README.md).
-# If the backup or the migration fails, no app is updated.
+# new images, a smoke check through the public URL and the new revisions' health (spec 06, slices 03
+# and 04; infra/README.md). If the backup or the migration fails, or the apps lack a setting the
+# images need, no app is updated.
 on:
   workflow_run:
     workflows: [CI]
@@ -95,6 +96,29 @@ jobs:
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
+      # Settings live in infra/main.bicep, deployed by hand: an image that needs one the app lacks
+      # would crash on start, and scaled to zero its revision would still go live. So none is
+      # updated until both apps have them (infra/README.md says how to deploy main.bicep)
+      - name: The apps have the settings the images need
+        run: |
+          set -euo pipefail
+          check() {  # check <app> <query> <expected> <what>
+            local got
+            got=$(az containerapp show --resource-group "$RESOURCE_GROUP" --name "$1" \
+              --query "$2" --output tsv)
+            if [ "$got" != "$3" ]; then
+              echo "::error::$1 lacks $4: deploy infra/main.bicep first (infra/README.md)"
+              exit 1
+            fi
+          }
+          env="properties.template.containers[0].env"
+          check api "$env[?name=='JOURNEY_LOGIN_IP_KEY'].secretRef | [0]" login-ip-key \
+            "JOURNEY_LOGIN_IP_KEY from the secret login-ip-key"
+          check api "$env[?name=='JOURNEY_REQUIRE_CLIENT_IP'].value | [0]" true \
+            "JOURNEY_REQUIRE_CLIENT_IP=true"
+          check web "$env[?name=='API_REAL_IP_FROM'].value | [0]" 0.0.0.0/0 \
+            "API_REAL_IP_FROM=0.0.0.0/0"
+
       # The api first: the new web may call routes only the new api has
       - name: Update api, then web
         run: |
@@ -128,6 +152,31 @@ jobs:
           done
           echo "::error::/api/health did not answer ok"
           exit 1
+
+      # The smoke check has woken both apps: their new revisions must now be the ones that run,
+      # and be healthy. A revision that crashes on start would otherwise be noticed by users
+      - name: The new revisions run and are healthy
+        run: |
+          set -euo pipefail
+          for app in api web; do
+            for attempt in $(seq 1 18); do
+              read -r latest ready < <(az containerapp show --resource-group "$RESOURCE_GROUP" \
+                --name "$app" --output tsv \
+                --query '[properties.latestRevisionName, properties.latestReadyRevisionName]')
+              read -r health running < <(az containerapp revision show \
+                --resource-group "$RESOURCE_GROUP" --name "$app" --revision "$latest" \
+                --output tsv --query '[properties.healthState, properties.runningState]')
+              echo "$app $latest: ready ${ready:-none}, $health, $running"
+              # RunningAtMaxScale: one replica, which is the maximum
+              if [ "$latest" = "$ready" ] && [ "$health" = Healthy ] \
+                && [[ $running == Running* ]]; then
+                continue 2
+              fi
+              sleep 10
+            done
+            echo "::error::$app: revision $latest is not running and healthy"
+            exit 1
+          done
 
       # A dump is the journal: it leaves the runner only to Blob, never as an artifact
       - name: Remove the dumps and the registry login

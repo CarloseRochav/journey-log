@@ -62,6 +62,8 @@ def test_archived_and_voided_are_in_and_secrets_are_out(
     with tenants.as_user(a.user) as conn:
         conn.execute("SELECT app.session_create(%s)", (token_hash,))
     owner.execute("SELECT app.login_attempt_start(%s)", (a.user.email,))
+    ip_hash = sha256("a client ip")
+    owner.execute("SELECT app.login_ip_attempt_start(%s)", (ip_hash,))
     text = export_text(tenants, a.user)
     document = parse(text)
 
@@ -72,9 +74,9 @@ def test_archived_and_voided_are_in_and_secrets_are_out(
     assert lapses[str(a.voided)]["voided_at"] is not None
     assert lapses[str(a.voided)]["lapse_time"] == "21:40:00"
 
-    for secret in [password_hash(owner, a.user), a.user.email, token_hash.hex()]:
+    for secret in [password_hash(owner, a.user), a.user.email, token_hash.hex(), ip_hash.hex()]:
         assert secret not in text
-    for name in ["password_hash", "token_hash", "email", "email_hash", "failed_at"]:
+    for name in ["password_hash", "token_hash", "email", "email_hash", "ip_hash", "failed_at"]:
         assert f'"{name}"' not in text
 
 
