@@ -321,7 +321,7 @@ journey-log/
 │  │  ├─ entries/
 │  │  ├─ metrics/
 │  │  ├─ analytics/
-│  │  └─ cli.py               # `journey create-user`, `set-password`
+│  │  └─ cli.py               # `journey create-user`, `set-password`, `delete-user`
 │  └─ tests/
 ├─ web/
 │  ├─ package.json, vite.config.ts, openapi-ts.config.ts

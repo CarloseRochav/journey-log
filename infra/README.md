@@ -376,3 +376,50 @@ print(client_ip_hash(client_ip_bucket(sys.argv[1]), sys.stdin.read().strip().enc
 
 In Neon's SQL Editor, as the owner, `SELECT encode(ip_hash, 'hex') FROM app.login_ip_attempts;`
 lists that hash. (An IPv6 address counts as its /64, which the script applies too.)
+
+## Production acceptance (phase 6, slice 05)
+
+`.github/scripts/acceptance.sh` runs against production by hand, never on a schedule. It writes
+to three users' journals, so it gets three accounts of its own. Those accounts and all their data
+are deleted with `just delete-user` when it ends, whether it passes or not. `prod_acceptance`
+does all of it:
+- it makes a password for this run only, never stored, and three new emails, so an account
+  left behind by an earlier run cannot get in the way;
+- it builds `journey_owner`'s **direct** URL from the vault, for `create-user`, the script's
+  `set-password` and `delete-user`. These run in Docker on your machine, against Neon. Compose
+  also starts the local `db`, which they do not use;
+- it runs the script, then deletes the three accounts, even when the script fails or is
+  interrupted.
+
+In a terminal of your own, from the repository, with the vault open and **without** `vault-load`:
+
+```bash
+prod_acceptance() (
+  set -o pipefail; umask 077
+  vault-names >/dev/null || { echo "vault: run vault-open first" >&2; exit 1; }
+  url=https://web.<…>.azurecontainerapps.io
+  JOURNEY_MIGRATION_DATABASE_URL=$(printf 'postgresql://journey_owner:%s@%s/journey?sslmode=require' \
+    "$(vault-get JOURNEY_OWNER_PASSWORD)" "$(vault-get NEON_HOST)")
+  ACCEPTANCE_PASSWORD=$(openssl rand -hex 24)
+  run=$(date +%s)
+  ACCEPTANCE_EMAIL=acceptance-$run@example.com
+  ACCEPTANCE_OTHER_EMAIL=acceptance-other-$run@example.com
+  ACCEPTANCE_LOCKED_EMAIL=acceptance-locked-$run@example.com
+  export JOURNEY_MIGRATION_DATABASE_URL ACCEPTANCE_PASSWORD ACCEPTANCE_EMAIL \
+    ACCEPTANCE_OTHER_EMAIL ACCEPTANCE_LOCKED_EMAIL
+  emails=("$ACCEPTANCE_EMAIL" "$ACCEPTANCE_OTHER_EMAIL" "$ACCEPTANCE_LOCKED_EMAIL")
+  # The email again on stdin is delete-user's confirmation. An account never created: "no user"
+  trap 'for e in "${emails[@]}"; do just delete-user "$e" <<<"$e"; done' EXIT
+  for e in "${emails[@]}"; do just create-user "$e" <<<"$ACCEPTANCE_PASSWORD" || exit 1; done
+  bash .github/scripts/acceptance.sh "$url"
+)
+prod_acceptance
+# Expected: the script's steps, then OK; then "Deleted … and all their data" three times
+```
+
+- Run it well away from the nightly dump (03:17 UTC), so no dump catches the test accounts. A
+  deploy during the run would catch them in its `pre-migration/` dump.
+- One run makes 9 logins from your address, 6 of them failures. The limit is 20 failures within
+  15 minutes, so do not run it a third time within 15 minutes.
+- If a delete fails (the network drops, for example), the "Deleted" lines show which. Run
+  `just delete-user <email>` for that account, with the same `JOURNEY_MIGRATION_DATABASE_URL`.

@@ -7,6 +7,7 @@ also run (spec 06), so the tests and the restore check cannot drift apart.
 from pathlib import Path
 
 import psycopg
+from psycopg import sql
 
 type Conn = psycopg.Connection
 
@@ -142,3 +143,16 @@ def columns(conn: Conn, table: str) -> set[str]:
         (table,),
     )
     return {str(row[0]) for row in rows}
+
+
+def rows_of_user(conn: Conn, user_id: object) -> dict[str, int]:
+    """The number of rows of one user in every table with a user_id, also a new one."""
+    counts: dict[str, int] = {}
+    for table in sorted(tables_with_a_user(conn)):
+        statement = sql.SQL("SELECT count(*) FROM app.{} WHERE user_id = %s").format(
+            sql.Identifier(table)
+        )
+        row = conn.execute(statement, (user_id,)).fetchone()
+        assert row is not None
+        counts[table] = int(row[0])
+    return counts

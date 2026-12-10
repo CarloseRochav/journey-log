@@ -2,12 +2,15 @@ import io
 import os
 import subprocess
 from collections.abc import Callable, Iterator
+from datetime import date
 from uuid import uuid4
 
 import psycopg
 import pytest
 
+import catalog
 from conftest import Tenants, TestDatabase, new_session, password_hash, session_user
+from exports import fill
 from journey_api import cli
 from journey_api.auth.passwords import PASSWORD_MAX_LENGTH, verify_password
 
@@ -16,6 +19,7 @@ PASSWORD = "Correct hörse battery"
 
 type Stdin = Callable[[bytes], None]
 type Terminal = Callable[..., list[str]]
+type Typed = Callable[..., list[str]]
 
 
 class FakeTerminal(io.StringIO):
@@ -55,6 +59,28 @@ def terminal(monkeypatch: pytest.MonkeyPatch) -> Terminal:
 
         monkeypatch.setattr("sys.stdin", FakeTerminal())
         monkeypatch.setattr("getpass.getpass", getpass)
+        return prompts
+
+    return set_answers
+
+
+@pytest.fixture
+def typed(monkeypatch: pytest.MonkeyPatch) -> Typed:
+    """Answer the input() prompts of a terminal. Returns the prompts that were shown."""
+
+    def set_answers(*answers: str | BaseException) -> list[str]:
+        remaining = list(answers)
+        prompts: list[str] = []
+
+        def answer(prompt: object = "") -> str:
+            prompts.append(str(prompt))
+            reply = remaining.pop(0)
+            if isinstance(reply, BaseException):
+                raise reply
+            return reply
+
+        monkeypatch.setattr("sys.stdin", FakeTerminal())
+        monkeypatch.setattr("builtins.input", answer)
         return prompts
 
     return set_answers
@@ -350,7 +376,185 @@ def test_set_password_of_an_unknown_email(
     assert user(owner, email) is None
 
 
-@pytest.mark.parametrize("argv", [[], ["create-user"], ["set-password", "a@example.com", "pw"]])
+@pytest.fixture
+def filled(tenants: Tenants) -> Tenants:
+    """Both users with rows in every table with a user, and a session each."""
+    fill(tenants, tenants.a, "of_a", date(2026, 3, 1))
+    fill(tenants, tenants.b, "of_b", date(2026, 5, 1))
+    new_session(tenants, tenants.a)
+    new_session(tenants, tenants.b)
+    return tenants
+
+
+def counts(superuser: psycopg.Connection, tenants: Tenants) -> dict[str, dict[str, int]]:
+    return {
+        "a": catalog.rows_of_user(superuser, tenants.a.id),
+        "b": catalog.rows_of_user(superuser, tenants.b.id),
+    }
+
+
+def assert_only_a_is_gone(
+    owner: psycopg.Connection,
+    superuser: psycopg.Connection,
+    tenants: Tenants,
+    before: dict[str, dict[str, int]],
+) -> None:
+    assert user(owner, tenants.a.email) is None
+    assert catalog.rows_of_user(superuser, tenants.a.id) == dict.fromkeys(before["a"], 0)
+    assert user(owner, tenants.b.email) is not None
+    assert catalog.rows_of_user(superuser, tenants.b.id) == before["b"]
+
+
+def test_delete_user_with_the_email_piped_again(
+    owner: psycopg.Connection,
+    superuser: psycopg.Connection,
+    capsys: pytest.CaptureFixture[str],
+    stdin: Stdin,
+    filled: Tenants,
+) -> None:
+    before = counts(superuser, filled)
+    assert {t for t, n in before["a"].items() if n == 0} == set(), "fill missed a table"
+    stdin(f"{filled.a.email}\n".encode())
+
+    assert cli.main(["delete-user", filled.a.email]) == 0
+
+    assert_only_a_is_gone(owner, superuser, filled, before)
+    out, err = capsys.readouterr()
+    assert out.startswith(f"Deleted {filled.a.email} and all their data")
+    assert err == ""
+
+
+def test_delete_user_confirmation_ignores_case_and_spaces(
+    owner: psycopg.Connection, superuser: psycopg.Connection, stdin: Stdin, filled: Tenants
+) -> None:
+    before = counts(superuser, filled)
+    stdin(f"  {filled.a.email.upper()} \r\n".encode())
+
+    assert cli.main(["delete-user", filled.a.email]) == 0
+
+    assert_only_a_is_gone(owner, superuser, filled, before)
+
+
+def test_delete_user_reads_only_the_first_line_of_stdin(
+    owner: psycopg.Connection, superuser: psycopg.Connection, stdin: Stdin, filled: Tenants
+) -> None:
+    before = counts(superuser, filled)
+    stdin(f"{filled.a.email}\nsomething else\n".encode())
+
+    assert cli.main(["delete-user", filled.a.email]) == 0
+
+    assert_only_a_is_gone(owner, superuser, filled, before)
+
+
+def test_delete_user_asks_a_terminal_for_the_email_again(
+    owner: psycopg.Connection, superuser: psycopg.Connection, typed: Typed, filled: Tenants
+) -> None:
+    before = counts(superuser, filled)
+    prompts = typed(filled.a.email)
+
+    assert cli.main(["delete-user", filled.a.email.upper()]) == 0
+
+    assert len(prompts) == 1
+    assert filled.a.email.upper() in prompts[0] or filled.a.email in prompts[0]
+    assert "all" in prompts[0] and "delete" in prompts[0].lower()
+    assert_only_a_is_gone(owner, superuser, filled, before)
+
+
+@pytest.mark.parametrize("answer", ["", "someone-else@example.com", "a"])
+def test_delete_user_mismatch_deletes_nothing(
+    owner: psycopg.Connection,
+    superuser: psycopg.Connection,
+    capsys: pytest.CaptureFixture[str],
+    typed: Typed,
+    filled: Tenants,
+    answer: str,
+) -> None:
+    before = counts(superuser, filled)
+    typed(answer)
+
+    assert_fails(capsys, ["delete-user", filled.a.email], "does not match")
+    assert user(owner, filled.a.email) is not None
+    assert counts(superuser, filled) == before
+
+
+def test_delete_user_piped_mismatch_deletes_nothing(
+    owner: psycopg.Connection,
+    superuser: psycopg.Connection,
+    capsys: pytest.CaptureFixture[str],
+    stdin: Stdin,
+    filled: Tenants,
+) -> None:
+    before = counts(superuser, filled)
+    stdin(f"{filled.b.email}\n".encode())
+
+    assert_fails(capsys, ["delete-user", filled.a.email], "does not match")
+    assert user(owner, filled.a.email) is not None
+    assert counts(superuser, filled) == before
+
+
+def test_delete_user_with_nothing_on_stdin_deletes_nothing(
+    owner: psycopg.Connection,
+    superuser: psycopg.Connection,
+    capsys: pytest.CaptureFixture[str],
+    stdin: Stdin,
+    filled: Tenants,
+) -> None:
+    before = counts(superuser, filled)
+    stdin(b"")
+
+    assert_fails(capsys, ["delete-user", filled.a.email], "does not match")
+    assert user(owner, filled.a.email) is not None
+    assert counts(superuser, filled) == before
+
+
+def test_delete_user_mismatch_needs_no_database(
+    capsys: pytest.CaptureFixture[str],
+    stdin: Stdin,
+    monkeypatch: pytest.MonkeyPatch,
+    email: str,
+) -> None:
+    monkeypatch.delenv("JOURNEY_MIGRATION_DATABASE_URL")
+    stdin(b"someone-else@example.com\n")
+
+    assert_fails(capsys, ["delete-user", email], "does not match")
+
+
+def test_delete_user_of_an_unknown_email(
+    owner: psycopg.Connection,
+    superuser: psycopg.Connection,
+    capsys: pytest.CaptureFixture[str],
+    stdin: Stdin,
+    tenants: Tenants,
+    email: str,
+) -> None:
+    before = counts(superuser, tenants)
+    stdin(f"{email}\n".encode())
+
+    assert_fails(capsys, ["delete-user", email], "no user has the email")
+    assert counts(superuser, tenants) == before
+    assert user(owner, tenants.a.email) is not None
+
+
+@pytest.mark.parametrize("bad", ["", "no-at", "a@b@c", "a b@example.com", "a@b\x07", "a" * 260])
+def test_delete_user_rejects_a_bad_email_before_asking(
+    capsys: pytest.CaptureFixture[str], typed: Typed, bad: str
+) -> None:
+    prompts = typed()
+
+    assert_fails(capsys, ["delete-user", bad], "not an email address")
+    assert prompts == []
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        [],
+        ["create-user"],
+        ["set-password", "a@example.com", "pw"],
+        ["delete-user"],
+        ["delete-user", "a@example.com", "extra"],
+    ],
+)
 def test_wrong_usage(capsys: pytest.CaptureFixture[str], argv: list[str]) -> None:
     with pytest.raises(SystemExit) as error:
         cli.main(argv)

@@ -37,6 +37,12 @@ create-user *args:
 set-password *args:
     @just _journey set-password "$@"
 
+# Delete a user and all their data: <email>; asks for the email again, or reads it from stdin
+[no-exit-message]
+[positional-arguments]
+delete-user *args:
+    @just _journey delete-user "$@"
+
 # Apply api/seeds/local/personal.toml to a user: <email>
 [no-exit-message]
 [positional-arguments]
