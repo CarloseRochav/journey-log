@@ -8,9 +8,13 @@ from pydantic import BaseModel
 
 type Pool = AsyncConnectionPool[AsyncConnection]
 
-# How long a request waits for a connection before its 503. Below the browser's 15 s, so
-# the page gets the answer; psycopg's default of 30 s is above it.
-POOL_TIMEOUT_SECONDS = 10
+# How long a request waits for a connection before its 503. Long enough for one connect
+# (CONNECT_TIMEOUT_SECONDS) while Neon wakes, and below the browser's 15 s, so the page gets
+# the answer; psycopg's default of 30 s is above it.
+POOL_TIMEOUT_SECONDS = 12
+
+# Neon takes a few seconds to wake (spec 09): at 2 s the first request after a sleep failed
+CONNECT_TIMEOUT_SECONDS = 10
 
 
 def create_pool(database_url: str) -> Pool:
@@ -18,7 +22,7 @@ def create_pool(database_url: str) -> Pool:
     return AsyncConnectionPool(
         database_url,
         kwargs={
-            "connect_timeout": 2,
+            "connect_timeout": CONNECT_TIMEOUT_SECONDS,
             # Poolers such as Neon's do not support prepared statements
             "prepare_threshold": None,
         },

@@ -160,7 +160,7 @@ The same `just backup` and `just restore-test` can later run in a Container Apps
 | Environment | Consumption plan, with a Log Analytics workspace (30 days) |
 | `web` | `ghcr.io/carloserochav/journey-web:<sha>`, external ingress on port 80, HTTPS only, `API_UPSTREAM` the internal FQDN of `api` |
 | `api` | `ghcr.io/carloserochav/journey-api:<sha>`, **internal** ingress on port 8000, `JOURNEY_DATABASE_URL` (Neon **pooled** URL, as `journey_api`) as a secret |
-| Scale | min 0, max 1, for both |
+| Scale | max 1 for both; min 0 for `web`, min 1 for `api` since [spec 09](09-cold-start.md) |
 | Images | Public GHCR packages, so no registry credential is stored |
 | URL | The default `https://web.<env>.<region>.azurecontainerapps.io` |
 
@@ -193,7 +193,7 @@ From `#71`. Login is already limited per email (phase 5). A looser limit per cli
 - **Limit.** **20 failures within 15 minutes** per address, by the database clock. Counted in the same transaction as the email's, first, before the password is verified: every login takes the address's row, then the email's. A locked address counts nothing against the email. Success does not clear the address's failures, so a valid login cannot hide a guessing run.
 - **One answer.** A locked address gets the same 401 `invalid_credentials`, after the same one Argon2 verification. The log line (`login_ip_locked`) says that an address lock refused it, never the address or its hash. nginx's access log has a `peer` field, `$realip_remote_addr`: the ingress (or Docker's gateway), never the client.
 - **Fails closed in production.** A setting, `JOURNEY_REQUIRE_CLIENT_IP` (true by default and in the Container Apps `api`, false in Compose), decides what a missing or empty `X-Client-IP` means: in production, a login without it is refused with 503 and logged (`client_ip_missing`), so an nginx regression cannot turn the limit off silently; locally, the IP limit does not apply. A test proves that a client's own `X-Forwarded-For` never counts.
-- **Rollout.** `main.bicep` is deployed by hand, the images on each push to `main`. The key and the settings go in first (infra/README.md); `deploy.yml` refuses to update the apps while they lack them, and after the smoke check it waits for both new revisions to be running and healthy. The `api` keeps `minReplicas` 0: scaled to zero, a revision that crashes on start would still go live, which the check before the update prevents for missing settings, and the check after it reports for the rest.
+- **Rollout.** `main.bicep` is deployed by hand, the images on each push to `main`. The key and the settings go in first (infra/README.md); `deploy.yml` refuses to update the apps while they lack them, and after the smoke check it waits for both new revisions to be running and healthy. The `api` kept `minReplicas` 0 until [spec 09](09-cold-start.md) (now 1): scaled to zero, a revision that crashes on start would still go live, which the check before the update prevents for missing settings, and the check after it reports for the rest.
 
 ### Rules that are easy to break
 
@@ -339,10 +339,10 @@ The user approved the plan this spec is written from.
 | An IPv6 address counts as its /64 (slice 04, asked) | Rotating within a /64 costs a client nothing. A /64 slows rotation across a /56 or /48 but does not stop it: the limit per email stays the main control against guessing a password |
 | An HMAC with a key the API holds, not a plain SHA-256 (slice 04, asked) | A dump or a database breach cannot be matched against every IPv4 address. A new key only restarts the counts, so it can be rotated freely |
 | The key is always required, and a `dev-only-` key is refused in Container Apps (slice 04, asked) | No default can reach production; a key forgotten in `main.bicep` stops the deploy before any app changes |
-| `minReplicas` stays 0 for the `api` (slice 04) | One replica always on would cost money every hour; the settings check before the update and the health check after it cover a revision that cannot start |
+| `minReplicas` stays 0 for the `api` (slice 04) | One replica always on would cost money every hour; the settings check before the update and the health check after it cover a revision that cannot start. **Superseded by spec 09**: a cold `api` took ~40 s, past the app's 15 s; it is now 1, at a smaller size |
 | No address in any log, nginx's included (slice 04, asked) | It names the person; `peer` (the proxy) is logged so that a wrong `set_real_ip_from` can be seen |
 | The acceptance script runs against production only by hand | A scheduled run would write test data into the real database |
 | Only the API's startup probe calls `/api/health`; liveness and readiness check the port | The health route answers 503 while Neon is down. On liveness that restarts the app in a loop, and on readiness the ingress answers instead of the API, so the browser loses the API's own 503 (slice 02) |
 | nginx sends the upstream's own Host (`$proxy_host`), not the browser's | Container Apps' internal ingress picks the app by Host; the browser's would route `/api/` back to `web`. The API reads no Host header (slice 02) |
 | `api` accepts plain HTTP on its internal ingress | Only apps of the environment reach it; the browser's leg to `web` is HTTPS. Otherwise nginx would need TLS to the upstream for no gain (slice 02) |
-| `api` gets 0.5 CPU and 1 GiB, `web` 0.25 CPU and 0.5 GiB | Argon2 needs memory and CPU at each login; nginx serves files (slice 02) |
+| `api` gets 0.5 CPU and 1 GiB, `web` 0.25 CPU and 0.5 GiB | Argon2 needs memory and CPU at each login; nginx serves files (slice 02). **Since spec 09** the `api` is 0.25 CPU and 0.5 GiB, with a one-week check and a rule for going back |
