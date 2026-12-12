@@ -6829,6 +6829,11 @@
       },
       "UserOut": {
         "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
           "email": {
             "type": "string",
             "title": "Email"
@@ -6840,6 +6845,7 @@
         },
         "type": "object",
         "required": [
+          "id",
           "email",
           "timezone"
         ],

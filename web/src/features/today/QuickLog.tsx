@@ -10,8 +10,10 @@ import {
   logEntryMutation,
 } from "../../client/@tanstack/react-query.gen";
 import type { EntryOut, MetricOut } from "../../client/types.gen";
+import { DraftNotice } from "../../components/DraftNotice";
 import { LoadError, Loading } from "../../components/LoadError";
-import { formatDate } from "../../lib/dates";
+import { formatDate, isDate } from "../../lib/dates";
+import { useDraft } from "../../lib/drafts";
 import { meOptions } from "../../lib/me";
 import { checkValue, problemOf } from "../entries/entryForm";
 import { MetricField } from "../entries/MetricField";
@@ -29,9 +31,28 @@ interface Draft {
   edits: Edits;
 }
 
+/** Only the edits that are text: a stored draft is not trusted to have the form's shape. */
+function textEdits(edits: Record<string, unknown>): Edits {
+  return Object.fromEntries(
+    Object.entries(edits).filter(
+      (pair): pair is [string, string] => typeof pair[1] === "string",
+    ),
+  );
+}
+
 /** The active metrics of today. What is typed lies over the loaded values until it is saved. */
 export function QuickLog({ today }: { today: string }) {
-  const [draft, setDraft] = useState<Draft>();
+  const [draft, setDraftState] = useState<Draft>();
+  // Kept in storage too, with its day: a reload offers it again (spec 09)
+  const stored = useDraft<Draft>("quick-log", "today", {
+    date: today,
+    edits: {},
+  });
+  function setDraft(next: Draft | undefined) {
+    setDraftState(next);
+    if (next) stored.write(next);
+    else stored.clear();
+  }
   // What is typed before midnight stays with its day
   const date = draft?.date ?? today;
   const metrics = useQuery(listMetricsOptions());
@@ -42,6 +63,25 @@ export function QuickLog({ today }: { today: string }) {
       <h1 id="quick-log" className="text-2xl font-semibold">
         Quick log
       </h1>
+      {stored.offered && (
+        <div className="mt-4">
+          <DraftNotice
+            of="these values"
+            onRestore={() => {
+              const offered = stored.offered;
+              stored.dismiss();
+              if (!offered || !isDate(offered.date)) return;
+              const edits = textEdits(offered.edits);
+              setDraftState(
+                Object.keys(edits).length > 0
+                  ? { date: offered.date, edits }
+                  : undefined,
+              );
+            }}
+            onDiscard={stored.clear}
+          />
+        </div>
+      )}
       <p className="text-muted">
         <time dateTime={date}>{formatDate(date)}</time>
       </p>

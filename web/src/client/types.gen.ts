@@ -1515,6 +1515,10 @@ export type UnknownTopic = {
  */
 export type UserOut = {
     /**
+     * Id
+     */
+    id: string;
+    /**
      * Email
      */
     email: string;

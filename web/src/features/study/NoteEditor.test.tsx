@@ -1,14 +1,23 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { client } from "../../client/client.gen";
-import type { NoteOut, TopicNode } from "../../client/types.gen";
-import { draftKey } from "./drafts";
+import type { NoteOut, TopicNode, UserOut } from "../../client/types.gen";
+import {
+  draftKey,
+  legacyNewNoteKey,
+  legacyNoteKey,
+  readDraft,
+  writeDraft,
+} from "../../lib/drafts";
+import { meOptions } from "../../lib/me";
+import { OTHER, USER } from "../../test/forms";
 import { NoteEditor } from "./NoteEditor";
 
 const TOPIC = "00000000-0000-0000-0000-00000000000c";
 const NOTE = "00000000-0000-0000-0000-0000000000a1";
+const KEY = draftKey(USER.id, "study-note", NOTE);
 
 const ROWS: TopicNode[] = [
   {
@@ -74,16 +83,22 @@ function stubApi(answers: Record<string, Response[]>): Sent[] {
   return sent;
 }
 
-function renderEditor(source?: NoteOut, onSaved = vi.fn()) {
+function renderEditor(
+  source?: NoteOut,
+  onSaved = vi.fn(),
+  user: UserOut = USER,
+) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
+  // What the layout's check leaves in the cache
+  queryClient.setQueryData(meOptions.queryKey, user);
   const view = render(
     <QueryClientProvider client={queryClient}>
       <NoteEditor note={source} topicId={TOPIC} rows={ROWS} onSaved={onSaved} />
     </QueryClientProvider>,
   );
-  return { ...view, onSaved };
+  return { ...view, onSaved, queryClient };
 }
 
 function body(): HTMLTextAreaElement {
@@ -189,16 +204,18 @@ describe("NoteEditor", () => {
   it("offers no draft equal to the saved text, and clears it on save", async () => {
     const saved = note({ body: "Edited", updated_at: "2026-03-01T12:00:00Z" });
     stubApi({ PUT: [Response.json(saved)] });
-    localStorage.setItem(draftKey(NOTE), note().body);
+    writeDraft(KEY, { body: note().body });
     renderEditor(note());
 
     expect(screen.queryByRole("button", { name: "Restore draft" })).toBeNull();
     type("Edited");
-    expect(localStorage.getItem(draftKey(NOTE))).toBe("Edited");
+    await vi.waitFor(() => {
+      expect(readDraft(KEY)).toEqual({ body: "Edited" });
+    });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
     await vi.waitFor(() => {
-      expect(localStorage.getItem(draftKey(NOTE))).toBeNull();
+      expect(readDraft(KEY)).toBeNull();
     });
   });
 
@@ -224,6 +241,96 @@ describe("NoteEditor", () => {
       topic_id: TOPIC,
       body: "Typed anyway",
     });
+  });
+});
+
+describe("NoteEditor's old drafts (spec 07)", () => {
+  it("still reads an old draft, and moves it when its note opens", () => {
+    stubApi({});
+    localStorage.setItem(legacyNoteKey(NOTE), "Old half thought");
+    renderEditor(note());
+
+    expect(localStorage.getItem(legacyNoteKey(NOTE))).toBeNull();
+    expect(readDraft(KEY)).toEqual({ body: "Old half thought" });
+    fireEvent.click(screen.getByRole("button", { name: "Restore draft" }));
+    expect(body().value).toBe("Old half thought");
+  });
+
+  it("moves an old draft of a new note when its topic opens", () => {
+    stubApi({});
+    localStorage.setItem(legacyNewNoteKey(TOPIC), "New idea");
+    renderEditor();
+
+    expect(localStorage.getItem(legacyNewNoteKey(TOPIC))).toBeNull();
+    expect(readDraft(draftKey(USER.id, "study-note", `new:${TOPIC}`))).toEqual({
+      body: "New idea",
+    });
+  });
+
+  it("leaves the old drafts of other notes and topics where they are", () => {
+    stubApi({});
+    const elsewhere = "00000000-0000-0000-0000-0000000000ff";
+    localStorage.setItem(legacyNoteKey(elsewhere), "Someone's note");
+    localStorage.setItem(legacyNewNoteKey(elsewhere), "Someone's topic");
+    renderEditor(note());
+
+    expect(localStorage.getItem(legacyNoteKey(elsewhere))).toBe(
+      "Someone's note",
+    );
+    expect(localStorage.getItem(legacyNewNoteKey(elsewhere))).toBe(
+      "Someone's topic",
+    );
+    expect(screen.queryByRole("button", { name: "Restore draft" })).toBeNull();
+  });
+});
+
+describe("NoteEditor's user", () => {
+  it("never offers another user's draft", () => {
+    stubApi({});
+    writeDraft(draftKey(OTHER.id, "study-note", NOTE), { body: "Not yours" });
+    renderEditor(note());
+
+    expect(screen.queryByRole("button", { name: "Restore draft" })).toBeNull();
+  });
+
+  it("takes the user from the current /me, not from storage", async () => {
+    stubApi({});
+    writeDraft(KEY, { body: "First user's text" });
+    const { queryClient } = renderEditor(note());
+    expect(screen.getByRole("button", { name: "Restore draft" })).toBeTruthy();
+
+    // Another session in this page: its /me decides, and the first user's draft is not offered
+    queryClient.setQueryData(meOptions.queryKey, OTHER);
+    await vi.waitFor(() => {
+      expect(
+        screen.queryByRole("button", { name: "Restore draft" }),
+      ).toBeNull();
+    });
+    type("Second user's text");
+    await vi.waitFor(() => {
+      expect(readDraft(draftKey(OTHER.id, "study-note", NOTE))).toEqual({
+        body: "Second user's text",
+      });
+    });
+    expect(readDraft(KEY)).toEqual({ body: "First user's text" });
+  });
+
+  it("keeps no draft without a session", () => {
+    stubApi({});
+    const queryClient = new QueryClient();
+    render(
+      <QueryClientProvider client={queryClient}>
+        <NoteEditor
+          note={note()}
+          topicId={TOPIC}
+          rows={ROWS}
+          onSaved={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+    type("Typed");
+    cleanup();
+    expect(localStorage.length).toBe(0);
   });
 });
 

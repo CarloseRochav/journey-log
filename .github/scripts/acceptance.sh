@@ -71,8 +71,9 @@ body_id() {
     echo "$id"
 }
 
+# user_json <email> <id>
 user_json() {
-    echo "{\"email\":\"$1\",\"timezone\":\"Etc/UTC\"}"
+    echo "{\"id\":\"$2\",\"email\":\"$1\",\"timezone\":\"Etc/UTC\"}"
 }
 
 # login_json <email> <password>: the body of a login, in a file
@@ -80,12 +81,13 @@ login_json() {
     printf '{"email":"%s","password":"%s"}' "$1" "$2" >"$tmp/login"
 }
 
-# log_in <email>: leaves the session in $cookie
+# log_in <email>: leaves the session in $cookie, and the user's id in $user_id
 log_in() {
     local token
     login_json "$1" "$ACCEPTANCE_PASSWORD"
     send 200 /api/auth/login "@$tmp/login"
-    expect_body "$(user_json "$1")"
+    user_id=$(body_id)
+    expect_body "$(user_json "$1" "$user_id")"
     token=$(header set-cookie | sed -n 's/^journey_session=\([^;]*\);.*/\1/p')
     [ -n "$token" ] || fail "login set no cookie"
     cookie="Cookie: journey_session=$token"
@@ -161,7 +163,7 @@ log_in "$ACCEPTANCE_EMAIL"
 
 echo "me with the cookie: 200"
 request 200 /api/auth/me --header "$cookie"
-expect_body "$(user_json "$ACCEPTANCE_EMAIL")"
+expect_body "$(user_json "$ACCEPTANCE_EMAIL" "$user_id")"
 
 echo "a request ID of the client: replaced by nginx's"
 mine=00000000000000000000000000000000
@@ -289,10 +291,12 @@ exports has
 
 echo "a second user: 200 for themselves, 404 for the first user's IDs"
 first_cookie=$cookie
+first_user_id=$user_id
 log_in "$ACCEPTANCE_OTHER_EMAIL"
+[ "$user_id" != "$first_user_id" ] || fail "both users have the id $user_id"
 # With a live session, so the 404s are about the IDs
 request 200 /api/auth/me --header "$cookie"
-expect_body "$(user_json "$ACCEPTANCE_OTHER_EMAIL")"
+expect_body "$(user_json "$ACCEPTANCE_OTHER_EMAIL" "$user_id")"
 request 404 "/api/entries/$entry" --header "$cookie"
 expect_body "$not_found"
 request 404 "$tracker_status" --header "$cookie"

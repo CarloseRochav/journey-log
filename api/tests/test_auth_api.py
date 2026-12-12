@@ -10,6 +10,7 @@ from httpx import AsyncClient, Response
 
 from conftest import (
     COOKIE,
+    Session,
     Tenant,
     Tenants,
     TestDatabase,
@@ -68,7 +69,7 @@ def count_sessions(owner: psycopg.Connection, user: Tenant) -> int:
 
 
 async def test_login_me_and_logout(client: AsyncClient, user: Tenant) -> None:
-    body = {"email": user.email, "timezone": "America/Mexico_City"}
+    body = {"id": str(user.id), "email": user.email, "timezone": "America/Mexico_City"}
 
     response = await log_in(client, user.email)
     assert response.status_code == 200
@@ -88,6 +89,15 @@ async def test_login_me_and_logout(client: AsyncClient, user: Tenant) -> None:
     response = await client.get("/api/auth/me", headers=as_cookie(token))
     assert response.status_code == 401
     assert response.json() == NOT_AUTHENTICATED
+
+
+async def test_me_answers_with_the_users_id(a: Session, b: Session, tenants: Tenants) -> None:
+    # The web app keys its drafts by this id (spec 09): each user gets their own
+    for session, tenant in ((a, tenants.a), (b, tenants.b)):
+        response = await session.send("GET", "/api/auth/me")
+        assert response.status_code == 200
+        assert response.json()["id"] == str(tenant.id)
+    assert tenants.a.id != tenants.b.id
 
 
 async def test_logout_ends_only_that_session(client: AsyncClient, user: Tenant) -> None:

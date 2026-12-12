@@ -1,4 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import {
   createFileRoute,
   Link,
@@ -10,6 +11,7 @@ import {
 import { logoutMutation } from "../client/@tanstack/react-query.gen";
 import { UndoToasts } from "../features/trackers/UndoToasts";
 import { isNotAuthenticated } from "../lib/api";
+import { clearUserDrafts, flushDrafts, hasDrafts } from "../lib/drafts";
 import { meOptions } from "../lib/me";
 
 export const Route = createFileRoute("/_authed")({
@@ -44,16 +46,36 @@ function AuthedLayout() {
   const { data: user = checked } = useQuery(meOptions);
   const { queryClient } = Route.useRouteContext();
   const router = useRouter();
+  const [asking, setAsking] = useState(false);
 
   const logout = useMutation({
     ...logoutMutation(),
-    onSuccess: async () => {
+    // Taken when the user asked: the cache, and the id with it, is cleared below
+    onMutate: () => ({ userId: user.id }),
+    onSuccess: async (_data, _variables, { userId }) => {
+      // Text typed while the logout was on its way too
+      flushDrafts();
+      clearUserDrafts(userId);
       queryClient.clear();
       await router.navigate({ to: "/login" });
+      // Again: a form that unmounted late may have written its last keystrokes (spec 09)
+      clearUserDrafts(userId);
+    },
+    onError: (error, _variables, context) => {
+      // The session had already ended: the user still asked to log out
+      if (context && isNotAuthenticated(error)) {
+        flushDrafts();
+        clearUserDrafts(context.userId);
+      }
     },
   });
   // After a 401 main.tsx is already on the way to the login page
   const failed = logout.isError && !isNotAuthenticated(logout.error);
+
+  function logOut() {
+    setAsking(false);
+    logout.mutate({});
+  }
 
   return (
     <>
@@ -94,13 +116,45 @@ function AuthedLayout() {
           type="button"
           disabled={logout.isPending}
           onClick={() => {
-            logout.mutate({});
+            // Text typed in the last moment is not in storage yet
+            flushDrafts();
+            if (hasDrafts(user.id)) setAsking(true);
+            else logOut();
           }}
           className="rounded border border-border-strong bg-surface px-3 py-1 disabled:opacity-50"
         >
           Log out
         </button>
       </div>
+      {asking && (
+        <div
+          role="alertdialog"
+          aria-labelledby="logout-drafts"
+          className="mb-6 rounded border border-danger p-3"
+        >
+          <p id="logout-drafts">
+            You have unsaved text. Log out and discard it?
+          </p>
+          <div className="mt-2 flex gap-2 text-sm">
+            <button
+              type="button"
+              onClick={logOut}
+              className="rounded border border-border-strong bg-surface px-3 py-1"
+            >
+              Log out and discard
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setAsking(false);
+              }}
+              className="rounded border border-border-strong bg-surface px-3 py-1"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
       <UndoToasts>
         <Outlet />
       </UndoToasts>

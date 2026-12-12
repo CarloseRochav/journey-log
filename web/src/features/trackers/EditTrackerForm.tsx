@@ -1,4 +1,4 @@
-import { useForm } from "@tanstack/react-form";
+import { useForm, useSelector } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
@@ -7,8 +7,10 @@ import {
   updateTrackerMutation,
 } from "../../client/@tanstack/react-query.gen";
 import type { TrackerOut } from "../../client/types.gen";
+import { DraftNotice } from "../../components/DraftNotice";
 import { SelectField, TextField } from "../../components/formFields";
 import { useToday } from "../../lib/today";
+import { useDraft, useWriteDraft } from "../../lib/drafts";
 import { CravingMetricField } from "./CravingMetricField";
 import { invalidateTracker } from "./queries";
 import {
@@ -34,6 +36,7 @@ export function EditTrackerForm({ tracker, onClose }: EditTrackerFormProps) {
   const update = useMutation({
     ...updateTrackerMutation(),
     onSuccess: async () => {
+      draft.clear();
       // Awaited, so the page does not show the old values first
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: listTrackersQueryKey() }),
@@ -58,6 +61,9 @@ export function EditTrackerForm({ tracker, onClose }: EditTrackerFormProps) {
       update.mutate({ path: { tracker_id: initial.id }, body: changes });
     },
   });
+  const draft = useDraft("tracker", initial.id, defaultValues);
+  const values = useSelector(form.store, (state) => state.values);
+  useWriteDraft(draft, values);
   const problem = trackerProblemOf(update.error);
 
   return (
@@ -69,6 +75,18 @@ export function EditTrackerForm({ tracker, onClose }: EditTrackerFormProps) {
       }}
       className="mt-4 rounded-lg border border-border bg-surface p-4"
     >
+      {draft.offered && (
+        <DraftNotice
+          of="this tracker"
+          onRestore={() => {
+            if (draft.offered) {
+              form.reset(draft.offered, { keepDefaultValues: true });
+            }
+            draft.dismiss();
+          }}
+          onDiscard={draft.clear}
+        />
+      )}
       {/* Disabled: what is typed while it saves would be lost */}
       <fieldset
         disabled={update.isPending}

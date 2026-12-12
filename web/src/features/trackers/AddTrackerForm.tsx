@@ -1,13 +1,15 @@
-import { useForm } from "@tanstack/react-form";
+import { useForm, useSelector } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 
 import {
   createTrackerMutation,
   listTrackersQueryKey,
 } from "../../client/@tanstack/react-query.gen";
+import { DraftNotice } from "../../components/DraftNotice";
 import { TextField } from "../../components/formFields";
 import { useToday } from "../../lib/today";
+import { useDraft, useWriteDraft } from "../../lib/drafts";
 import { CravingMetricField } from "./CravingMetricField";
 import { checkName, checkPastDate, trackerProblemOf } from "./trackerForm";
 
@@ -19,6 +21,7 @@ export function AddTrackerForm() {
   const create = useMutation({
     ...createTrackerMutation(),
     onSuccess: async () => {
+      draft.clear();
       form.reset();
       await queryClient.invalidateQueries({ queryKey: listTrackersQueryKey() });
     },
@@ -44,6 +47,15 @@ export function AddTrackerForm() {
       });
     },
   });
+  // As the form opened: what a draft is compared with
+  const [opened] = useState(() => ({
+    name: "",
+    started_on: today,
+    craving_metric_id: "",
+  }));
+  const draft = useDraft("tracker", "new", opened);
+  const values = useSelector(form.store, (state) => state.values);
+  useWriteDraft(draft, values);
   const problem = trackerProblemOf(create.error);
 
   return (
@@ -55,6 +67,18 @@ export function AddTrackerForm() {
       }}
       className="rounded-lg border border-border bg-surface p-4"
     >
+      {draft.offered && (
+        <DraftNotice
+          of="this tracker"
+          onRestore={() => {
+            if (draft.offered) {
+              form.reset(draft.offered, { keepDefaultValues: true });
+            }
+            draft.dismiss();
+          }}
+          onDiscard={draft.clear}
+        />
+      )}
       {/* Disabled: what is typed while it saves would be lost */}
       <fieldset
         disabled={create.isPending}
