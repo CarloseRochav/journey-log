@@ -423,3 +423,41 @@ prod_acceptance
   15 minutes, so do not run it a third time within 15 minutes.
 - If a delete fails (the network drops, for example), the "Deleted" lines show which. Run
   `just delete-user <email>` for that account, with the same `JOURNEY_MIGRATION_DATABASE_URL`.
+
+## Warm api (spec 09, slice 01)
+
+`main.bicep` keeps one `api` replica always running, at 0.25 vCPU / 0.5 GiB (about $5.83 a
+month; the arithmetic is in spec 09). `deploy.yml` changes only images, so the new size and
+scale take effect when you deploy `main.bicep`, after the PR is merged:
+
+```bash
+deploy_main what-if
+# Expected for api: cpu 0.5 -> 0.25, memory 1Gi -> 0.5Gi, minReplicas 0 -> 1. Also the noise
+# listed in the login-limit section
+deploy_main create
+```
+
+Then, from the repository, with no vault needed:
+
+```bash
+az containerapp show -g rg-journey -n api \
+  --query '{res: properties.template.containers[0].resources, scale: properties.template.scale.minReplicas}'
+```
+
+**Neon must still sleep.** Leave the app alone for 10 minutes, then look at the project's
+compute in Neon's console: it should say *Idle* (suspended). If it stays *Active*, the pool's
+open connection keeps it awake: spec 09 then sets `min_size=0`.
+
+**After 7 days**, compare with the baseline in spec 09:
+
+```bash
+id=$(az containerapp show -g rg-journey -n api --query id -o tsv | tr -d '\r')
+for m in WorkingSetBytes RestartCount; do
+  az monitor metrics list --resource "$id" --metric "$m" --aggregation Maximum \
+    --interval P1D --offset 7d --query "value[0].timeseries[0].data[].{t:timeStamp,max:maximum}" -o table
+done
+```
+
+and the latency query in spec 09, in the Log Analytics workspace. If a rule is broken, set
+`resources: { cpu: json('0.5'), memory: '1Gi' }` back in `main.bicep`, merge it, and run
+`deploy_main create` again.

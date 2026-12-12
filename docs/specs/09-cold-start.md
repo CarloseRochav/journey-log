@@ -89,13 +89,27 @@ the decision log either way.
 
 ```kusto
 ContainerAppConsoleLogs_CL
-| where ContainerAppName_s == 'api'
+| where TimeGenerated > ago(7d)
+| where ContainerAppName_s == 'api' and Log_s has 'duration_ms'
 | extend j = parse_json(Log_s)
-| where isnotempty(j.duration_ms) and tostring(j.route) != '/api/health'
-| extend route = iff(tostring(j.route) == '/api/auth/login', 'login', 'other')
-| summarize p50 = percentile(todouble(j.duration_ms), 50),
-            p95 = percentile(todouble(j.duration_ms), 95), n = count() by route
+| where tostring(j.route) != '/api/health'
+| extend route = iff(tostring(j.route) == '/api/auth/login', 'login', 'other'),
+         d = todouble(j.duration_ms)
+| summarize p50 = percentile(d, 50), p95 = percentile(d, 95), n = count() by route
 ```
+
+**The baseline**, saved 2026-12-11 for the 7 days before the change (0.5 vCPU / 1 GiB):
+
+| | Requests | p50 | p95 |
+| --- | --- | --- | --- |
+| Login | 7 | 586 ms | 651 ms |
+| Other routes | 657 | 1011 ms | 1771 ms |
+| `WorkingSetBytes`, daily maximum | | 59–63 MB | |
+| `RestartCount` | | 0 | |
+
+So the limits are: login p95 above **977 ms**, other routes' p95 above **2657 ms**, memory above
+384 MiB. Seven logins make a noisy p95: a login over the limit is checked against its own log
+line (a cold Neon, for one) before it counts.
 
 **Spec 06 changes with it.** Its Container Apps table ("Scale: min 0, max 1, for both") and its
 rollout note ("The `api` keeps `minReplicas` 0") are updated by slice 01.
@@ -244,7 +258,7 @@ change.
 
 ### 01 · Warm api and database connections
 
-**Branch** `spec-09/01-warm-api` · **Depends on** this spec · **Issue** created with this spec
+**Branch** `spec-09/01-warm-api` · **Depends on** this spec · **Issue** `#115`
 
 - `infra/main.bicep`: `api` with `minReplicas: 1`, 0.25 vCPU / 0.5 GiB. Deployed by hand with
   `deploy_main`, after the baseline query has been saved.
@@ -257,8 +271,8 @@ change.
   - after `pg_terminate_backend` of every pool connection, the next request succeeds, because
     the checkout check replaces the dead connection;
   - the pool is built with `connect_timeout` 10 and a 12 s wait;
-  - with the app started and idle for 10 s, `pg_stat_database.xact_commit` of its database does
-    not grow.
+  - with the app started and idle for 10 s, no `journey_api` backend starts a query or a
+    transaction (`pg_stat_activity`; `xact_commit` counts the whole database, and late).
 - By hand: the phone's first request after an hour of quiet answers in seconds; Neon's console
   shows the compute suspended within ~5 minutes of the last request (or `min_size=0` as in
   [Database connections](#database-connections-slice-01), then the same check).
@@ -267,7 +281,7 @@ change.
 
 ### 02 · Drafts
 
-**Branch** `spec-09/02-drafts` · **Depends on** 01
+**Branch** `spec-09/02-drafts` · **Depends on** 01 · **Issue** `#116`
 
 - `web/src/lib/drafts.ts`, used by the forms in [Drafts](#drafts-slice-02); the study drafts move
   to it.
@@ -288,7 +302,7 @@ change.
 
 ### 03 · Client ids
 
-**Branch** `spec-09/03-client-ids` · **Depends on** 02
+**Branch** `spec-09/03-client-ids` · **Depends on** 02 · **Issue** `#117`
 
 - A migration for the functions in [Client ids](#client-ids-slice-03); the request models; the
   web app sends `crypto.randomUUID()` on each create; `just gen-client`.
@@ -308,7 +322,7 @@ change.
 
 ### 04 · Waiting and retrying
 
-**Branch** `spec-09/04-retry` · **Depends on** 03
+**Branch** `spec-09/04-retry` · **Depends on** 03 · **Issue** `#118`
 
 - The waiting state, the retry rules, the queue per record and the checks after a timeout, in
   `web/src/lib/`.

@@ -156,7 +156,8 @@ async def test_an_unreachable_database_is_a_503_in_time(
         response = await client.get("/api/auth/me", headers=as_cookie("any"))
         elapsed = time.monotonic() - start
 
-    assert elapsed < 12
+    # Before the app gives up on the attempt, at 15 s
+    assert elapsed < 15
     assert response.headers["retry-after"] == str(RETRY_AFTER_SECONDS)
     assert_answer(response, 503, "unavailable", logs)
     line = only_request(logs)
@@ -208,9 +209,16 @@ def test_only_errors_of_the_connection_are_unavailable(
     assert is_unavailable(error) is unavailable
 
 
-def test_a_request_waits_10_s_for_a_connection() -> None:
-    assert POOL_TIMEOUT_SECONDS == 10
+def test_a_request_waits_12_s_for_a_connection() -> None:
+    # A 10 s connect fits inside it, and the answer still comes before the app's 15 s
+    assert POOL_TIMEOUT_SECONDS == 12
     assert create_pool("dbname=none").timeout == POOL_TIMEOUT_SECONDS
+
+
+def test_a_connection_waits_10_s_for_the_database_to_wake() -> None:
+    kwargs = create_pool("dbname=none").kwargs
+    assert isinstance(kwargs, dict)
+    assert kwargs["connect_timeout"] == 10
 
 
 async def test_health_keeps_its_own_503(

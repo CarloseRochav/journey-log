@@ -109,8 +109,9 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = {
         {
           name: 'api'
           image: '${imageRegistry}/journey-api:${imageTag}'
-          // Argon2 wants the memory and the CPU at each login
-          resources: { cpu: json('0.5'), memory: '1Gi' }
+          // Argon2 wants the memory and the CPU at each login. 0.25 / 0.5Gi since spec 09, which
+          // says when to go back to 0.5 / 1Gi
+          resources: { cpu: json('0.25'), memory: '0.5Gi' }
           env: [
             // Cookies stay Secure: JOURNEY_COOKIE_SECURE is left at its default, true
             { name: 'JOURNEY_DATABASE_URL', secretRef: 'database-url' }
@@ -121,7 +122,9 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = {
           probes: apiProbes
         }
       ]
-      scale: { minReplicas: 0, maxReplicas: 1 }
+      // Always one replica: from zero it takes ~40 s, past the app's 15 s (spec 09). Its probes
+      // never query the database, so Neon still sleeps
+      scale: { minReplicas: 1, maxReplicas: 1 }
     }
   }
 }
