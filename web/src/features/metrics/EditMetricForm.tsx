@@ -1,4 +1,4 @@
-import { useForm } from "@tanstack/react-form";
+import { useForm, useSelector } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
@@ -7,7 +7,9 @@ import {
   updateMetricMutation,
 } from "../../client/@tanstack/react-query.gen";
 import type { MetricOut } from "../../client/types.gen";
+import { DraftNotice } from "../../components/DraftNotice";
 import { SelectField, TextField } from "../../components/formFields";
+import { useDraft, useWriteDraft } from "../../lib/drafts";
 import {
   AGGREGATIONS,
   checkLimit,
@@ -32,6 +34,7 @@ export function EditMetricForm({ metric, onClose }: EditMetricFormProps) {
   const update = useMutation({
     ...updateMetricMutation(),
     onSuccess: async () => {
+      draft.clear();
       // Awaited, so the row does not show the old values first
       await queryClient.invalidateQueries({ queryKey: listMetricsQueryKey() });
       onClose();
@@ -48,6 +51,9 @@ export function EditMetricForm({ metric, onClose }: EditMetricFormProps) {
       update.mutate({ path: { metric_id: initial.id }, body: changes });
     },
   });
+  const draft = useDraft("metric", initial.id, defaultValues);
+  const values = useSelector(form.store, (state) => state.values);
+  useWriteDraft(draft, values);
   const problem = problemOf(update.error);
 
   return (
@@ -59,6 +65,18 @@ export function EditMetricForm({ metric, onClose }: EditMetricFormProps) {
       }}
       className="flex flex-col gap-4"
     >
+      {draft.offered && (
+        <DraftNotice
+          of="this metric"
+          onRestore={() => {
+            if (draft.offered) {
+              form.reset(draft.offered, { keepDefaultValues: true });
+            }
+            draft.dismiss();
+          }}
+          onDiscard={draft.clear}
+        />
+      )}
       <div className="grid gap-4 sm:grid-cols-2">
         <form.Field
           name="name"

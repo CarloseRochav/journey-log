@@ -81,7 +81,7 @@ async def login(
         httponly=True,
         samesite="lax",
     )
-    return UserOut(email=user.email, timezone=user.timezone)
+    return UserOut(id=user.id, email=user.email, timezone=user.timezone)
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
@@ -97,4 +97,4 @@ async def logout(
 
 @router.get("/me")
 async def get_me(user: CurrentUser) -> UserOut:
-    return UserOut(email=user.email, timezone=user.timezone)
+    return UserOut(id=user.id, email=user.email, timezone=user.timezone)

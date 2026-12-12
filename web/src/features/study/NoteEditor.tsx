@@ -9,19 +9,13 @@ import {
 } from "../../client/@tanstack/react-query.gen";
 import type { NoteOut, TopicNode } from "../../client/types.gen";
 import type { FieldState } from "../../components/formFields";
+import { DraftNotice } from "../../components/DraftNotice";
 import { MarkdownBody } from "../../components/MarkdownBody";
 import {
   SelectField,
   TextAreaField,
   TextField,
 } from "../../components/formFields";
-import {
-  clearDraft,
-  draftKey,
-  newDraftKey,
-  readDraft,
-  writeDraft,
-} from "./drafts";
 import {
   checkMinutes,
   checkNoteBody,
@@ -35,6 +29,7 @@ import {
   toNoteIn,
   valuesOf,
 } from "./noteForm";
+import { legacyNewNoteKey, legacyNoteKey, useDraft } from "../../lib/drafts";
 import { invalidateNotes } from "./queries";
 import { pathLabel } from "./topicForm";
 
@@ -62,21 +57,30 @@ interface NoteEditorProps {
   onSaved: (note: NoteOut) => void;
 }
 
-/** A draft that differs from the server's body, to offer on open. */
-function offeredDraft(key: string, body: string): string | null {
-  const draft = readDraft(key);
-  return draft !== null && draft !== body ? draft : null;
+/** A note's draft is its body, as in spec 07. */
+interface NoteDraft {
+  body: string;
 }
 
 export function NoteEditor({ note, topicId, rows, onSaved }: NoteEditorProps) {
-  const key = note ? draftKey(note.id) : newDraftKey(topicId);
   // The copy this editor started from: its updated_at is the stale-copy check
   const [base, setBase] = useState(note);
   const [values, setValues] = useState(() =>
     note ? valuesOf(note) : newNote(topicId),
   );
   const [errors, setErrors] = useState<Errors>({});
-  const [draft, setDraft] = useState(() => offeredDraft(key, note?.body ?? ""));
+  const draft = useDraft<NoteDraft>(
+    "study-note",
+    note ? note.id : `new:${topicId}`,
+    { body: base?.body ?? "" },
+    {
+      // The note or topic was just returned by the API: only then is the old draft this user's
+      legacy: {
+        key: note ? legacyNoteKey(note.id) : legacyNewNoteKey(topicId),
+        toValues: (body) => ({ body }),
+      },
+    },
+  );
   const [stale, setStale] = useState(false);
   const [problem, setProblem] = useState<string>();
   const [previewing, setPreviewing] = useState(false);
@@ -87,8 +91,7 @@ export function NoteEditor({ note, topicId, rows, onSaved }: NoteEditorProps) {
   const queryClient = useQueryClient();
   const handlers = {
     onSuccess: async (saved: NoteOut) => {
-      clearDraft(key);
-      setDraft(null);
+      draft.clear();
       setBase(saved);
       setValues(valuesOf(saved));
       const queryKey = getStudyNoteQueryKey({ path: { note_id: saved.id } });
@@ -115,9 +118,7 @@ export function NoteEditor({ note, topicId, rows, onSaved }: NoteEditorProps) {
 
   function change(name: keyof NoteValues, value: string) {
     setValues((previous) => ({ ...previous, [name]: value }));
-    if (name !== "body") return;
-    if (value === (base?.body ?? "")) clearDraft(key);
-    else writeDraft(key, value);
+    if (name === "body") draft.write({ body: value });
   }
 
   function field(name: keyof NoteValues): FieldState<string> {
@@ -171,8 +172,8 @@ export function NoteEditor({ note, topicId, rows, onSaved }: NoteEditorProps) {
     if (!theirs) return;
     // Your text stays, as the draft offered above theirs
     const mine = values.body;
-    if (mine !== theirs.body) writeDraft(key, mine);
-    setDraft(mine !== theirs.body ? mine : null);
+    if (mine !== theirs.body) draft.keep({ body: mine });
+    else draft.clear();
     setBase(theirs);
     setValues(valuesOf(theirs));
     setStale(false);
@@ -202,35 +203,15 @@ export function NoteEditor({ note, topicId, rows, onSaved }: NoteEditorProps) {
         save(base);
       }}
     >
-      {draft !== null && (
-        <div
-          role="status"
-          className="mb-4 rounded border border-border-strong p-3"
-        >
-          <p>There is a draft of this note that was not saved.</p>
-          <div className="mt-2 flex gap-2">
-            <button
-              type="button"
-              className={BUTTON}
-              onClick={() => {
-                change("body", draft);
-                setDraft(null);
-              }}
-            >
-              Restore draft
-            </button>
-            <button
-              type="button"
-              className={BUTTON}
-              onClick={() => {
-                clearDraft(key);
-                setDraft(null);
-              }}
-            >
-              Discard draft
-            </button>
-          </div>
-        </div>
+      {draft.offered && (
+        <DraftNotice
+          of="this note"
+          onRestore={() => {
+            if (draft.offered) change("body", draft.offered.body);
+            draft.dismiss();
+          }}
+          onDiscard={draft.clear}
+        />
       )}
       {stale && (
         <div

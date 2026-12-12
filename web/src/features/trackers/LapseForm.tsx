@@ -1,8 +1,10 @@
-import { useForm } from "@tanstack/react-form";
+import { useForm, useSelector } from "@tanstack/react-form";
 import { useState } from "react";
 
 import type { TrackerOut } from "../../client/types.gen";
+import { DraftNotice } from "../../components/DraftNotice";
 import { TextField } from "../../components/formFields";
+import { useDraft, useWriteDraft } from "../../lib/drafts";
 import { useNowTime, useToday } from "../../lib/today";
 import {
   checkNote,
@@ -19,16 +21,28 @@ export function LapseForm({ tracker }: { tracker: TrackerOut }) {
   const now = useNowTime();
   // Once: a default that changed each minute could replace what is typed
   const [openedAt] = useState(now);
+  const [defaultValues] = useState(() => ({
+    lapse_on: today,
+    lapse_time: openedAt,
+    note: "",
+  }));
   const lapse = useLogLapse(tracker);
   const form = useForm({
-    defaultValues: { lapse_on: today, lapse_time: openedAt, note: "" },
+    defaultValues,
     onSubmit: ({ value }) => {
       lapse.log(toLapseIn(value), () => {
+        draft.clear();
         form.reset();
         form.setFieldValue("lapse_time", now());
       });
     },
   });
+  const draft = useDraft("lapse", `new:${tracker.id}`, defaultValues, {
+    // The time follows the clock until it is typed: alone, it is no text to keep
+    same: (a, b) => a.lapse_on === b.lapse_on && a.note === b.note,
+  });
+  const values = useSelector(form.store, (state) => state.values);
+  useWriteDraft(draft, values);
   const problem = trackerProblemOf(lapse.error);
 
   return (
@@ -40,6 +54,18 @@ export function LapseForm({ tracker }: { tracker: TrackerOut }) {
       }}
       className="mt-4 rounded-lg border border-border bg-surface p-4"
     >
+      {draft.offered && (
+        <DraftNotice
+          of="this lapse"
+          onRestore={() => {
+            if (draft.offered) {
+              form.reset(draft.offered, { keepDefaultValues: true });
+            }
+            draft.dismiss();
+          }}
+          onDiscard={draft.clear}
+        />
+      )}
       {/* Disabled: what is typed while it saves would be lost */}
       <fieldset
         disabled={lapse.isPending}

@@ -1,4 +1,4 @@
-import { useForm } from "@tanstack/react-form";
+import { useForm, useSelector } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useRef, useState } from "react";
@@ -19,7 +19,9 @@ import type {
   MetricOut,
   UpdateEntryError,
 } from "../../client/types.gen";
+import { DraftNotice } from "../../components/DraftNotice";
 import { TextAreaField, TextField } from "../../components/formFields";
+import { useDraft, useWriteDraft } from "../../lib/drafts";
 import {
   checkBody,
   checkDate,
@@ -66,6 +68,7 @@ export function EntryForm({
   const queryClient = useQueryClient();
   const handlers = {
     onSuccess: async (saved: EntryOut) => {
+      draft.clear();
       const queryKey = getEntryQueryKey({ path: { entry_id: saved.id } });
       // A response that is still on its way would bring back the old entry
       await queryClient.cancelQueries({ queryKey });
@@ -107,6 +110,9 @@ export function EntryForm({
       }
     },
   });
+  const draft = useDraft("entry", initial ? initial.id : "new", defaultValues);
+  const values = useSelector(form.store, (state) => state.values);
+  useWriteDraft(draft, values);
   const problem = problemOf(save.error);
   const refusedDate = save.variables?.body.entry_date;
 
@@ -118,6 +124,18 @@ export function EntryForm({
         void form.handleSubmit();
       }}
     >
+      {draft.offered && (
+        <DraftNotice
+          of="this entry"
+          onRestore={() => {
+            if (draft.offered) {
+              form.reset(draft.offered, { keepDefaultValues: true });
+            }
+            draft.dismiss();
+          }}
+          onDiscard={draft.clear}
+        />
+      )}
       {/* Disabled: what is typed while it saves would be lost */}
       <fieldset
         disabled={save.isPending}

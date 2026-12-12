@@ -1,11 +1,13 @@
-import { useForm } from "@tanstack/react-form";
+import { useForm, useSelector } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import {
   defineMetricMutation,
   listMetricsQueryKey,
 } from "../../client/@tanstack/react-query.gen";
+import { DraftNotice } from "../../components/DraftNotice";
 import { SelectField, TextField } from "../../components/formFields";
+import { useDraft, useWriteDraft } from "../../lib/drafts";
 import {
   AGGREGATIONS,
   checkKey,
@@ -24,6 +26,7 @@ export function AddMetricForm() {
   const define = useMutation({
     ...defineMetricMutation(),
     onSuccess: async () => {
+      draft.clear();
       form.reset();
       await queryClient.invalidateQueries({ queryKey: listMetricsQueryKey() });
     },
@@ -34,6 +37,9 @@ export function AddMetricForm() {
       define.mutate({ body: toMetricIn(value) });
     },
   });
+  const draft = useDraft("metric", "new", NEW_METRIC);
+  const values = useSelector(form.store, (state) => state.values);
+  useWriteDraft(draft, values);
   const problem = problemOf(define.error);
 
   return (
@@ -45,6 +51,18 @@ export function AddMetricForm() {
       }}
       className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4"
     >
+      {draft.offered && (
+        <DraftNotice
+          of="this metric"
+          onRestore={() => {
+            if (draft.offered) {
+              form.reset(draft.offered, { keepDefaultValues: true });
+            }
+            draft.dismiss();
+          }}
+          onDiscard={draft.clear}
+        />
+      )}
       <div className="grid gap-4 sm:grid-cols-2">
         <form.Field
           name="name"

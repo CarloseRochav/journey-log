@@ -1,4 +1,4 @@
-import { revalidateLogic, useForm } from "@tanstack/react-form";
+import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
@@ -7,8 +7,10 @@ import {
   updateKpiMutation,
 } from "../../client/@tanstack/react-query.gen";
 import type { KpiOut } from "../../client/types.gen";
+import { DraftNotice } from "../../components/DraftNotice";
 import { SelectField, TextField } from "../../components/formFields";
 import { AGGREGATIONS } from "../metrics/metricForm";
+import { useDraft, useWriteDraft } from "../../lib/drafts";
 import {
   checkKpiName,
   checkTarget,
@@ -33,6 +35,7 @@ export function EditKpiForm({ kpi, metricName, onClose }: EditKpiFormProps) {
   const update = useMutation({
     ...updateKpiMutation(),
     onSuccess: async () => {
+      draft.clear();
       // Awaited, so the row does not show the old values first
       await queryClient.invalidateQueries({ queryKey: listKpisQueryKey() });
       onClose();
@@ -56,6 +59,9 @@ export function EditKpiForm({ kpi, metricName, onClose }: EditKpiFormProps) {
       update.mutate({ path: { kpi_id: initial.id }, body: changes });
     },
   });
+  const draft = useDraft("kpi", initial.id, defaultValues);
+  const values = useSelector(form.store, (state) => state.values);
+  useWriteDraft(draft, values);
   const problem = kpiProblemOf(update.error);
 
   return (
@@ -68,6 +74,18 @@ export function EditKpiForm({ kpi, metricName, onClose }: EditKpiFormProps) {
         void form.handleSubmit();
       }}
     >
+      {draft.offered && (
+        <DraftNotice
+          of="this KPI"
+          onRestore={() => {
+            if (draft.offered) {
+              form.reset(draft.offered, { keepDefaultValues: true });
+            }
+            draft.dismiss();
+          }}
+          onDiscard={draft.clear}
+        />
+      )}
       {/* Disabled: what is typed while it saves would be lost */}
       <fieldset
         disabled={update.isPending}

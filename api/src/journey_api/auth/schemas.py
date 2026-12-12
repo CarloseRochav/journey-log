@@ -1,4 +1,5 @@
 from typing import Annotated, Any, Literal
+from uuid import UUID
 
 from pydantic import BaseModel, StringConstraints
 
@@ -15,6 +16,8 @@ class Credentials(BaseModel):
 
 
 class UserOut(BaseModel):
+    # First: acceptance.sh reads the first field as the id. The web app keys drafts by it
+    id: UUID
     email: str
     timezone: str
 
