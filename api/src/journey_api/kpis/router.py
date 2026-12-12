@@ -13,7 +13,7 @@ from journey_api.kpis.schemas import (
     KpiStatusOut,
     MetricArchived,
 )
-from journey_api.schemas import InvalidRequest, NotFound, PeriodDay, UnknownMetric
+from journey_api.schemas import IdTaken, InvalidRequest, NotFound, PeriodDay, UnknownMetric
 
 router = APIRouter(
     prefix="/api/kpis",
@@ -32,6 +32,7 @@ async def list_kpis(conn: DbConn) -> list[KpiOut]:
     "",
     status_code=status.HTTP_201_CREATED,
     responses={
+        status.HTTP_409_CONFLICT: {"model": IdTaken},
         status.HTTP_422_UNPROCESSABLE_CONTENT: {
             "model": InvalidRequest | InvalidKpi | UnknownMetric | MetricArchived
         },

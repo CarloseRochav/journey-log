@@ -145,9 +145,34 @@ export function adoptLegacyDraft(
   clearDraft(legacyKey);
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const NIL_UUID = "00000000-0000-0000-0000-000000000000";
+// The field of a new record's draft that holds its client id
+const CLIENT_ID = "clientId";
+
+/** The client id kept in a stored draft, or a new one. */
+function storedClientId(key: string | null): string {
+  const stored = key === null ? null : readDraft(key);
+  if (kindOf(stored) === "object") {
+    const id = (stored as Record<string, unknown>)[CLIENT_ID];
+    if (typeof id === "string" && UUID.test(id) && id !== NIL_UUID) return id;
+  }
+  return crypto.randomUUID();
+}
+
+/** What a draft stores: the values, with the new record's client id when it has one. */
+function withClientId(values: object, clientId: string | null): unknown {
+  return clientId === null ? values : { ...values, [CLIENT_ID]: clientId };
+}
+
 interface DraftOptions<T> {
   /** Whether two values hold the same text; by default every field counts. */
   same?: (a: T, b: T) => boolean;
+  /**
+   * A form for a new record: the draft keeps the record's client id (spec 09), made once, so
+   * every attempt to create it sends the same one, a reload included.
+   */
+  clientId?: boolean;
   /** An old study draft to move to this form's key first (see adoptLegacyDraft). */
   legacy?: { key: string; toValues: (body: string) => T };
 }
@@ -163,6 +188,13 @@ export interface Draft<T> {
   dismiss: () => void;
   /** Saves these values now and offers them: text the form is about to replace. */
   keep: (values: T) => void;
+  /** Saves these values now, without offering them: just before a create is sent. */
+  persist: (values: T) => void;
+  /**
+   * The new record's client id (option clientId), to send with its create. Kept until a
+   * successful save or "Discard draft" clears the draft, which makes the next one.
+   */
+  clientId: () => string;
 }
 
 /**
@@ -173,15 +205,22 @@ export function useDraft<T extends object>(
   form: string,
   record: string,
   initial: T,
-  { same = sameValues, legacy }: DraftOptions<T> = {},
+  {
+    same = sameValues,
+    legacy,
+    clientId: hasClientId = false,
+  }: DraftOptions<T> = {},
 ): Draft<T> {
   // Disabled: only reads what the layout's check put in the cache, and follows it
   const { data: user } = useQuery({ ...meOptions, enabled: false });
   const key = user ? draftKey(user.id, form, record) : null;
 
-  const latest = useRef({ initial, same });
+  // Read before the first write can replace the stored draft
+  const [clientId, setClientId] = useState(() => storedClientId(key));
+
+  const latest = useRef({ initial, same, clientId, withClientId: hasClientId });
   useEffect(() => {
-    latest.current = { initial, same };
+    latest.current = { initial, same, clientId, withClientId: hasClientId };
   });
 
   function offer(forKey: string | null): T | null {
@@ -198,7 +237,12 @@ export function useDraft<T extends object>(
   if (offeredFor !== key) {
     setOfferedFor(key);
     setOffered(offer(key));
+    setClientId(storedClientId(key));
   }
+
+  // What is stored: the values, with the new record's client id. Only refs, as flush
+  const idToStore = () =>
+    latest.current.withClientId ? latest.current.clientId : null;
 
   const pending = useRef<{ key: string; values: T } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -217,7 +261,13 @@ export function useDraft<T extends object>(
       return;
     }
     wrote.current = true;
-    writeDraft(next.key, next.values);
+    writeDraft(
+      next.key,
+      withClientId(
+        next.values,
+        latest.current.withClientId ? latest.current.clientId : null,
+      ),
+    );
   }
 
   useEffect(() => {
@@ -244,6 +294,11 @@ export function useDraft<T extends object>(
       wrote.current = false;
       if (key !== null) clearDraft(key);
       setOffered(null);
+      // The next record's. Discard too: the discarded draft's record may have been stored,
+      // and new text sent with its id would get that record back instead (spec 09)
+      const next = crypto.randomUUID();
+      latest.current = { ...latest.current, clientId: next };
+      setClientId(next);
     },
     dismiss: () => {
       setOffered(null);
@@ -253,9 +308,17 @@ export function useDraft<T extends object>(
       clearTimeout(timer.current);
       pending.current = null;
       wrote.current = true;
-      writeDraft(key, values);
+      writeDraft(key, withClientId(values, idToStore()));
       setOffered(values);
     },
+    persist: (values) => {
+      if (key === null) return;
+      clearTimeout(timer.current);
+      pending.current = null;
+      wrote.current = true;
+      writeDraft(key, withClientId(values, idToStore()));
+    },
+    clientId: () => latest.current.clientId,
   };
 }
 

@@ -148,8 +148,8 @@ without storage there is no draft.
   browser would get another account's drafts.
 - **A new record's client id lives in its draft** (slice 03). It is made once, when the form
   opens for a new record, stored with the draft, and sent by every attempt, a reload included.
-  Only a successful save replaces it, so a create whose answer was lost and is saved again after
-  a reload still finds its row.
+  Only a successful save or "Discard" replaces it, so a create whose answer was lost and is
+  saved again after a reload still finds its row.
 - **Life:** written while typing (debounced), offered on open when it differs from the server's
   values, removed by a successful save or by "Discard".
 - **Logout clears them** (question 3): every draft of that user, study drafts included, which spec 07
@@ -364,5 +364,6 @@ change.
 | The replay is checked before the validations | Found by the review of this spec: a validation can change its answer between the attempt and its retry |
 | A note's create id is sent to SQL as `new_id` | Found by the review: `study_note_save` reads `id` as "update this note" |
 | A new record's client id is kept in its draft | Found by the review: an id made per attempt or per reload duplicates a create whose answer was lost |
+| "Discard draft" makes a new client id too (slice 03, asked while planning it) | The discarded draft's record may have been stored with an answer that was lost: new text sent with the same id would get that record back, and the new text would be dropped |
 | `/me` returns the user's id; old study drafts move only when opened | Found by the review: the web app had no user id, and a bulk move would hand drafts across accounts |
 | No smaller image in this spec | The largest part of the cold start is Azure creating the container; with the api warm it no longer reaches the user |

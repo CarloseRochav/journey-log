@@ -3,6 +3,7 @@ from uuid import uuid4
 import pytest
 from httpx import Response
 
+from client_ids import ID_TAKEN, UNUSABLE_IN_API
 from conftest import Session, assert_rejected, declared_details, declared_models
 from metrics import WATER
 
@@ -220,6 +221,51 @@ async def test_unusable_id(a: Session) -> None:
     assert_rejected(await a.send("GET", f"{KPIS}/1/status"))
 
 
+# --- Client ids ---
+
+
+async def test_client_id_is_kept_and_a_replay_returns_the_stored_row(a: Session) -> None:
+    metric = await define(a)
+    client_id = str(uuid4())
+    kpi = await create(a, metric, id=client_id)
+    assert kpi == {**KPI, "id": client_id, "metric_id": metric}
+
+    # The same body; another one; an unknown metric; then the metric archived
+    for changes in (
+        {},
+        {"name": "Other", "period": "day", "target": 1},
+        {"metric_id": str(uuid4())},
+    ):
+        body = {**KPI, "metric_id": metric, "id": client_id, **changes}
+        assert answer(await a.send("POST", KPIS, body)) == (201, kpi)
+    await a.send("PUT", f"/api/metrics/{metric}/archived", {"archived": True})
+    body = {**KPI, "metric_id": metric, "id": client_id}
+    assert answer(await a.send("POST", KPIS, body)) == (201, kpi)
+
+    assert answer(await a.send("GET", KPIS)) == (200, [kpi])
+
+
+async def test_id_of_another_user_is_taken(a: Session, b: Session) -> None:
+    kpi = await create(a, await define(a), id=str(uuid4()))
+
+    body = {**KPI, "metric_id": await define(b), "id": kpi["id"], "name": "Taken"}
+
+    assert answer(await b.send("POST", KPIS, body)) == ID_TAKEN
+    assert answer(await a.send("GET", KPIS)) == (200, [kpi])
+    assert answer(await b.send("GET", KPIS)) == (200, [])
+
+
+async def test_client_id_must_be_a_uuid(a: Session) -> None:
+    metric = await define(a)
+    for value in UNUSABLE_IN_API:
+        assert_rejected(await a.send("POST", KPIS, {**KPI, "metric_id": metric, "id": value}))
+    assert answer(await a.send("GET", KPIS)) == (200, [])
+
+    kpi = await create(a, metric, id=str(uuid4()))
+    # A change never takes one
+    assert_rejected(await a.send("PATCH", f"{KPIS}/{kpi['id']}", {"id": str(uuid4())}))
+
+
 def test_errors_are_declared() -> None:
     assert declared_details("create_kpi", 422) == {
         "invalid_kpi",
@@ -227,6 +273,7 @@ def test_errors_are_declared() -> None:
         "metric_archived",
     }
     assert declared_details("update_kpi", 422) == {"invalid_kpi"}
+    assert declared_details("create_kpi", 409) == {"id_taken"}
     for operation in ("create_kpi", "update_kpi", "delete_kpi", "get_kpi_status"):
         assert "InvalidRequest" in declared_models(operation, 422)
     for operation in ("update_kpi", "delete_kpi", "get_kpi_status"):

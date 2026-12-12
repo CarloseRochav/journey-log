@@ -54,10 +54,12 @@ export function AddKpiForm({ metrics }: { metrics: MetricOut[] }) {
       const body = toKpiIn(value);
       if (!body || saving.current) return;
       saving.current = true;
-      create.mutate({ body });
+      // Kept first: a reload after a lost answer sends the same id again
+      draft.persist(value);
+      create.mutate({ body: { ...body, id: draft.clientId() } });
     },
   });
-  const draft = useDraft("kpi", "new", NEW_KPI);
+  const draft = useDraft("kpi", "new", NEW_KPI, { clientId: true });
   const values = useSelector(form.store, (state) => state.values);
   useWriteDraft(draft, values);
   const problem = kpiProblemOf(create.error);

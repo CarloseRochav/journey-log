@@ -11,6 +11,7 @@ from psycopg.errors import CheckViolation, ForeignKeyViolation, InsufficientPriv
 from psycopg.rows import DictRow
 from psycopg.types.json import Jsonb
 
+from client_ids import UNUSABLE_IN_SQL
 from conftest import Tenants, create_user, raises_code
 from metrics import query, set_user
 
@@ -262,6 +263,42 @@ def test_create_in_an_archived_topic(tenants: Tenants, networking: dict[str, UUI
         assert (
             save(conn, networking["application"], "HTTP")["topic_id"] == networking["application"]
         )
+
+
+# --- Save: client ids ---
+
+
+def test_create_id_is_kept_and_a_replay_returns_the_stored_row(
+    tenants: Tenants, networking: dict[str, UUID]
+) -> None:
+    client_id = uuid4()
+    with tenants.as_user(tenants.a) as conn:
+        note = save(conn, networking["tcp"], "SYN", new_id=str(client_id), title="Flags")
+        assert note["id"] == client_id
+        assert get(conn, client_id) == [note]
+        assert save(conn, networking["application"], "Other", new_id=str(client_id)) == note
+
+        # Trashed, then its topic archived: the stored row, trashed
+        assert trash(conn, client_id) != []
+        archive_topic(conn, networking["transport"])
+        (replayed,) = try_save(
+            conn, topic_id=str(networking["tcp"]), body="SYN", new_id=str(client_id)
+        )
+        assert (replayed["id"], replayed["body"], replayed["title"]) == (client_id, "SYN", "Flags")
+        assert replayed["deleted_at"] is not None
+
+        assert listed(conn, networking["net"]) == []
+        assert [row["id"] for row in trash_list(conn)] == [client_id]
+
+
+@pytest.mark.parametrize("value", UNUSABLE_IN_SQL)
+def test_unusable_create_id_is_refused(
+    tenants: Tenants, networking: dict[str, UUID], value: str
+) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        with raises_code("JL422", "invalid_id"), conn.transaction():
+            save(conn, networking["tcp"], "Lost", new_id=value)
+        assert exported_notes(conn) in ([], None)
 
 
 # --- Save: update ---

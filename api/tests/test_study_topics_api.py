@@ -3,6 +3,7 @@ from uuid import uuid4
 import pytest
 from httpx import AsyncClient, Response
 
+from client_ids import ID_TAKEN, NIL, UNUSABLE_IN_API
 from conftest import Session, assert_rejected, declared_details, declared_models
 
 TOPICS = "/api/study/topics"
@@ -423,7 +424,7 @@ UNUSABLE_TITLES = [
         *(("parent_id", value) for value in (b'"x"', b'""', b"1")),
         ("position", b"0"),
         ("archived", b"true"),
-        ("id", b'"%s"' % str(uuid4()).encode()),
+        *(("id", value) for value in (b'"x"', b'""', b"1", b'"%s"' % NIL.encode())),
     ],
 )
 async def test_unusable_create(a: Session, field: str, value: bytes) -> None:
@@ -513,8 +514,60 @@ async def test_needs_a_session(client: AsyncClient) -> None:
         assert response.status_code == 401, f"{method} {path}"
 
 
+# --- Client ids ---
+
+
+async def test_client_id_is_kept_and_a_replay_returns_the_stored_row(a: Session) -> None:
+    net = (await create(a, "Networking"))["id"]
+    client_id = str(uuid4())
+    transport = await create(a, "Transport layer", net, id=client_id)
+    assert transport["id"] == client_id
+    await create(a, "Application layer", net)
+
+    # Its own title; a sibling's title; another body; an unknown parent
+    for body in (
+        {"title": "Transport layer", "parent_id": net},
+        {"title": "Application layer", "parent_id": net},
+        {"title": "Other", "status": "done"},
+        {"title": "Other", "parent_id": str(uuid4())},
+    ):
+        assert answer(await a.send("POST", TOPICS, {**body, "id": client_id})) == (201, transport)
+
+    # The parent archived: the stored row still
+    assert (await set_archived(a, net, True)).status_code == 200
+    body = {"title": "Transport layer", "parent_id": net, "id": client_id}
+    response = await a.send("POST", TOPICS, body)
+    assert response.status_code == 201, response.text
+    assert {**response.json(), "archived": False} == {**transport, "archived": False}
+
+    expected = ["Application layer", "Networking", "Transport layer"]
+    assert sorted(map(str, await titles(a, "?include_archived=true"))) == expected
+
+
+async def test_id_of_another_user_is_taken(a: Session, b: Session) -> None:
+    topic = await create(a, "Private", id=str(uuid4()))
+    before = await listed(a, "?include_archived=true")
+
+    response = await b.send("POST", TOPICS, {"title": "Taken", "id": topic["id"]})
+
+    assert answer(response) == ID_TAKEN
+    assert await listed(a, "?include_archived=true") == before
+    assert await titles(b, "?include_archived=true") == []
+
+
+async def test_client_id_must_be_a_uuid(a: Session) -> None:
+    for value in UNUSABLE_IN_API:
+        assert_rejected(await a.send("POST", TOPICS, {"title": "Networking", "id": value}))
+    assert await titles(a, "?include_archived=true") == []
+
+    topic = await create(a, "Networking", id=str(uuid4()))
+    # A change never takes one
+    change = {"id": str(uuid4())}
+    assert_rejected(await a.send("PATCH", f"{TOPICS}/{topic['id']}", change))
+
+
 def test_errors_are_declared() -> None:
-    assert declared_details("create_study_topic", 409) == {"duplicate_topic_title"}
+    assert declared_details("create_study_topic", 409) == {"duplicate_topic_title", "id_taken"}
     assert declared_details("update_study_topic", 409) == {"duplicate_topic_title"}
     assert declared_details("move_study_topic", 409) == {"duplicate_topic_title"}
     assert declared_details("create_study_topic", 422) == {"unknown_topic", "topic_too_deep"}

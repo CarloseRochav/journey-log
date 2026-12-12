@@ -269,7 +269,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/KeyExists"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/KeyExists"
+                    },
+                    {
+                      "$ref": "#/components/schemas/IdTaken"
+                    }
+                  ],
+                  "title": "Response 409 Define Metric"
                 }
               }
             },
@@ -984,6 +992,16 @@
               }
             }
           },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdTaken"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Unprocessable Content",
             "content": {
@@ -1390,7 +1408,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/EntryIn"
+                "$ref": "#/components/schemas/EntryCreate"
               }
             }
           }
@@ -1420,7 +1438,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/EntryExists"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EntryExists"
+                    },
+                    {
+                      "$ref": "#/components/schemas/IdTaken"
+                    }
+                  ],
+                  "title": "Response 409 Create Entry"
                 }
               }
             },
@@ -1853,7 +1879,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TrackerExists"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TrackerExists"
+                    },
+                    {
+                      "$ref": "#/components/schemas/IdTaken"
+                    }
+                  ],
+                  "title": "Response 409 Create Tracker"
                 }
               }
             }
@@ -2211,7 +2245,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/LapseBeforeStart"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/LapseBeforeStart"
+                    },
+                    {
+                      "$ref": "#/components/schemas/IdTaken"
+                    }
+                  ],
+                  "title": "Response 409 Create Lapse"
                 }
               }
             },
@@ -2867,7 +2909,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DuplicateTopicTitle"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/DuplicateTopicTitle"
+                    },
+                    {
+                      "$ref": "#/components/schemas/IdTaken"
+                    }
+                  ],
+                  "title": "Response 409 Create Study Topic"
                 }
               }
             },
@@ -3347,7 +3397,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/NoteIn"
+                "$ref": "#/components/schemas/NoteCreate"
               }
             }
           }
@@ -3377,7 +3427,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TopicArchived"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TopicArchived"
+                    },
+                    {
+                      "$ref": "#/components/schemas/IdTaken"
+                    }
+                  ],
+                  "title": "Response 409 Create Study Note"
                 }
               }
             },
@@ -4179,6 +4237,75 @@
         ],
         "title": "DuplicateTopicTitle"
       },
+      "EntryCreate": {
+        "properties": {
+          "entry_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Entry Date"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "pattern": "^[^\\x00]*$",
+            "title": "Title",
+            "default": ""
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 100000,
+            "pattern": "^[^\\x00]*$",
+            "title": "Body",
+            "default": ""
+          },
+          "tags": {
+            "items": {
+              "type": "string",
+              "maxLength": 50,
+              "pattern": "^[^\\x00]*$"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Tags"
+          },
+          "metrics": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "propertyNames": {
+              "format": "uuid"
+            },
+            "type": "object",
+            "maxProperties": 200,
+            "title": "Metrics"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "entry_date"
+        ],
+        "title": "EntryCreate"
+      },
       "EntryExists": {
         "properties": {
           "detail": {
@@ -4425,6 +4552,21 @@
         ],
         "title": "Health"
       },
+      "IdTaken": {
+        "properties": {
+          "detail": {
+            "type": "string",
+            "const": "id_taken",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "IdTaken",
+        "description": "A create's id that another user's record has. Nothing about that record."
+      },
       "InvalidCredentials": {
         "properties": {
           "detail": {
@@ -4645,6 +4787,18 @@
       },
       "KpiIn": {
         "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
           "metric_id": {
             "type": "string",
             "format": "uuid",
@@ -4932,6 +5086,18 @@
       },
       "LapseIn": {
         "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
           "lapse_on": {
             "type": "string",
             "format": "date",
@@ -5174,6 +5340,18 @@
       },
       "MetricIn": {
         "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
           "key": {
             "type": "string",
             "pattern": "^[a-z][a-z0-9_]{0,62}$",
@@ -5367,7 +5545,7 @@
         ],
         "title": "NotFound"
       },
-      "NoteIn": {
+      "NoteCreate": {
         "properties": {
           "topic_id": {
             "type": "string",
@@ -5443,6 +5621,18 @@
               }
             ],
             "title": "Minutes"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
           }
         },
         "additionalProperties": false,
@@ -5451,8 +5641,7 @@
           "topic_id",
           "body"
         ],
-        "title": "NoteIn",
-        "description": "The whole note: an absent optional field becomes null, and note_date today."
+        "title": "NoteCreate"
       },
       "NoteOut": {
         "properties": {
@@ -6285,6 +6474,18 @@
       },
       "TopicIn": {
         "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
           "title": {
             "type": "string",
             "maxLength": 200,
@@ -6591,6 +6792,18 @@
       },
       "TrackerIn": {
         "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
           "name": {
             "type": "string",
             "maxLength": 100,

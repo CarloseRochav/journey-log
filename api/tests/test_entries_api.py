@@ -4,6 +4,7 @@ from uuid import uuid4
 
 import pytest
 
+from client_ids import ID_TAKEN, UNUSABLE_IN_API
 from conftest import Session, assert_rejected, declared_details, declared_models
 
 ENTRIES = "/api/entries"
@@ -226,6 +227,55 @@ async def test_values_come_back_exactly(a: Session, value: float) -> None:
     assert entry["metrics"] == {metric: value}
 
 
+# --- Client ids ---
+
+
+async def test_client_id_is_kept_and_a_replay_returns_the_stored_row(a: Session) -> None:
+    metric = await new_metric(a, "integer", min=0, max=5)
+    client_id = str(uuid4())
+    first: dict[str, object] = {"title": "First", "tags": ["first"], "metrics": {metric: 1}}
+    entry = await create(a, id=client_id, title="First", tags=["first"], metrics={metric: 1})
+    assert (entry["id"], entry["metrics"]) == (client_id, {metric: 1})
+
+    # The same body, on the date it holds itself; other text and values; a refused value
+    for day, body in (
+        (DAY, first),
+        (DAY, {"title": "Second", "tags": ["second"], "metrics": {metric: 2}}),
+        ("2026-03-02", {"metrics": {metric: 9}}),
+    ):
+        response = await a.send("POST", ENTRIES, {"entry_date": day, "id": client_id, **body})
+        assert (response.status_code, response.json()) == (201, entry)
+    await a.send("PUT", f"/api/metrics/{metric}/archived", {"archived": True})
+    response = await a.send("POST", ENTRIES, {"entry_date": DAY, "id": client_id, **first})
+    assert (response.status_code, response.json()) == (201, entry)
+
+    assert await get(a, client_id) == entry
+    assert await days(a) == [DAY]
+    assert (await a.send("GET", "/api/tags")).json() == ["first"]
+
+
+async def test_id_of_another_user_is_taken(a: Session, b: Session) -> None:
+    entry = await create(a, id=str(uuid4()), title="Secret")
+
+    response = await b.send("POST", ENTRIES, {"entry_date": "2026-03-02", "id": entry["id"]})
+
+    assert (response.status_code, response.json()) == ID_TAKEN
+    assert await get(a, entry["id"]) == entry
+    assert await days(b) == []
+
+
+async def test_client_id_must_be_a_uuid(a: Session) -> None:
+    for value in UNUSABLE_IN_API:
+        assert_rejected(await a.send("POST", ENTRIES, {"entry_date": DAY, "id": value}))
+    assert await days(a) == []
+
+    entry = await create(a, id=str(uuid4()))
+    # A change never takes one
+    body = {"entry_date": DAY, "id": str(uuid4())}
+    assert_rejected(await a.send("PUT", f"{ENTRIES}/{entry['id']}", body))
+    assert await get(a, entry["id"]) == entry
+
+
 # --- Unusable input ---
 
 
@@ -415,8 +465,8 @@ def test_errors_are_declared() -> None:
     for operation in ("create_entry", "update_entry", "log_entry"):
         assert declared_models(operation, 422) == {"InvalidRequest", "InvalidValues"}
         assert declared_details(operation, 422) == values
-    for operation in ("create_entry", "update_entry"):
-        assert declared_details(operation, 409) == {"entry_exists"}
+    assert declared_details("create_entry", 409) == {"entry_exists", "id_taken"}
+    assert declared_details("update_entry", 409) == {"entry_exists"}
     assert declared_models("log_entry", 409) == set()
     for operation in ("get_entry", "update_entry", "delete_entry"):
         assert declared_details(operation, 404) == {"not_found"}

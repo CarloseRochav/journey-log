@@ -1,5 +1,6 @@
--- Payload: name, started_on, and optionally active (true), craving_metric_id (null).
--- JL409 tracker_exists, JL422 date_in_future, unknown_metric.
+-- Payload: name, started_on, and optionally id (spec 09), active (true), craving_metric_id
+-- (null). An id this user already has returns that tracker unchanged.
+-- JL409 tracker_exists, id_taken; JL422 date_in_future, unknown_metric, invalid_id.
 -- Dropped first so 0008 can extend RETURNS TABLE on an existing 0007 database.
 DROP FUNCTION IF EXISTS app.tracker_create(jsonb);
 
@@ -14,7 +15,16 @@ AS $$
 DECLARE
   v_craving_raw text;
   v_craving_id uuid;
+  v_id uuid := app.client_id(p_payload);
 BEGIN
+  -- A replay first, before the checks (spec 09). RLS: another user's tracker is not found
+  RETURN QUERY
+  SELECT t.id, t.name, t.started_on, t.active, t.craving_metric_id
+  FROM app.abstinence_trackers t WHERE t.id = v_id;
+  IF FOUND THEN
+    RETURN;
+  END IF;
+
   IF (p_payload->>'started_on')::date > current_date THEN
     RAISE EXCEPTION 'date_in_future' USING ERRCODE = 'JL422';
   END IF;
@@ -31,16 +41,36 @@ BEGIN
   END IF;
 
   RETURN QUERY
-  INSERT INTO app.abstinence_trackers AS t (name, started_on, active, craving_metric_id)
+  INSERT INTO app.abstinence_trackers AS t (id, name, started_on, active, craving_metric_id)
   VALUES (
+    v_id,
     p_payload->>'name', (p_payload->>'started_on')::date,
     coalesce((p_payload->>'active')::boolean, true),
     v_craving_id
   )
+  ON CONFLICT (id) DO NOTHING
   RETURNING t.id, t.name, t.started_on, t.active, t.craving_metric_id;
+  IF FOUND THEN
+    RETURN;
+  END IF;
+
+  -- The id is taken: by this user's attempt committed meanwhile, or by another user
+  RETURN QUERY
+  SELECT t.id, t.name, t.started_on, t.active, t.craving_metric_id
+  FROM app.abstinence_trackers t WHERE t.id = v_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'id_taken' USING ERRCODE = 'JL409';
+  END IF;
 EXCEPTION
   WHEN unique_violation THEN
-    RAISE EXCEPTION 'tracker_exists' USING ERRCODE = 'JL409';
+    -- Another attempt with this id, by this user, may have committed meanwhile: a key of its
+    -- row then clashes first (spec 09)
+    RETURN QUERY
+    SELECT t.id, t.name, t.started_on, t.active, t.craving_metric_id
+    FROM app.abstinence_trackers t WHERE t.id = v_id;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'tracker_exists' USING ERRCODE = 'JL409';
+    END IF;
 END
 $$;
 

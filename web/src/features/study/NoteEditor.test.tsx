@@ -244,6 +244,51 @@ describe("NoteEditor", () => {
   });
 });
 
+describe("NoteEditor's client id (spec 09)", () => {
+  it("sends a new note's id again after a failed save and a reload", async () => {
+    const created = note({ body: "Kept" });
+    const sent = stubApi({
+      POST: [
+        Response.json({ detail: "unavailable" }, { status: 503 }),
+        Response.json(created, { status: 201 }),
+      ],
+    });
+    const first = renderEditor();
+    type("Kept");
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await vi.waitFor(() => {
+      expect(sent).toHaveLength(1);
+    });
+    await screen.findByRole("alert");
+    first.unmount();
+
+    const { onSaved } = renderEditor();
+    fireEvent.click(screen.getByRole("button", { name: "Restore draft" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await vi.waitFor(() => {
+      expect(onSaved).toHaveBeenCalledWith(created);
+    });
+    const [id, again] = sent.map((call) => call.body?.id);
+    expect(id).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+    );
+    expect(again).toBe(id);
+  });
+
+  it("sends no id when it saves a note that exists", async () => {
+    const sent = stubApi({ PUT: [Response.json(note({ body: "Edited" }))] });
+    renderEditor(note());
+    type("Edited");
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await vi.waitFor(() => {
+      expect(sent).toHaveLength(1);
+    });
+    expect(sent[0]?.body).not.toHaveProperty("id");
+  });
+});
+
 describe("NoteEditor's old drafts (spec 07)", () => {
   it("still reads an old draft, and moves it when its note opens", () => {
     stubApi({});

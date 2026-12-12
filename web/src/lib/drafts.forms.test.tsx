@@ -1,5 +1,6 @@
 // Every form keeps a draft (spec 09, slice 02): through a failed save and a reload, removed by a
-// successful save, never offered to another user, and harmless without storage.
+// successful save, never offered to another user, and harmless without storage. A create's
+// draft keeps its client id (slice 03).
 import { fireEvent, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -15,6 +16,7 @@ import { EntryForm } from "../features/entries/EntryForm";
 import { AddKpiForm } from "../features/kpis/AddKpiForm";
 import { EditKpiForm } from "../features/kpis/EditKpiForm";
 import { AddMetricForm } from "../features/metrics/AddMetricForm";
+import { AddTopicForm } from "../features/study/AddTopicForm";
 import { EditMetricForm } from "../features/metrics/EditMetricForm";
 import { QuickLog } from "../features/today/QuickLog";
 import { AddTrackerForm } from "../features/trackers/AddTrackerForm";
@@ -27,6 +29,7 @@ import {
   json,
   OTHER,
   renderForm,
+  type Sent,
   stubApi,
   USER,
 } from "../test/forms";
@@ -346,5 +349,141 @@ describe.each(CASES)("the $name", (c) => {
       ).toBe(true);
     });
     expect(screen.queryByRole("button", { name: "Restore draft" })).toBeNull();
+  });
+});
+
+// Every create sends a client id kept in its draft (spec 09, slice 03): the same one through a
+// failed save and a reload, a new one after a successful save or "Discard draft".
+const CREATES = CASES.filter(
+  (c) => c.route.startsWith("POST ") && c.route !== "POST /api/entries/log",
+);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+function idsSent(sent: Sent[], route: string): unknown[] {
+  return sent
+    .filter((call) => `${call.method} ${call.path}` === route)
+    .map((call) => (call.body as Record<string, unknown>).id);
+}
+
+describe.each(CREATES)("the $name's client id", (c) => {
+  async function typeAndSave() {
+    await screen.findByLabelText(c.label, { exact: false });
+    c.fill?.();
+    change(c.label, c.text);
+    fireEvent.click(await screen.findByRole("button", { name: c.save }));
+  }
+
+  it("is sent again after a failed save and a reload", async () => {
+    const sent = stubApi({
+      ...LISTS,
+      [c.route]: [failure(), json(c.saved, 201)],
+    });
+    const first = renderForm(c.form);
+    await typeAndSave();
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    first.unmount();
+
+    renderForm(c.form);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Restore draft" }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: c.save }));
+
+    await vi.waitFor(() => {
+      expect(idsSent(sent, c.route)).toHaveLength(2);
+    });
+    const [id, again] = idsSent(sent, c.route);
+    expect(id).toMatch(UUID);
+    expect(again).toBe(id);
+  });
+
+  it("is a new one after a successful save", async () => {
+    const sent = stubApi({ ...LISTS, [c.route]: [json(c.saved, 201)] });
+    renderForm(c.form);
+    await typeAndSave();
+    await vi.waitFor(() => {
+      expect(localStorage.getItem(storedKey(USER.id, c.key))).toBeNull();
+    });
+    await typeAndSave();
+
+    await vi.waitFor(() => {
+      expect(idsSent(sent, c.route)).toHaveLength(2);
+    });
+    const [id, next] = idsSent(sent, c.route);
+    expect(next).toMatch(UUID);
+    expect(next).not.toBe(id);
+  });
+
+  it("is a new one after Discard draft", async () => {
+    const sent = stubApi({ ...LISTS, [c.route]: [failure()] });
+    const first = renderForm(c.form);
+    await typeAndSave();
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    first.unmount();
+
+    renderForm(c.form);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Discard draft" }),
+    );
+    await typeAndSave();
+
+    await vi.waitFor(() => {
+      expect(idsSent(sent, c.route)).toHaveLength(2);
+    });
+    const [id, next] = idsSent(sent, c.route);
+    expect(next).toMatch(UUID);
+    expect(next).not.toBe(id);
+  });
+});
+
+describe("a new topic's client id", () => {
+  const route = "POST /api/study/topics";
+  const topic = {
+    id: "00000000-0000-0000-0000-0000000000a9",
+    parent_id: null,
+    title: "Networks",
+    status: "active",
+    position: 0,
+    archived: false,
+    created_at: "2026-03-01T10:00:00Z",
+  };
+
+  // The form's own label is the field's too
+  const field = () =>
+    screen.getByRole<HTMLInputElement>("textbox", { name: /New topic/ });
+
+  async function add(title: string) {
+    fireEvent.change(field(), { target: { value: title } });
+    fireEvent.click(await screen.findByRole("button", { name: "Add" }));
+  }
+
+  it("is sent again after a failed save, and is a new one after a success", async () => {
+    const sent = stubApi({
+      "GET /api/study/topics": [json([])],
+      [route]: [failure(), json(topic, 201)],
+    });
+    renderForm(() => <AddTopicForm parentId={null} label="New topic" />);
+    await screen.findByRole("textbox", { name: /New topic/ });
+    await add("Networks");
+    await vi.waitFor(() => {
+      expect(idsSent(sent, route)).toHaveLength(1);
+    });
+    await add("Networks");
+    await vi.waitFor(() => {
+      expect(idsSent(sent, route)).toHaveLength(2);
+    });
+    await vi.waitFor(() => {
+      expect(field().value).toBe("");
+    });
+    await add("Routing");
+
+    await vi.waitFor(() => {
+      expect(idsSent(sent, route)).toHaveLength(3);
+    });
+    const [id, again, next] = idsSent(sent, route);
+    expect(id).toMatch(UUID);
+    expect(again).toBe(id);
+    expect(next).toMatch(UUID);
+    expect(next).not.toBe(id);
   });
 });

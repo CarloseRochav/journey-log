@@ -1,4 +1,4 @@
-import type { NoteIn, NoteOut } from "../../client/types.gen";
+import type { NoteCreate, NoteOut } from "../../client/types.gen";
 import { isNotAuthenticated } from "../../lib/api";
 import { tooLong } from "../../lib/validate";
 
@@ -43,7 +43,8 @@ function orNull(text: string): string | null {
   return trimmed === "" ? null : trimmed;
 }
 
-export function toNoteIn(values: NoteValues): NoteIn {
+/** The note's fields, as a create and an update send them: a create adds its id. */
+export function toNoteIn(values: NoteValues): Omit<NoteCreate, "id"> {
   return {
     topic_id: values.topic_id,
     note_date: values.note_date === "" ? null : values.note_date,

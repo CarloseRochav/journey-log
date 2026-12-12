@@ -9,6 +9,7 @@ from psycopg.errors import CheckViolation, ForeignKeyViolation, InsufficientPriv
 from psycopg.rows import DictRow
 from psycopg.types.json import Jsonb
 
+from client_ids import UNUSABLE_IN_SQL
 from concurrency import race
 from conftest import Tenant, Tenants, TestDatabase, create_user, raises_code
 from database import rebuild_database, upgrade, upgrade_to_head
@@ -244,6 +245,62 @@ def test_everything_goes_with_its_user(
         count = on(table, "SELECT count(*) AS n FROM app.__table__ WHERE user_id = %s")
         assert query(superuser, count, gone.id) == [{"n": 0}]
         assert query(superuser, count, tenants.a.id) == [{"n": 1}]
+
+
+# --- Client ids ---
+
+
+def test_create_sets_the_values_it_is_given(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        metric = new_metric(conn, "integer", min=0, max=5)
+        entry = create(conn, metrics={str(metric): 2})
+
+        assert entry["metrics"] == {str(metric): 2}
+        assert values(conn, entry["id"]) == {metric: 2}
+        for wrong, code in (
+            ({str(metric): 6}, "invalid_value"),
+            ({str(uuid4()): 1}, "unknown_metric"),
+        ):
+            with raises_code("JL422", code), conn.transaction():
+                create(conn, DAY + timedelta(1), metrics=wrong)
+        assert len(listed(conn)) == 1
+
+
+def test_client_id_is_kept_and_a_replay_returns_the_stored_row(tenants: Tenants) -> None:
+    client_id = uuid4()
+    with tenants.as_user(tenants.a) as conn:
+        metric = new_metric(conn, "integer", min=0, max=5)
+        first: dict[str, object] = {
+            "title": "First",
+            "tags": ["first"],
+            "metrics": {str(metric): 1},
+        }
+        entry = create(
+            conn, id=str(client_id), title="First", tags=["first"], metrics=first["metrics"]
+        )
+        assert (entry["id"], values(conn, client_id)) == (client_id, {metric: 1})
+
+        # The same payload, on the date it holds itself; other text and values; a refused value
+        for day, payload in (
+            (DAY, first),
+            (DAY, {"title": "Second", "tags": ["second"], "metrics": {str(metric): 2}}),
+            (DAY + timedelta(1), {"metrics": {str(metric): 9}}),
+        ):
+            assert create(conn, day, id=str(client_id), **payload) == entry
+        archive(conn, metric, True)
+        assert create(conn, id=str(client_id), metrics={str(metric): 3}) == entry
+
+        assert get(conn, client_id) == [entry]
+        assert [row["id"] for row in listed(conn)] == [client_id]
+        assert tags(conn) == ["first"]
+
+
+@pytest.mark.parametrize("value", UNUSABLE_IN_SQL)
+def test_unusable_client_id_is_refused(tenants: Tenants, value: str) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        with raises_code("JL422", "invalid_id"), conn.transaction():
+            create(conn, id=value)
+        assert listed(conn) == []
 
 
 # --- Tags ---
