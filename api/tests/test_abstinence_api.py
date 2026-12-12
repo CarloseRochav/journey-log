@@ -5,6 +5,7 @@ import psycopg
 import pytest
 from httpx import Response
 
+from client_ids import ID_TAKEN, UNUSABLE_IN_API
 from conftest import (
     Session,
     Tenants,
@@ -405,11 +406,87 @@ async def test_unusable_id_and_query(a: Session) -> None:
     assert_rejected(await a.send("GET", f"{TRACKERS}/{tracker}/lapses?voided=x"))
 
 
+# --- Client ids ---
+
+
+async def test_tracker_client_id_is_kept_and_a_replay_returns_the_stored_row(a: Session) -> None:
+    client_id = str(uuid4())
+    tracker = await create(a, id=client_id)
+    assert tracker["id"] == client_id
+
+    # The same name, which it holds itself; another body; a future start; an unknown metric
+    for body in (
+        {"name": "Sugar", "started_on": START},
+        {"name": "Other", "started_on": PAST, "active": False},
+        {"name": "Other", "started_on": FUTURE},
+        {"name": "Other", "started_on": START, "craving_metric_id": str(uuid4())},
+    ):
+        assert answer(await a.send("POST", TRACKERS, {**body, "id": client_id})) == (201, tracker)
+
+    assert (await a.send("GET", TRACKERS)).json() == [tracker]
+
+
+async def test_lapse_client_id_is_kept_and_a_replay_returns_the_stored_row(a: Session) -> None:
+    tracker = (await create(a))["id"]
+    path = f"{TRACKERS}/{tracker}/lapses"
+    client_id = str(uuid4())
+    lapse = await log(a, tracker, "2026-03-05", id=client_id, note="Cake")
+    assert lapse["id"] == client_id
+    body = {"lapse_on": "2026-03-09", "note": "Other", "id": client_id}
+    assert answer(await a.send("POST", path, body)) == (201, lapse)
+
+    # Voided, it no longer holds the start, which moves past its date
+    response = await a.send("POST", f"{LAPSES}/{client_id}/void", {})
+    assert response.status_code == 200
+    voided = response.json()
+    started = await a.send("PATCH", f"{TRACKERS}/{tracker}", {"started_on": "2026-03-06"})
+    assert started.status_code == 200
+    body = {"lapse_on": "2026-03-05", "note": "Cake", "id": client_id}
+    assert answer(await a.send("POST", path, body)) == (201, voided)
+
+    assert await lapses(a, tracker) == []
+    assert await lapses(a, tracker, "?voided=true") == [voided]
+
+
+async def test_id_of_another_user_is_taken(a: Session, b: Session) -> None:
+    tracker = await create(a, id=str(uuid4()))
+    lapse = await log(a, tracker["id"], id=str(uuid4()), note="Secret")
+    own = await create(b, "Own")
+
+    body = {"name": "Other", "started_on": START, "id": tracker["id"]}
+    assert answer(await b.send("POST", TRACKERS, body)) == ID_TAKEN
+    body = {"lapse_on": START, "id": lapse["id"]}
+    assert answer(await b.send("POST", f"{TRACKERS}/{own['id']}/lapses", body)) == ID_TAKEN
+
+    assert (await a.send("GET", TRACKERS)).json() == [tracker]
+    assert await lapses(a, tracker["id"]) == [lapse]
+    assert (await b.send("GET", TRACKERS)).json() == [own]
+    assert await lapses(b, own["id"]) == await lapses(b, own["id"], "?voided=true") == []
+
+
+async def test_client_id_must_be_a_uuid(a: Session) -> None:
+    tracker = await create(a)
+    path = f"{TRACKERS}/{tracker['id']}/lapses"
+    for value in UNUSABLE_IN_API:
+        body = {"name": "Other", "started_on": START, "id": value}
+        assert_rejected(await a.send("POST", TRACKERS, body))
+        assert_rejected(await a.send("POST", path, {"lapse_on": START, "id": value}))
+    assert (await a.send("GET", TRACKERS)).json() == [tracker]
+    assert await lapses(a, tracker["id"]) == []
+
+    lapse = await log(a, tracker["id"], id=str(uuid4()))
+    await create(a, "Other", id=str(uuid4()))
+    # A change never takes one
+    change = {"id": str(uuid4())}
+    assert_rejected(await a.send("PATCH", f"{TRACKERS}/{tracker['id']}", change))
+    assert_rejected(await a.send("PATCH", f"{LAPSES}/{lapse['id']}", change))
+
+
 def test_errors_are_declared() -> None:
     conflicts = {
-        "create_tracker": {"tracker_exists"},
+        "create_tracker": {"tracker_exists", "id_taken"},
         "update_tracker": {"tracker_exists", "lapse_before_start"},
-        "create_lapse": {"lapse_before_start"},
+        "create_lapse": {"lapse_before_start", "id_taken"},
         "update_lapse": {"lapse_before_start"},
         "unvoid_lapse": {"lapse_before_start"},
         "undo_lapse": {"undo_expired"},

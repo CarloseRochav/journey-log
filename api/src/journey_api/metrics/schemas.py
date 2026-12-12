@@ -3,7 +3,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, StringConstraints
 
-from journey_api.schemas import NO_NUL, Number, RequestModel
+from journey_api.schemas import NO_NUL, ClientId, Number, RequestModel
 
 Key = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{0,62}$")]
 Name = Annotated[str, StringConstraints(max_length=100, pattern=NO_NUL)]
@@ -14,6 +14,7 @@ Aggregation = Literal["sum", "avg", "min", "max", "count"]
 
 
 class MetricIn(RequestModel):
+    id: ClientId | None = None
     # A blank name and a min above max are the database's job: invalid_metric
     key: Key
     name: Name

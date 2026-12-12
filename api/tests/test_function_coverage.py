@@ -79,6 +79,8 @@ UNKNOWN_METRIC = Refused("JL422", "unknown_metric")
 UNKNOWN_TOPIC = Refused("JL422", "unknown_topic")
 NOT_REFERENCED = Refused(ForeignKeyViolation.sqlstate or "")
 NOT_UNIQUE = Refused(UniqueViolation.sqlstate or "")
+# A create with the client id of a row of a
+ID_TAKEN = Refused("JL409", "id_taken")
 
 
 @dataclass(frozen=True)
@@ -119,6 +121,16 @@ def note_update(note: UUID, updated_at: datetime, topic: UUID) -> Jsonb:
     return Jsonb({**payload, "body": "Taken"})
 
 
+def new_lapse(lapse: UUID) -> Jsonb:
+    """On a day of b's tracker, with the id of a lapse of a."""
+    return Jsonb({"id": str(lapse), "lapse_on": DAY_B.isoformat(), "note": "Taken"})
+
+
+def new_note(w: World, note: UUID) -> Jsonb:
+    """In a topic of b, with the id of a note of a as the create's id."""
+    return Jsonb({"new_id": str(note), "topic_id": str(w.b.topic), "body": "Taken"})
+
+
 TAKEN = Jsonb({"name": "Taken"})
 TAKEN_TITLE = Jsonb({"title": "Taken"})
 
@@ -132,7 +144,9 @@ CASES: dict[str, list[Case]] = {
         case(NO_ROW, lambda w: [None, None, w.a.name, None, None]),
     ],
     "app.entry_create(jsonb)": [
-        case(OWN, lambda w: [new_entry(DAY_A, title="Taken", tags=[w.a.name])])
+        case(OWN, lambda w: [new_entry(DAY_A, title="Taken", tags=[w.a.name])]),
+        case(ID_TAKEN, lambda w: [new_entry(DAY_A, id=str(w.a.entry))]),
+        case(UNKNOWN_METRIC, lambda w: [new_entry(DAY_A, metrics={str(w.a.metric): 1})]),
     ],
     "app.entry_delete(uuid)": [case(FALSE, lambda w: [w.a.entry])],
     "app.entry_get(uuid)": [case(NO_ROW, lambda w: [w.a.entry])],
@@ -156,7 +170,10 @@ CASES: dict[str, list[Case]] = {
         case(OWN, lambda w: [w.b.entry, new_entry(DAY_A, tags=[w.a.name])]),
     ],
     "app.export_user_data()": [case(OWN, lambda w: [])],
-    "app.kpi_create(jsonb)": [case(UNKNOWN_METRIC, lambda w: [Jsonb(new_kpi(w.a.metric))])],
+    "app.kpi_create(jsonb)": [
+        case(UNKNOWN_METRIC, lambda w: [Jsonb(new_kpi(w.a.metric))]),
+        case(ID_TAKEN, lambda w: [Jsonb({**new_kpi(w.b.metric), "id": str(w.a.kpi)})]),
+    ],
     "app.kpi_delete(uuid)": [case(FALSE, lambda w: [w.a.kpi])],
     "app.kpi_status(uuid,date)": [case(NO_ROW, lambda w: [w.a.kpi, DAY_A])],
     "app.kpi_update(uuid,jsonb)": [case(NO_ROW, lambda w: [w.a.kpi, TAKEN])],
@@ -165,7 +182,9 @@ CASES: dict[str, list[Case]] = {
         case(FALSE, lambda w: [w.a.tracker, DAY_A, None])
     ],
     "app.lapse_create(uuid,jsonb)": [
-        case(NO_ROW, lambda w: [w.a.tracker, Jsonb({"lapse_on": DAY_A.isoformat()})])
+        case(NO_ROW, lambda w: [w.a.tracker, Jsonb({"lapse_on": DAY_A.isoformat()})]),
+        case(ID_TAKEN, lambda w: [w.b.tracker, new_lapse(w.a.lapse)]),
+        case(ID_TAKEN, lambda w: [w.b.tracker, new_lapse(w.a.voided)]),
     ],
     "app.lapse_undo(uuid)": [case(FALSE, lambda w: [w.a.lapse])],
     "app.lapse_unvoid(uuid)": [case(NO_ROW, lambda w: [w.a.voided])],
@@ -179,7 +198,10 @@ CASES: dict[str, list[Case]] = {
         case(NO_ROW, lambda w: [w.a.tracker, True]),
     ],
     "app.metric_archive(uuid,boolean)": [case(NO_ROW, lambda w: [w.a.metric, True])],
-    "app.metric_define(jsonb)": [case(OWN, lambda w: [new_metric(w)])],
+    "app.metric_define(jsonb)": [
+        case(OWN, lambda w: [new_metric(w)]),
+        case(ID_TAKEN, lambda w: [Jsonb({**WATER, "id": str(w.a.metric)})]),
+    ],
     "app.metric_series(uuid,text,date,date,text)": [
         case(NO_ROW, lambda w: [w.a.metric, "day", DAY_A, DAY_A, None])
     ],
@@ -223,6 +245,8 @@ CASES: dict[str, list[Case]] = {
             lambda w: [Jsonb({"topic_id": str(w.a.archived_topic), "body": "Taken"})],
         ),
         case(NO_ROW, lambda w: [note_update(w.a.note, w.a.note_updated_at, w.b.topic)]),
+        case(ID_TAKEN, lambda w: [new_note(w, w.a.note)]),
+        case(ID_TAKEN, lambda w: [new_note(w, w.a.trashed_note)]),
     ],
     "app.study_note_trash(uuid)": [
         case(NO_ROW, lambda w: [w.a.note]),
@@ -257,6 +281,8 @@ CASES: dict[str, list[Case]] = {
         # A title of a is free for b. a's own text, exactly, so the echo is not a leak
         case(OWN, lambda w: [Jsonb({"title": w.a.name})]),
         case(UNKNOWN_TOPIC, lambda w: [Jsonb({"title": "Taken", "parent_id": str(w.a.topic)})]),
+        case(ID_TAKEN, lambda w: [Jsonb({"title": "Taken", "id": str(w.a.topic)})]),
+        case(ID_TAKEN, lambda w: [Jsonb({"title": "Taken", "id": str(w.a.archived_topic)})]),
     ],
     "app.study_topic_delete(uuid)": [
         # A child and a note; only a trashed note; nothing. To b, each is unknown
@@ -289,6 +315,7 @@ CASES: dict[str, list[Case]] = {
     "app.tracker_create(jsonb)": [
         case(OWN, lambda w: [new_tracker(w, name=w.a.name)]),
         case(UNKNOWN_METRIC, lambda w: [new_tracker(w, craving_metric_id=str(w.a.metric))]),
+        case(ID_TAKEN, lambda w: [new_tracker(w, id=str(w.a.tracker))]),
     ],
     "app.tracker_update(uuid,jsonb)": [
         case(NO_ROW, lambda w: [w.a.tracker, TAKEN]),
@@ -314,6 +341,9 @@ CASES: dict[str, list[Case]] = {
 }
 
 EXEMPT: dict[str, str] = {
+    "app.client_id(jsonb,text)": (
+        "reads no table: parses the client id of a payload; not granted to the API"
+    ),
     "app.current_user_id()": "reads no table; every policy uses it",
     "app.entry_metrics_check()": "trigger: it cannot be called",
     "app.health_check()": "reads no data of a user",

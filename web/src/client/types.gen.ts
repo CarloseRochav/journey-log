@@ -95,6 +95,38 @@ export type DuplicateTopicTitle = {
 };
 
 /**
+ * EntryCreate
+ */
+export type EntryCreate = {
+    /**
+     * Entry Date
+     */
+    entry_date: string;
+    /**
+     * Title
+     */
+    title?: string;
+    /**
+     * Body
+     */
+    body?: string;
+    /**
+     * Tags
+     */
+    tags?: Array<string>;
+    /**
+     * Metrics
+     */
+    metrics?: {
+        [key: string]: number | null;
+    };
+    /**
+     * Id
+     */
+    id?: string | null;
+};
+
+/**
  * EntryExists
  */
 export type EntryExists = {
@@ -243,6 +275,18 @@ export type Health = {
 };
 
 /**
+ * IdTaken
+ *
+ * A create's id that another user's record has. Nothing about that record.
+ */
+export type IdTaken = {
+    /**
+     * Detail
+     */
+    detail: 'id_taken';
+};
+
+/**
  * InvalidCredentials
  */
 export type InvalidCredentials = {
@@ -362,6 +406,10 @@ export type KpiChanges = {
  * KpiIn
  */
 export type KpiIn = {
+    /**
+     * Id
+     */
+    id?: string | null;
     /**
      * Metric Id
      */
@@ -512,6 +560,10 @@ export type LapseChanges = {
  */
 export type LapseIn = {
     /**
+     * Id
+     */
+    id?: string | null;
+    /**
      * Lapse On
      */
     lapse_on: string;
@@ -626,6 +678,10 @@ export type MetricChanges = {
  */
 export type MetricIn = {
     /**
+     * Id
+     */
+    id?: string | null;
+    /**
      * Key
      */
     key: string;
@@ -726,11 +782,9 @@ export type NotFound = {
 };
 
 /**
- * NoteIn
- *
- * The whole note: an absent optional field becomes null, and note_date today.
+ * NoteCreate
  */
-export type NoteIn = {
+export type NoteCreate = {
     /**
      * Topic Id
      */
@@ -759,6 +813,10 @@ export type NoteIn = {
      * Minutes
      */
     minutes?: number | null;
+    /**
+     * Id
+     */
+    id?: string | null;
 };
 
 /**
@@ -1201,6 +1259,10 @@ export type TopicCycle = {
  */
 export type TopicIn = {
     /**
+     * Id
+     */
+    id?: string | null;
+    /**
      * Title
      */
     title: string;
@@ -1368,6 +1430,10 @@ export type TrackerExists = {
  * TrackerIn
  */
 export type TrackerIn = {
+    /**
+     * Id
+     */
+    id?: string | null;
     /**
      * Name
      */
@@ -1733,9 +1799,11 @@ export type DefineMetricErrors = {
      */
     401: NotAuthenticated;
     /**
+     * Response 409 Define Metric
+     *
      * Conflict
      */
-    409: KeyExists;
+    409: KeyExists | IdTaken;
     /**
      * Response 422 Define Metric
      *
@@ -2079,6 +2147,10 @@ export type CreateKpiErrors = {
      */
     401: NotAuthenticated;
     /**
+     * Conflict
+     */
+    409: IdTaken;
+    /**
      * Response 422 Create Kpi
      *
      * Unprocessable Content
@@ -2269,7 +2341,7 @@ export type ListEntriesResponses = {
 export type ListEntriesResponse = ListEntriesResponses[keyof ListEntriesResponses];
 
 export type CreateEntryData = {
-    body: EntryIn;
+    body: EntryCreate;
     path?: never;
     query?: never;
     url: '/api/entries';
@@ -2281,9 +2353,11 @@ export type CreateEntryErrors = {
      */
     401: NotAuthenticated;
     /**
+     * Response 409 Create Entry
+     *
      * Conflict
      */
-    409: EntryExists;
+    409: EntryExists | IdTaken;
     /**
      * Response 422 Create Entry
      *
@@ -2521,9 +2595,11 @@ export type CreateTrackerErrors = {
      */
     401: NotAuthenticated;
     /**
+     * Response 409 Create Tracker
+     *
      * Conflict
      */
-    409: TrackerExists;
+    409: TrackerExists | IdTaken;
     /**
      * Response 422 Create Tracker
      *
@@ -2694,9 +2770,11 @@ export type CreateLapseErrors = {
      */
     404: NotFound;
     /**
+     * Response 409 Create Lapse
+     *
      * Conflict
      */
-    409: LapseBeforeStart;
+    409: LapseBeforeStart | IdTaken;
     /**
      * Response 422 Create Lapse
      *
@@ -3050,9 +3128,11 @@ export type CreateStudyTopicErrors = {
      */
     401: NotAuthenticated;
     /**
+     * Response 409 Create Study Topic
+     *
      * Conflict
      */
-    409: DuplicateTopicTitle;
+    409: DuplicateTopicTitle | IdTaken;
     /**
      * Response 422 Create Study Topic
      *
@@ -3285,7 +3365,7 @@ export type ListStudyNotesResponses = {
 export type ListStudyNotesResponse = ListStudyNotesResponses[keyof ListStudyNotesResponses];
 
 export type CreateStudyNoteData = {
-    body: NoteIn;
+    body: NoteCreate;
     path?: never;
     query?: never;
     url: '/api/study/notes';
@@ -3297,9 +3377,11 @@ export type CreateStudyNoteErrors = {
      */
     401: NotAuthenticated;
     /**
+     * Response 409 Create Study Note
+     *
      * Conflict
      */
-    409: TopicArchived;
+    409: TopicArchived | IdTaken;
     /**
      * Response 422 Create Study Note
      *

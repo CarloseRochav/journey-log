@@ -8,6 +8,7 @@ from psycopg.errors import InsufficientPrivilege, RaiseException, UndefinedFunct
 from psycopg.rows import DictRow
 from psycopg.types.json import Jsonb
 
+from client_ids import UNUSABLE_IN_SQL
 from conftest import Tenant, Tenants, TestDatabase, create_user, raises_code
 from database import rebuild_database, upgrade, upgrade_to_head
 from metrics import WATER, archive, define, query, set_user, update
@@ -389,6 +390,55 @@ def test_archived_metric_is_hidden_until_restored(tenants: Tenants) -> None:
 
         assert archive(conn, metric["id"], False) == [metric]
         assert listed(conn, archived=False)["water"] == metric
+
+
+# --- Client ids ---
+
+
+def test_client_id_is_kept_and_a_replay_returns_the_stored_row(tenants: Tenants) -> None:
+    client_id = uuid4()
+    with tenants.as_user(tenants.a) as conn:
+        metric = define(conn, id=str(client_id))
+        assert metric["id"] == client_id
+
+        # The same payload, whose key it holds itself; another one; one that is refused
+        for changes in ({}, {"key": "other", "name": "Other"}, {"min": 5, "max": 4}):
+            assert define(conn, id=str(client_id), **changes) == metric
+        archive(conn, client_id, True)
+        assert define(conn, id=str(client_id)) == {**metric, "archived": True}
+
+        assert "other" not in listed(conn)
+        assert listed(conn)["water"] == {**metric, "archived": True}
+
+
+@pytest.mark.parametrize("value", UNUSABLE_IN_SQL)
+def test_unusable_client_id_is_refused(tenants: Tenants, value: str) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        with raises_code("JL422", "invalid_id"), conn.transaction():
+            define(conn, id=value)
+        assert "water" not in listed(conn)
+
+
+def test_client_id_helper_reads_the_id_of_a_payload(owner: psycopg.Connection) -> None:
+    client_id = uuid4()
+    (row,) = query(
+        owner,
+        b"SELECT app.client_id(%s) AS id, app.client_id(%s, 'new_id') AS new_id,"
+        b" has_function_privilege('journey_api', 'app.client_id(jsonb, text)', 'EXECUTE')"
+        b" AS granted",
+        Jsonb({"id": str(client_id)}),
+        Jsonb({"id": str(uuid4()), "new_id": str(client_id)}),
+    )
+    assert row == {"id": client_id, "new_id": client_id, "granted": False}
+
+    for value in UNUSABLE_IN_SQL:
+        with raises_code("JL422", "invalid_id"):
+            owner.execute("SELECT app.client_id(%s)", (Jsonb({"id": value}),))
+
+
+def test_api_cannot_call_the_client_id_helper(api: psycopg.Connection) -> None:
+    with pytest.raises(InsufficientPrivilege):
+        api.execute("SELECT app.client_id(%s)", (Jsonb({"id": str(uuid4())}),))
 
 
 def test_metrics_are_listed_by_name(tenants: Tenants) -> None:

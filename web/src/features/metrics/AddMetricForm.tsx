@@ -34,10 +34,12 @@ export function AddMetricForm() {
   const form = useForm({
     defaultValues: NEW_METRIC,
     onSubmit: ({ value }) => {
-      define.mutate({ body: toMetricIn(value) });
+      // Kept first: a reload after a lost answer sends the same id again
+      draft.persist(value);
+      define.mutate({ body: { ...toMetricIn(value), id: draft.clientId() } });
     },
   });
-  const draft = useDraft("metric", "new", NEW_METRIC);
+  const draft = useDraft("metric", "new", NEW_METRIC, { clientId: true });
   const values = useSelector(form.store, (state) => state.values);
   useWriteDraft(draft, values);
   const problem = problemOf(define.error);

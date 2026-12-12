@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import AfterValidator, BaseModel, Field, StringConstraints
 
-from journey_api.schemas import NO_NUL, RequestModel
+from journey_api.schemas import NO_NUL, ClientId, RequestModel
 
 Name = Annotated[
     str,
@@ -27,6 +27,7 @@ LapseTime = Annotated[time, AfterValidator(_whole_minute)]
 
 
 class TrackerIn(RequestModel):
+    id: ClientId | None = None
     name: Name
     started_on: date
     active: Active = True
@@ -59,6 +60,7 @@ class StatusOut(BaseModel):
 
 
 class LapseIn(RequestModel):
+    id: ClientId | None = None
     lapse_on: date
     lapse_time: LapseTime | None = None
     note: Note = ""

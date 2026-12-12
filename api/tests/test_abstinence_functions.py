@@ -14,9 +14,16 @@ from psycopg.errors import (
 from psycopg.rows import DictRow
 from psycopg.types.json import Jsonb
 
+from client_ids import UNUSABLE_IN_SQL
 from concurrency import race
 from conftest import Tenants, TestDatabase, create_user, raises_code
-from database import function_definitions, rebuild_database, upgrade, upgrade_to_head
+from database import (
+    API_DIR,
+    function_definitions,
+    rebuild_database,
+    upgrade,
+    upgrade_to_head,
+)
 from metrics import on, query, set_user
 
 # Before any test that moves the start or a lapse
@@ -575,6 +582,57 @@ def test_everything_goes_with_its_user(owner: psycopg.Connection, tenants: Tenan
         assert trackers(conn) == []
 
 
+# --- Client ids ---
+
+
+def test_tracker_client_id_is_kept_and_a_replay_returns_the_stored_row(tenants: Tenants) -> None:
+    client_id = uuid4()
+    with tenants.as_user(tenants.a) as conn:
+        tracker = create(conn, id=str(client_id), name="Sugar")
+        assert tracker["id"] == client_id
+
+        # The same name, which it holds itself; another payload; a future start; an unknown metric
+        for started_on, fields in (
+            (START, {"name": "Sugar"}),
+            (START - timedelta(1), {"name": "Other", "active": False}),
+            (today(conn) + timedelta(1), {"name": "Other"}),
+            (START, {"name": "Other", "craving_metric_id": str(uuid4())}),
+        ):
+            assert create(conn, started_on, id=str(client_id), **fields) == tracker
+
+        assert trackers(conn) == [tracker]
+
+
+def test_lapse_client_id_is_kept_and_a_replay_returns_the_stored_row(tenants: Tenants) -> None:
+    client_id = uuid4()
+    with tenants.as_user(tenants.a) as conn:
+        tracker = create(conn)["id"]
+        lapse = log(conn, tracker, date(2026, 3, 5), id=str(client_id), note="Cake")
+        assert lapse["id"] == client_id
+        assert log(conn, tracker, date(2026, 3, 9), id=str(client_id), note="Other") == lapse
+
+        # Voided, it no longer holds the start, which moves past its date
+        (voided,) = void(conn, client_id)
+        assert len(update(conn, tracker, started_on=date(2026, 3, 6))) == 1
+        assert log(conn, tracker, date(2026, 3, 5), id=str(client_id), note="Cake") == voided
+
+        assert lapses(conn, tracker) == []
+        assert lapses(conn, tracker, True) == [voided]
+
+
+@pytest.mark.parametrize("value", UNUSABLE_IN_SQL)
+def test_unusable_client_id_is_refused(tenants: Tenants, value: str) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        tracker = create(conn)["id"]
+        with raises_code("JL422", "invalid_id"), conn.transaction():
+            create(conn, id=value)
+        with raises_code("JL422", "invalid_id"), conn.transaction():
+            log(conn, tracker, START, id=value)
+
+        assert [row["id"] for row in trackers(conn)] == [tracker]
+        assert lapses(conn, tracker) == lapses(conn, tracker, True) == []
+
+
 # --- The time of a lapse ---
 
 
@@ -822,6 +880,8 @@ def database_at_0011(migrated_db: TestDatabase) -> Iterator[TestDatabase]:
             " app.lapse_unvoid(uuid), app.lapses_list(uuid, boolean)"
         )
         owner.execute(FUNCTIONS_AT_0011.read_bytes())
+        # The other files it applies call app.client_id, which only 0020 makes
+        owner.execute((API_DIR / "sql/functions/client_id.sql").read_bytes())
     yield migrated_db
     rebuild_database(migrated_db.superuser_url)
     upgrade_to_head(migrated_db.owner_url)

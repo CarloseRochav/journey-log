@@ -106,11 +106,18 @@ export function EntryForm({
           { onSuccess: onSaved },
         );
       } else {
-        create.mutate({ body }, { onSuccess: onSaved });
+        // Kept first: a reload after a lost answer sends the same id again
+        draft.persist(value);
+        create.mutate(
+          { body: { ...body, id: draft.clientId() } },
+          { onSuccess: onSaved },
+        );
       }
     },
   });
-  const draft = useDraft("entry", initial ? initial.id : "new", defaultValues);
+  const draft = useDraft("entry", initial ? initial.id : "new", defaultValues, {
+    clientId: !initial,
+  });
   const values = useSelector(form.store, (state) => state.values);
   useWriteDraft(draft, values);
   const problem = problemOf(save.error);

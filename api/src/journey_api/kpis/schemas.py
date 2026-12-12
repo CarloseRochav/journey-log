@@ -5,13 +5,14 @@ from uuid import UUID
 from pydantic import BaseModel
 
 from journey_api.metrics.schemas import Aggregation, Name
-from journey_api.schemas import Number, RequestModel
+from journey_api.schemas import ClientId, Number, RequestModel
 
 Period = Literal["day", "week", "month"]
 Direction = Literal["higher_is_better", "lower_is_better"]
 
 
 class KpiIn(RequestModel):
+    id: ClientId | None = None
     metric_id: UUID
     name: Name = ""
     period: Period
