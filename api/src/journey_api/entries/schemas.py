@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, StringConstraints
 
-from journey_api.schemas import NO_NUL, Number, RequestModel
+from journey_api.schemas import NO_NUL, ClientId, Number, RequestModel
 
 Title = Annotated[str, StringConstraints(max_length=200, pattern=NO_NUL)]
 Body = Annotated[str, StringConstraints(max_length=100_000, pattern=NO_NUL)]
@@ -22,6 +22,10 @@ class EntryIn(RequestModel):
     body: Body = ""
     tags: Tags = Field(default_factory=list[str])
     metrics: Values = Field(default_factory=dict[UUID, float | None])
+
+
+class EntryCreate(EntryIn):
+    id: ClientId | None = None
 
 
 class LogIn(RequestModel):

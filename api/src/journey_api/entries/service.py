@@ -5,7 +5,14 @@ from psycopg import AsyncConnection
 from psycopg.types.json import Jsonb
 
 from journey_api.db import fetch_all, fetch_one, fetch_optional
-from journey_api.entries.schemas import EntryIn, EntryOut, EntryPage, EntrySummary, LogIn
+from journey_api.entries.schemas import (
+    EntryCreate,
+    EntryIn,
+    EntryOut,
+    EntryPage,
+    EntrySummary,
+    LogIn,
+)
 
 
 async def page(
@@ -36,11 +43,10 @@ async def get(conn: AsyncConnection, entry_id: UUID) -> EntryOut | None:
     return await fetch_optional(conn, EntryOut, "SELECT * FROM app.entry_get(%s)", entry_id)
 
 
-async def create(conn: AsyncConnection, entry: EntryIn) -> EntryOut:
-    created = await fetch_one(
-        conn, EntryOut, "SELECT * FROM app.entry_create(%s)", _without_values(entry)
-    )
-    return await _set_values(conn, created, entry)
+async def create(conn: AsyncConnection, entry: EntryCreate) -> EntryOut:
+    # Values too: a replay of the id must not set them again (spec 09)
+    payload = Jsonb(entry.model_dump(mode="json"))
+    return await fetch_one(conn, EntryOut, "SELECT * FROM app.entry_create(%s)", payload)
 
 
 async def update(conn: AsyncConnection, entry_id: UUID, entry: EntryIn) -> EntryOut | None:

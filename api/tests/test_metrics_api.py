@@ -3,6 +3,7 @@ from uuid import uuid4
 import psycopg
 import pytest
 
+from client_ids import ID_TAKEN, UNUSABLE_IN_API
 from conftest import Session, assert_rejected, declared_details, declared_models
 from metrics import WATER
 
@@ -157,7 +158,7 @@ async def test_invalid_change(a: Session, change: dict[str, object]) -> None:
             )
         ),
         ("archived", b"true"),
-        ("id", b'"%s"' % str(uuid4()).encode()),
+        ("id", b'"x"'),
         ("\\ud800", b"1"),
     ],
 )
@@ -227,6 +228,47 @@ async def test_unusable_id(a: Session) -> None:
     assert_rejected(await a.send("PUT", f"{METRICS}/1/archived", {"archived": True}))
 
 
+# --- Client ids ---
+
+
+async def test_client_id_is_kept_and_a_replay_returns_the_stored_row(a: Session) -> None:
+    client_id = str(uuid4())
+    metric = await define(a, id=client_id)
+    assert metric == {**WATER, "id": client_id, "archived": False, "show_on_dashboard": True}
+
+    # The same body, whose key it holds itself; another one; one that SQL refuses
+    for changes in ({}, {"key": "other", "name": "Other"}, {"min": 5, "max": 4}):
+        response = await a.send("POST", METRICS, {**WATER, "id": client_id, **changes})
+        assert (response.status_code, response.json()) == (201, metric)
+    await a.send("PUT", f"{METRICS}/{client_id}/archived", {"archived": True})
+    response = await a.send("POST", METRICS, {**WATER, "id": client_id})
+    assert (response.status_code, response.json()) == (201, {**metric, "archived": True})
+
+    listed = (await a.send("GET", METRICS + "?include_archived=true")).json()
+    assert [m for m in listed if m["id"] == client_id] == [{**metric, "archived": True}]
+    assert "other" not in await keys(a, "?include_archived=true")
+
+
+async def test_id_of_another_user_is_taken(a: Session, b: Session) -> None:
+    metric = await define(a, id=str(uuid4()))
+
+    response = await b.send("POST", METRICS, {**WATER, "id": metric["id"], "name": "Taken"})
+
+    assert (response.status_code, response.json()) == ID_TAKEN
+    assert metric in (await a.send("GET", METRICS)).json()
+    assert "water" not in await keys(b, "?include_archived=true")
+
+
+async def test_client_id_must_be_a_uuid(a: Session) -> None:
+    for value in UNUSABLE_IN_API:
+        assert_rejected(await a.send("POST", METRICS, {**WATER, "id": value}))
+    assert "water" not in await keys(a, "?include_archived=true")
+
+    metric = await define(a, id=str(uuid4()))
+    # A change never takes one
+    assert_rejected(await a.send("PATCH", f"{METRICS}/{metric['id']}", {"id": str(uuid4())}))
+
+
 async def test_unexpected_database_error_is_500(a: Session, owner: psycopg.Connection) -> None:
     owner.execute("ALTER FUNCTION app.metrics_list(boolean) RENAME TO metrics_list_gone")
     try:
@@ -243,7 +285,7 @@ async def test_unexpected_database_error_is_500(a: Session, owner: psycopg.Conne
 
 
 def test_errors_are_declared() -> None:
-    assert declared_details("define_metric", 409) == {"key_exists"}
+    assert declared_details("define_metric", 409) == {"key_exists", "id_taken"}
     assert declared_details("update_metric", 409) == {"values_out_of_range"}
     for operation in ("define_metric", "update_metric"):
         assert declared_models(operation, 422) == {"InvalidRequest", "InvalidMetric"}

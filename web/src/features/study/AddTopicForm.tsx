@@ -16,10 +16,14 @@ interface Props {
 export function AddTopicForm({ parentId, label }: Props) {
   // isPending reaches the button too late for a double click
   const saving = useRef(false);
+  // No draft holds it: kept until a save succeeds, so saving again after a lost answer finds
+  // the topic the first attempt made (spec 09)
+  const clientId = useRef<string>(null);
   const queryClient = useQueryClient();
   const create = useMutation({
     ...createStudyTopicMutation(),
     onSuccess: () => {
+      clientId.current = null;
       form.reset();
     },
     // Also after a failure: the answer may have been lost, but not the topic
@@ -33,8 +37,13 @@ export function AddTopicForm({ parentId, label }: Props) {
     onSubmit: ({ value }) => {
       if (saving.current) return;
       saving.current = true;
+      clientId.current ??= crypto.randomUUID();
       create.mutate({
-        body: { title: value.title.trim(), parent_id: parentId },
+        body: {
+          id: clientId.current,
+          title: value.title.trim(),
+          parent_id: parentId,
+        },
       });
     },
   });

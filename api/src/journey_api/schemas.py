@@ -2,8 +2,9 @@
 
 from datetime import date
 from typing import Annotated, Literal
+from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 # Postgres text cannot hold NUL; Pydantic rejects lone surrogates itself
 NO_NUL = r"^[^\x00]*$"
@@ -16,6 +17,17 @@ Number = Annotated[float, Field(strict=True, allow_inf_nan=False)]
 PeriodDay = Annotated[date | None, Field(ge=date(2, 1, 1), le=date(9998, 12, 31))]
 
 
+def _not_nil(value: UUID) -> UUID:
+    if value.int == 0:
+        raise ValueError("The nil UUID is not an id")
+    return value
+
+
+# The id of a record a create makes, made by the client so a retry finds the row of its first
+# attempt (spec 09). Absent: the database makes one.
+ClientId = Annotated[UUID, AfterValidator(_not_nil)]
+
+
 class RequestModel(BaseModel):
     """Refuses unknown fields, so a misspelled one is not silently dropped."""
 
@@ -24,6 +36,12 @@ class RequestModel(BaseModel):
 
 class NotFound(BaseModel):
     detail: Literal["not_found"]
+
+
+class IdTaken(BaseModel):
+    """A create's id that another user's record has. Nothing about that record."""
+
+    detail: Literal["id_taken"]
 
 
 class UnknownMetric(BaseModel):

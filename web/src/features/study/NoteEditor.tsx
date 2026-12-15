@@ -79,6 +79,7 @@ export function NoteEditor({ note, topicId, rows, onSaved }: NoteEditorProps) {
         key: note ? legacyNoteKey(note.id) : legacyNewNoteKey(topicId),
         toValues: (body) => ({ body }),
       },
+      clientId: !note,
     },
   );
   const [stale, setStale] = useState(false);
@@ -149,7 +150,9 @@ export function NoteEditor({ note, topicId, rows, onSaved }: NoteEditorProps) {
         body: { ...body, updated_at: from.updated_at },
       });
     } else {
-      create.mutate({ body });
+      // Kept first: a reload after a lost answer sends the same id again
+      draft.persist({ body: values.body });
+      create.mutate({ body: { ...body, id: draft.clientId() } });
     }
   }
 

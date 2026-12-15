@@ -8,6 +8,7 @@ from journey_api.auth.deps import DbConn, current_user
 from journey_api.auth.schemas import NOT_AUTHENTICATED
 from journey_api.entries import service
 from journey_api.entries.schemas import (
+    EntryCreate,
     EntryExists,
     EntryIn,
     EntryOut,
@@ -16,7 +17,7 @@ from journey_api.entries.schemas import (
     LogIn,
     Tag,
 )
-from journey_api.schemas import InvalidRequest, NotFound
+from journey_api.schemas import IdTaken, InvalidRequest, NotFound
 
 router = APIRouter(
     prefix="/api",
@@ -42,11 +43,11 @@ async def list_entries(
     "/entries",
     status_code=status.HTTP_201_CREATED,
     responses={
-        status.HTTP_409_CONFLICT: {"model": EntryExists},
+        status.HTTP_409_CONFLICT: {"model": EntryExists | IdTaken},
         status.HTTP_422_UNPROCESSABLE_CONTENT: {"model": InvalidRequest | InvalidValues},
     },
 )
-async def create_entry(entry: EntryIn, conn: DbConn) -> EntryOut:
+async def create_entry(entry: EntryCreate, conn: DbConn) -> EntryOut:
     return await service.create(conn, entry)
 
 

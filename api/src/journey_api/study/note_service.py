@@ -10,8 +10,8 @@ from pydantic import BaseModel, ValidationError
 
 from journey_api.db import fetch_all, fetch_one, fetch_optional
 from journey_api.study.schemas import (
+    NoteCreate,
     NoteCursor,
-    NoteIn,
     NoteOut,
     NotePage,
     NoteSummary,
@@ -89,9 +89,12 @@ async def get(conn: AsyncConnection, note_id: UUID) -> NoteOut | None:
     return await fetch_optional(conn, NoteOut, "SELECT * FROM app.study_note_get(%s)", note_id)
 
 
-async def create(conn: AsyncConnection, note: NoteIn) -> NoteOut:
-    payload = Jsonb(note.model_dump(mode="json", exclude_none=True))
-    return await fetch_one(conn, NoteOut, "SELECT * FROM app.study_note_save(%s)", payload)
+async def create(conn: AsyncConnection, note: NoteCreate) -> NoteOut:
+    # In the payload, id means "update this note": a create's id is new_id (spec 09)
+    fields = note.model_dump(mode="json", exclude_none=True, exclude={"id"})
+    if note.id is not None:
+        fields["new_id"] = str(note.id)
+    return await fetch_one(conn, NoteOut, "SELECT * FROM app.study_note_save(%s)", Jsonb(fields))
 
 
 async def update(conn: AsyncConnection, note_id: UUID, note: NoteUpdate) -> NoteOut | None:

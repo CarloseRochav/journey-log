@@ -9,6 +9,7 @@ from uuid import uuid4
 import pytest
 from httpx import AsyncClient, Response
 
+from client_ids import ID_TAKEN, UNUSABLE_IN_API
 from conftest import Session, assert_rejected, declared_details, declared_models
 
 TOPICS = "/api/study/topics"
@@ -199,6 +200,72 @@ async def test_longest_values_are_accepted(a: Session, tcp: dict[str, str]) -> N
     )
 
     assert note["minutes"] == 1440
+
+
+# --- Client ids ---
+
+
+async def test_client_id_takes_the_create_path(a: Session, tcp: dict[str, str]) -> None:
+    client_id = str(uuid4())
+    note = await create(a, tcp["tcp"], "SYN", id=client_id, title="Flags")
+    assert note["id"] == client_id
+    assert answer(await a.send("GET", f"{NOTES}/{client_id}")) == (200, note)
+
+    for body in (
+        {"topic_id": tcp["tcp"], "body": "SYN", "title": "Flags"},
+        {"topic_id": tcp["net"], "body": "Other"},
+    ):
+        assert answer(await a.send("POST", NOTES, {**body, "id": client_id})) == (201, note)
+
+    # Trashed, then its topic archived: the stored row still
+    assert (await set_trashed(a, client_id, True)).status_code == 200
+    archived = await a.send("PUT", f"{TOPICS}/{tcp['transport']}/archived", {"archived": True})
+    assert archived.status_code == 200
+    response = await a.send("POST", NOTES, {"topic_id": tcp["tcp"], "body": "SYN", "id": client_id})
+    assert response.status_code == 201, response.text
+    assert (response.json()["id"], response.json()["body"]) == (client_id, "SYN")
+
+    assert await listed_ids(a, tcp["net"]) == set()
+    trashed = (await a.send("GET", TRASH)).json()["notes"]
+    assert [row["id"] for row in trashed] == [client_id]
+
+
+async def test_put_of_an_unknown_id_inserts_nothing(a: Session, tcp: dict[str, str]) -> None:
+    unknown = str(uuid4())
+    path = f"{NOTES}/{unknown}"
+    body = {"topic_id": tcp["tcp"], "body": "x", "updated_at": datetime.now(UTC).isoformat()}
+
+    assert answer(await a.send("PUT", path, body)) == NOT_FOUND
+    assert_rejected(await a.send("PUT", path, {**body, "id": unknown}))
+
+    assert answer(await a.send("GET", path)) == NOT_FOUND
+    assert await listed_ids(a, tcp["net"]) == set()
+    # The id is still free for a create
+    assert (await create(a, tcp["tcp"], "x", id=unknown))["id"] == unknown
+
+
+async def test_id_of_another_user_is_taken(a: Session, b: Session, tcp: dict[str, str]) -> None:
+    note = await create(a, tcp["tcp"], "Secret", id=str(uuid4()))
+    own = await new_topic(b, "Own")
+
+    response = await b.send("POST", NOTES, {"topic_id": own, "body": "Taken", "id": note["id"]})
+
+    assert answer(response) == ID_TAKEN
+    assert answer(await a.send("GET", f"{NOTES}/{note['id']}")) == (200, note)
+    assert await listed_ids(b, own) == set()
+
+
+async def test_client_id_must_be_a_uuid(a: Session, tcp: dict[str, str]) -> None:
+    for value in UNUSABLE_IN_API:
+        body = {"topic_id": tcp["tcp"], "body": "x", "id": value}
+        assert_rejected(await a.send("POST", NOTES, body))
+    assert await listed_ids(a, tcp["net"]) == set()
+
+    note = await create(a, tcp["tcp"], "x", id=str(uuid4()))
+    # An update never takes one in its body
+    path = f"{NOTES}/{note['id']}"
+    assert_rejected(await a.send("PUT", path, {**update_body(note), "id": note["id"]}))
+    assert answer(await a.send("GET", path)) == (200, note)
 
 
 # --- Update ---
@@ -469,7 +536,7 @@ async def test_needs_a_session(client: AsyncClient) -> None:
 def test_errors_are_declared() -> None:
     assert declared_details("create_study_note", 422) >= {"unknown_topic"}
     assert declared_details("update_study_note", 422) >= {"unknown_topic"}
-    assert declared_details("create_study_note", 409) == {"topic_archived"}
+    assert declared_details("create_study_note", 409) == {"topic_archived", "id_taken"}
     assert declared_details("update_study_note", 409) == {"stale_note", "topic_archived"}
     for operation in ("get_study_note", "update_study_note", "trash_study_note"):
         assert declared_details(operation, 404) == {"not_found"}

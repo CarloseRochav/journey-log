@@ -10,11 +10,15 @@ import { useShowUndo } from "./undoContext";
 export function useLogLapse(tracker: TrackerOut) {
   // isPending reaches the button too late for a double click
   const logging = useRef(false);
+  // For a lapse logged without a form (no draft holds its id): kept until it is logged, so
+  // logging again after a lost answer finds the lapse the first attempt made (spec 09)
+  const clientId = useRef<string>(null);
   const queryClient = useQueryClient();
   const showUndo = useShowUndo();
   const create = useMutation({
     ...createLapseMutation(),
     onSuccess: (lapse) => {
+      clientId.current = null;
       showUndo({ lapse, trackerName: tracker.name });
     },
     onSettled: () => {
@@ -30,8 +34,12 @@ export function useLogLapse(tracker: TrackerOut) {
     log: (lapse: LapseIn, onLogged?: () => void) => {
       if (logging.current) return;
       logging.current = true;
+      clientId.current ??= crypto.randomUUID();
       create.mutate(
-        { path: { tracker_id: tracker.id }, body: lapse },
+        {
+          path: { tracker_id: tracker.id },
+          body: { ...lapse, id: lapse.id ?? clientId.current },
+        },
         { onSuccess: () => onLogged?.() },
       );
     },

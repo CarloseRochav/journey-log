@@ -38,8 +38,11 @@ export function AddTrackerForm() {
     onSubmit: ({ value }) => {
       if (saving.current) return;
       saving.current = true;
+      // Kept first: a reload after a lost answer sends the same id again
+      draft.persist(value);
       create.mutate({
         body: {
+          id: draft.clientId(),
           name: value.name.trim(),
           started_on: value.started_on,
           craving_metric_id: value.craving_metric_id || null,
@@ -53,7 +56,7 @@ export function AddTrackerForm() {
     started_on: today,
     craving_metric_id: "",
   }));
-  const draft = useDraft("tracker", "new", opened);
+  const draft = useDraft("tracker", "new", opened, { clientId: true });
   const values = useSelector(form.store, (state) => state.values);
   useWriteDraft(draft, values);
   const problem = trackerProblemOf(create.error);

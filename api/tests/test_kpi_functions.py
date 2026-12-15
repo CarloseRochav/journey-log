@@ -10,6 +10,7 @@ from psycopg.errors import ForeignKeyViolation, InsufficientPrivilege
 from psycopg.rows import DictRow
 from psycopg.types.json import Jsonb
 
+from client_ids import UNUSABLE_IN_SQL
 from concurrency import race
 from conftest import Tenant, Tenants, TestDatabase, create_user, raises_code
 from database import function_definitions, rebuild_database, upgrade, upgrade_to_head
@@ -236,6 +237,36 @@ def test_create_needs_a_current_user(api: psycopg.Connection, owner: psycopg.Con
             """,
             (uuid4(),),
         )
+
+
+# --- Client ids ---
+
+
+def test_client_id_is_kept_and_a_replay_returns_the_stored_row(tenants: Tenants) -> None:
+    client_id = uuid4()
+    with tenants.as_user(tenants.a) as conn:
+        water = define(conn)["id"]
+        kpi = create(conn, water, id=str(client_id), name="Hydration")
+        assert kpi["id"] == client_id
+
+        # Another payload; an unknown metric; then the metric archived
+        for metric, fields in (
+            (water, {"name": "Other", "period": "day", "target": 1}),
+            (uuid4(), {}),
+        ):
+            assert create(conn, metric, id=str(client_id), **fields) == kpi
+        archive(conn, water, True)
+        assert create(conn, water, id=str(client_id), name="Hydration") == kpi
+
+        assert listed(conn) == [kpi]
+
+
+@pytest.mark.parametrize("value", UNUSABLE_IN_SQL)
+def test_unusable_client_id_is_refused(tenants: Tenants, value: str) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        with raises_code("JL422", "invalid_id"), conn.transaction():
+            create(conn, metric_id(conn), id=value)
+        assert listed(conn) == []
 
 
 # --- Cross-tenant isolation ---

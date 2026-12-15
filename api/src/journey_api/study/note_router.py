@@ -6,10 +6,10 @@ from pydantic import StringConstraints
 
 from journey_api.auth.deps import DbConn, current_user
 from journey_api.auth.schemas import NOT_AUTHENTICATED
-from journey_api.schemas import NO_NUL, InvalidRequest, NotFound
+from journey_api.schemas import NO_NUL, IdTaken, InvalidRequest, NotFound
 from journey_api.study import note_service
 from journey_api.study.schemas import (
-    NoteIn,
+    NoteCreate,
     NoteOut,
     NotePage,
     NoteUpdate,
@@ -88,11 +88,11 @@ async def get_study_note(note_id: UUID, conn: DbConn) -> NoteOut:
     "/notes",
     status_code=status.HTTP_201_CREATED,
     responses={
-        status.HTTP_409_CONFLICT: {"model": TopicArchived},
+        status.HTTP_409_CONFLICT: {"model": TopicArchived | IdTaken},
         status.HTTP_422_UNPROCESSABLE_CONTENT: {"model": InvalidRequest | UnknownTopic},
     },
 )
-async def create_study_note(note: NoteIn, conn: DbConn) -> NoteOut:
+async def create_study_note(note: NoteCreate, conn: DbConn) -> NoteOut:
     return await note_service.create(conn, note)
 
 

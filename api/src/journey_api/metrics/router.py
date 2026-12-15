@@ -14,7 +14,7 @@ from journey_api.metrics.schemas import (
     MetricOut,
     ValuesOutOfRange,
 )
-from journey_api.schemas import InvalidRequest, NotFound
+from journey_api.schemas import IdTaken, InvalidRequest, NotFound
 
 router = APIRouter(
     prefix="/api/metrics",
@@ -33,7 +33,7 @@ async def list_metrics(conn: DbConn, include_archived: bool = False) -> list[Met
     "",
     status_code=status.HTTP_201_CREATED,
     responses={
-        status.HTTP_409_CONFLICT: {"model": KeyExists},
+        status.HTTP_409_CONFLICT: {"model": KeyExists | IdTaken},
         status.HTTP_422_UNPROCESSABLE_CONTENT: {"model": InvalidRequest | InvalidMetric},
     },
 )

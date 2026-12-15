@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 from journey_api.auth.deps import DbConn, current_user
 from journey_api.auth.schemas import NOT_AUTHENTICATED
-from journey_api.schemas import InvalidRequest, NotFound
+from journey_api.schemas import IdTaken, InvalidRequest, NotFound
 from journey_api.study import service
 from journey_api.study.schemas import (
     ArchivedIn,
@@ -44,7 +44,7 @@ async def list_study_topics(conn: DbConn, include_archived: bool = False) -> lis
     "",
     status_code=status.HTTP_201_CREATED,
     responses={
-        status.HTTP_409_CONFLICT: {"model": DuplicateTopicTitle},
+        status.HTTP_409_CONFLICT: {"model": DuplicateTopicTitle | IdTaken},
         status.HTTP_422_UNPROCESSABLE_CONTENT: {
             "model": InvalidRequest | UnknownTopic | TopicTooDeep
         },

@@ -1,9 +1,11 @@
 -- The only function that writes a note's content (spec 07): revisions, when added, go here.
 -- Payload: topic_id, body, and optionally note_date (today), title, source_label, source_url,
--- minutes. Without id, creates the note. With id, replaces it, an absent note_date keeping
--- its value, only if updated_at is the stored one. No row for an unknown note.
--- JL409 stale_note, topic_archived (a new note in, or a note moved to, an archived topic);
--- JL422 unknown_topic.
+-- minutes. Without id, creates the note, with new_id as its id when given (spec 09): one this
+-- user already has returns that note unchanged, trashed or not. With id, replaces it, an
+-- absent note_date keeping its value, only if updated_at is the stored one. No row for an
+-- unknown note: an update never inserts.
+-- JL409 stale_note, topic_archived (a new note in, or a note moved to, an archived topic),
+-- id_taken; JL422 unknown_topic, invalid_id.
 CREATE OR REPLACE FUNCTION app.study_note_save(p_payload jsonb)
 RETURNS TABLE (
   id uuid, topic_id uuid, topic_path text[], note_date date, title text, body text,
@@ -25,6 +27,16 @@ DECLARE
   v_old_topic uuid;
   v_old_updated timestamptz;
 BEGIN
+  IF v_id_raw IS NULL THEN
+    v_id := app.client_id(p_payload, 'new_id');
+    -- A replay first, before the checks: its topic may be archived since (spec 09).
+    -- RLS: another user's note is not found
+    IF EXISTS (SELECT FROM app.study_notes n WHERE n.id = v_id) THEN
+      RETURN QUERY SELECT * FROM app.study_note_get(v_id);
+      RETURN;
+    END IF;
+  END IF;
+
   IF v_topic_raw IS NULL OR NOT pg_input_is_valid(v_topic_raw, 'uuid') THEN
     RAISE EXCEPTION 'unknown_topic' USING ERRCODE = 'JL422';
   END IF;
@@ -56,19 +68,31 @@ BEGIN
     IF v_archived THEN
       RAISE EXCEPTION 'topic_archived' USING ERRCODE = 'JL409';
     END IF;
-    INSERT INTO app.study_notes AS n (
-      topic_id, note_date, title, body, source_label, source_url, minutes
-    )
-    VALUES (
-      v_topic,
-      coalesce((p_payload->>'note_date')::date, current_date),
-      nullif(btrim(p_payload->>'title', E' \t\n\r\f'), ''),
-      coalesce(p_payload->>'body', ''),
-      nullif(btrim(p_payload->>'source_label', E' \t\n\r\f'), ''),
-      nullif(btrim(p_payload->>'source_url', E' \t\n\r\f'), ''),
-      (p_payload->>'minutes')::int
-    )
-    RETURNING n.id INTO v_id;
+    BEGIN
+      INSERT INTO app.study_notes AS n (
+        id, topic_id, note_date, title, body, source_label, source_url, minutes
+      )
+      VALUES (
+        v_id,
+        v_topic,
+        coalesce((p_payload->>'note_date')::date, current_date),
+        nullif(btrim(p_payload->>'title', E' \t\n\r\f'), ''),
+        coalesce(p_payload->>'body', ''),
+        nullif(btrim(p_payload->>'source_label', E' \t\n\r\f'), ''),
+        nullif(btrim(p_payload->>'source_url', E' \t\n\r\f'), ''),
+        (p_payload->>'minutes')::int
+      )
+      ON CONFLICT (id) DO NOTHING;
+    EXCEPTION
+      -- Another attempt with this id, by this user, may have committed meanwhile: its
+      -- (user_id, id) then clashes first (spec 09). Read below
+      WHEN unique_violation THEN
+        NULL;
+    END;
+    -- The id is taken: by this user's attempt committed meanwhile, or by another user
+    IF NOT EXISTS (SELECT FROM app.study_notes n WHERE n.id = v_id) THEN
+      RAISE EXCEPTION 'id_taken' USING ERRCODE = 'JL409';
+    END IF;
   ELSE
     IF NOT pg_input_is_valid(v_id_raw, 'uuid') THEN
       RETURN;

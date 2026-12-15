@@ -30,7 +30,9 @@ export function LapseForm({ tracker }: { tracker: TrackerOut }) {
   const form = useForm({
     defaultValues,
     onSubmit: ({ value }) => {
-      lapse.log(toLapseIn(value), () => {
+      // Kept first: a reload after a lost answer sends the same id again
+      draft.persist(value);
+      lapse.log({ ...toLapseIn(value), id: draft.clientId() }, () => {
         draft.clear();
         form.reset();
         form.setFieldValue("lapse_time", now());
@@ -40,6 +42,7 @@ export function LapseForm({ tracker }: { tracker: TrackerOut }) {
   const draft = useDraft("lapse", `new:${tracker.id}`, defaultValues, {
     // The time follows the clock until it is typed: alone, it is no text to keep
     same: (a, b) => a.lapse_on === b.lapse_on && a.note === b.note,
+    clientId: true,
   });
   const values = useSelector(form.store, (state) => state.values);
   useWriteDraft(draft, values);

@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, StringConstraints
 
-from journey_api.schemas import NO_NUL, RequestModel
+from journey_api.schemas import NO_NUL, ClientId, RequestModel
 
 Title = Annotated[
     str,
@@ -15,6 +15,7 @@ Flag = Annotated[bool, Field(strict=True)]
 
 
 class TopicIn(RequestModel):
+    id: ClientId | None = None
     title: Title
     # Null for a root
     parent_id: UUID | None = None
@@ -116,6 +117,10 @@ class NoteIn(RequestModel):
     source_label: SourceLabel | None = None
     source_url: SourceUrl | None = None
     minutes: Minutes | None = None
+
+
+class NoteCreate(NoteIn):
+    id: ClientId | None = None
 
 
 class NoteUpdate(NoteIn):

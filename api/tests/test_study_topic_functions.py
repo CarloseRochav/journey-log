@@ -14,6 +14,7 @@ from psycopg.errors import (
 from psycopg.rows import DictRow
 from psycopg.types.json import Jsonb
 
+from client_ids import UNUSABLE_IN_SQL
 from concurrency import race
 from conftest import Tenants, create_user, raises_code
 from metrics import query, set_user
@@ -254,6 +255,42 @@ def test_create_under_an_unknown_parent(tenants: Tenants, parent: str) -> None:
     with tenants.as_user(tenants.a) as conn:
         with raises_code("JL422", "unknown_topic"), conn.transaction():
             try_create(conn, title="TCP handshake", parent_id=parent)
+        assert tree(conn, True) == []
+
+
+# --- Client ids ---
+
+
+def test_client_id_is_kept_and_a_replay_returns_the_stored_row(tenants: Tenants) -> None:
+    client_id = uuid4()
+    with tenants.as_user(tenants.a) as conn:
+        net = create(conn, "Networking")["id"]
+        transport = create(conn, "Transport layer", net, id=str(client_id))
+        assert transport["id"] == client_id
+        create(conn, "Application layer", net)
+
+        # Its own title; a sibling's title; another payload; an unknown parent
+        for payload in (
+            {"title": "Transport layer", "parent_id": str(net)},
+            {"title": "Application layer", "parent_id": str(net)},
+            {"title": "Other", "status": "done"},
+            {"title": "Other", "parent_id": str(uuid4())},
+        ):
+            assert try_create(conn, id=str(client_id), **payload) == [transport]
+
+        # The parent archived, which hides the topic: the stored row still
+        assert archive(conn, net) != []
+        payload = {"title": "Transport layer", "parent_id": str(net)}
+        assert try_create(conn, id=str(client_id), **payload) == [transport]
+
+        assert sorted(titles(conn, True)) == ["Application layer", "Networking", "Transport layer"]
+
+
+@pytest.mark.parametrize("value", UNUSABLE_IN_SQL)
+def test_unusable_client_id_is_refused(tenants: Tenants, value: str) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        with raises_code("JL422", "invalid_id"), conn.transaction():
+            try_create(conn, title="Networking", id=value)
         assert tree(conn, True) == []
 
 
