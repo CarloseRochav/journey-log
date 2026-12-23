@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { client } from "../../client/client.gen";
@@ -155,7 +161,7 @@ describe("NoteEditor", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Overwrite" }));
 
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(onSaved).toHaveBeenCalledWith(saved);
     });
     const puts = sent.filter((call) => call.method === "PUT");
@@ -180,7 +186,7 @@ describe("NoteEditor", () => {
       await screen.findByRole("button", { name: "Reload theirs" }),
     );
 
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(body().value).toBe("Their version");
     });
     expect(screen.queryByRole("alertdialog")).toBeNull();
@@ -209,12 +215,12 @@ describe("NoteEditor", () => {
 
     expect(screen.queryByRole("button", { name: "Restore draft" })).toBeNull();
     type("Edited");
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(readDraft(KEY)).toEqual({ body: "Edited" });
     });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(readDraft(KEY)).toBeNull();
     });
   });
@@ -234,7 +240,7 @@ describe("NoteEditor", () => {
     expect(body().value).toBe("Typed anyway");
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(onSaved).toHaveBeenCalledWith(created);
     });
     expect(sent[0]?.body).toMatchObject({
@@ -256,7 +262,7 @@ describe("NoteEditor's client id (spec 09)", () => {
     const first = renderEditor();
     type("Kept");
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(sent).toHaveLength(1);
     });
     await screen.findByRole("alert");
@@ -266,7 +272,7 @@ describe("NoteEditor's client id (spec 09)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Restore draft" }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(onSaved).toHaveBeenCalledWith(created);
     });
     const [id, again] = sent.map((call) => call.body?.id);
@@ -282,7 +288,7 @@ describe("NoteEditor's client id (spec 09)", () => {
     type("Edited");
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(sent).toHaveLength(1);
     });
     expect(sent[0]?.body).not.toHaveProperty("id");
@@ -346,13 +352,13 @@ describe("NoteEditor's user", () => {
 
     // Another session in this page: its /me decides, and the first user's draft is not offered
     queryClient.setQueryData(meOptions.queryKey, OTHER);
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(
         screen.queryByRole("button", { name: "Restore draft" }),
       ).toBeNull();
     });
     type("Second user's text");
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(readDraft(draftKey(OTHER.id, "study-note", NOTE))).toEqual({
         body: "Second user's text",
       });
