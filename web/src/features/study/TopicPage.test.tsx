@@ -1,6 +1,12 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  within,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createApp } from "../../app";
@@ -154,14 +160,14 @@ describe("TopicPage", () => {
       name: "Include subtopics",
     });
     expect(toggle).toHaveProperty("checked", true);
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(asked.at(-1)?.searchParams.get("include_subtopics")).toBe("true");
     });
     expect(asked.at(-1)?.searchParams.get("topic_id")).toBe(NET);
 
     fireEvent.click(toggle);
 
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(asked.at(-1)?.searchParams.get("include_subtopics")).toBe("false");
     });
     expect(router.state.location.search).toEqual({ subtopics: false });
@@ -177,7 +183,7 @@ describe("TopicPage", () => {
     expect(
       await screen.findByRole("checkbox", { name: "Include subtopics" }),
     ).toHaveProperty("checked", false);
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(asked.at(-1)?.searchParams.get("include_subtopics")).toBe("false");
     });
   });

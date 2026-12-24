@@ -2,7 +2,7 @@
 // (spec 09, slice 02)
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createApp } from "../app";
@@ -114,7 +114,7 @@ describe("logout", () => {
     logOut();
 
     expect(screen.queryByRole("alertdialog")).toBeNull();
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(router.state.location.pathname).toBe("/login");
     });
     expect(paths).toContain("/api/auth/logout");
@@ -150,10 +150,10 @@ describe("logout", () => {
       screen.getByRole("button", { name: "Log out and discard" }),
     );
 
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(router.state.location.pathname).toBe("/login");
     });
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(readDraft(KPI)).toBeNull();
     });
     expect(readDraft(NOTE)).toBeNull();
@@ -174,7 +174,7 @@ describe("logout", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Log out and discard" }),
     );
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(router.state.location.pathname).toBe("/login");
     });
     expect(readDraft(KPI)).toBeNull();
@@ -193,7 +193,7 @@ describe("logout", () => {
     });
     answer(new Response(null, { status: 204 }));
 
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(router.state.location.pathname).toBe("/login");
     });
     await new Promise((resolve) => setTimeout(resolve, 400));
@@ -213,7 +213,7 @@ describe("logout", () => {
     });
     answer(Response.json({ detail: "not_authenticated" }, { status: 401 }));
 
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(router.state.location.pathname).toBe("/login");
     });
     await new Promise((resolve) => setTimeout(resolve, 400));

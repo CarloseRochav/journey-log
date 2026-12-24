@@ -1,7 +1,7 @@
 // Every form keeps a draft (spec 09, slice 02): through a failed save and a reload, removed by a
 // successful save, never offered to another user, and harmless without storage. A create's
 // draft keeps its client id (slice 03).
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -268,7 +268,7 @@ function storedKey(user: string, key: string): string {
 }
 
 async function waitForDraft(key: string) {
-  await vi.waitFor(() => {
+  await waitFor(() => {
     expect(localStorage.getItem(key)).not.toBeNull();
   });
 }
@@ -290,7 +290,7 @@ describe.each(CASES)("the $name", (c) => {
     change(c.label, c.text);
     fireEvent.click(await screen.findByRole("button", { name: c.save }));
 
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(
         sent.some((call) => `${call.method} ${call.path}` === c.route),
       ).toBe(true);
@@ -316,7 +316,7 @@ describe.each(CASES)("the $name", (c) => {
     await waitForDraft(mine);
     fireEvent.click(await screen.findByRole("button", { name: c.save }));
 
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(localStorage.getItem(mine)).toBeNull();
     });
   });
@@ -343,7 +343,7 @@ describe.each(CASES)("the $name", (c) => {
     change(c.label, c.text);
     fireEvent.click(await screen.findByRole("button", { name: c.save }));
 
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(
         sent.some((call) => `${call.method} ${call.path}` === c.route),
       ).toBe(true);
@@ -389,7 +389,7 @@ describe.each(CREATES)("the $name's client id", (c) => {
     );
     fireEvent.click(await screen.findByRole("button", { name: c.save }));
 
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(idsSent(sent, c.route)).toHaveLength(2);
     });
     const [id, again] = idsSent(sent, c.route);
@@ -401,12 +401,12 @@ describe.each(CREATES)("the $name's client id", (c) => {
     const sent = stubApi({ ...LISTS, [c.route]: [json(c.saved, 201)] });
     renderForm(c.form);
     await typeAndSave();
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(localStorage.getItem(storedKey(USER.id, c.key))).toBeNull();
     });
     await typeAndSave();
 
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(idsSent(sent, c.route)).toHaveLength(2);
     });
     const [id, next] = idsSent(sent, c.route);
@@ -427,7 +427,7 @@ describe.each(CREATES)("the $name's client id", (c) => {
     );
     await typeAndSave();
 
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(idsSent(sent, c.route)).toHaveLength(2);
     });
     const [id, next] = idsSent(sent, c.route);
@@ -465,19 +465,19 @@ describe("a new topic's client id", () => {
     renderForm(() => <AddTopicForm parentId={null} label="New topic" />);
     await screen.findByRole("textbox", { name: /New topic/ });
     await add("Networks");
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(idsSent(sent, route)).toHaveLength(1);
     });
     await add("Networks");
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(idsSent(sent, route)).toHaveLength(2);
     });
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(field().value).toBe("");
     });
     await add("Routing");
 
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(idsSent(sent, route)).toHaveLength(3);
     });
     const [id, again, next] = idsSent(sent, route);
