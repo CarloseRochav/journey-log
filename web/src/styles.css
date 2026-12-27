@@ -9,6 +9,8 @@
   color-scheme: light;
   --page: #fafaf9;
   --surface: #ffffff;
+  /* Where long text is typed: a soft cream, less bright than white */
+  --editor: #f0ede3;
   --subtle: #e7e5e4;
   --text: #1c1917;
   --muted: #57534e;
@@ -36,6 +38,7 @@
   color-scheme: dark;
   --page: #0c0a09;
   --surface: #1c1917;
+  --editor: #1c1917;
   --subtle: #292524;
   --text: #f5f5f4;
   --muted: #a8a29e;
@@ -63,6 +66,7 @@
 @theme inline {
   --color-page: var(--page);
   --color-surface: var(--surface);
+  --color-editor: var(--editor);
   --color-subtle: var(--subtle);
   --color-text: var(--text);
   --color-muted: var(--muted);
