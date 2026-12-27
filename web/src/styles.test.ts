@@ -40,7 +40,7 @@ const THEMES = {
 
 // Text: 4.5:1 (AA). Graphics that carry meaning, such as the chart: 3:1.
 const PAIRS: [string, string[], number][] = [
-  ["text", ["page", "surface", "subtle", "warning-subtle"], 4.5],
+  ["text", ["page", "surface", "editor", "subtle", "warning-subtle"], 4.5],
   ["muted", ["page", "surface", "subtle"], 4.5],
   ["danger", ["page", "surface", "subtle"], 4.5],
   ["on-primary", ["primary"], 4.5],

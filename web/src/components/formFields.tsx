@@ -75,7 +75,7 @@ export function TextAreaField({ field, label }: TextAreaProps) {
           </div>
           <textarea
             {...control}
-            className={`${className} col-start-1 row-start-1 resize-none overflow-hidden wrap-break-word whitespace-pre-wrap`}
+            className={`${className} bg-editor! col-start-1 row-start-1 resize-none overflow-hidden wrap-break-word whitespace-pre-wrap`}
             value={text}
             onBlur={field.handleBlur}
             onChange={(event) => {
