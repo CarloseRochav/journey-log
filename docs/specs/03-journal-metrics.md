@@ -283,7 +283,7 @@ One GitHub issue, one branch and one PR each, in order. Each depends on the one 
 | # | Question | Options offered | Decision | Consequences |
 | --- | --- | --- | --- | --- |
 | 1 | The spec and issues do not exist; how to proceed? | Spec and issues only (recommended); spec, issues and slice 01; wait for a spec written elsewhere; slice 01 without a spec | **Spec and issues only** | Slice 01 starts after the spec is merged |
-| 2 | Can a date hold several entries? | One (recommended); several | **One** | A metric has one value per day; quick log creates or updates; the date is the cursor |
+| 2 | Can a date hold several entries? | One (recommended); several | **One** (replaced by [spec 13](13-entry-time-history.md)) | A metric has one value per day; quick log creates or updates; the date is the cursor |
 | 3 | Where are starter metrics seeded? PLAN.md said the migration, which cannot seed later users | `user_create` plus backfill (recommended); CLI command; button in settings | **`user_create` plus backfill** | Edits a function that a merged migration applies; see the rules above |
 | 4 | What happens to a lapse logged by mistake? | Allow delete (recommended); void, keep the row; strictly permanent | **Void, narrowly**: `voided_at` and `void_reason`; status and the list filter `voided_at IS NULL`; un-void allowed. Plus editing a lapse's date and an Undo toast that hard-deletes | History survives, except within the undo window |
 | 5 | Who enforces the undo window? | Database, 60 s (recommended); database, 10 s; the toast only | **Database, 60 s** | The toast shows about 10 s; later only void works |
