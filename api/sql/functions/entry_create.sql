@@ -1,10 +1,13 @@
--- Payload: entry_date, and optionally id (spec 09), title, body, tags (an array of names),
--- metrics (metric id -> value, as app.entry_metrics_set). An id this user already has returns
+-- Payload: entry_date, and optionally id (spec 09), entry_time, title, body, tags (an array of
+-- names), metrics (metric id -> value, as app.entry_metrics_set). An id this user already has returns
 -- that entry unchanged, its values included.
 -- JL409 entry_exists, id_taken; JL422 invalid_id, and those of app.entry_metrics_set.
-CREATE OR REPLACE FUNCTION app.entry_create(p_payload jsonb)
+DROP FUNCTION IF EXISTS app.entry_create(jsonb);
+
+CREATE FUNCTION app.entry_create(p_payload jsonb)
 RETURNS TABLE (
-  id uuid, entry_date date, title text, body text, tags text[], metrics jsonb,
+  id uuid, entry_date date, entry_time time, title text, body text, tags text[],
+  metrics jsonb,
   created_at timestamptz, updated_at timestamptz
 )
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER
@@ -22,10 +25,11 @@ BEGIN
   END IF;
 
   BEGIN
-    INSERT INTO app.entries AS e (id, entry_date, title, body)
+    INSERT INTO app.entries AS e (id, entry_date, entry_time, title, body)
     VALUES (
       v_id,
       (p_payload->>'entry_date')::date,
+      (p_payload->>'entry_time')::time,
       coalesce(p_payload->>'title', ''), coalesce(p_payload->>'body', '')
     )
     ON CONFLICT (id) DO NOTHING

@@ -221,8 +221,17 @@ last_month_end=$(date -u -d "$this_month - 1 day" +%F)
 empty_month=$(date -u -d "$this_month - 2 months" +%F)
 # The 15th: never the day before today, so never of the same streak
 earlier=${last_month%01}15
+# An entry of another date than today cannot change (spec 13): what an earlier run left goes
+request 200 "/api/entries?from=$earlier&to=$earlier" --header "$cookie"
+left=$(sed -n 's/.*"items":\[{"id":"\([0-9a-f-]\{36\}\)".*/\1/p' "$tmp/body")
+[ -z "$left" ] || request 204 "/api/entries/$left" --request DELETE --header "$cookie"
 send 200 /api/entries/log "{\"entry_date\":\"$earlier\",\"metrics\":{\"$measured\":6}}" \
     --header "$cookie"
+
+echo "the earlier day again: 409, locked"
+send 409 /api/entries/log "{\"entry_date\":\"$earlier\",\"metrics\":{\"$measured\":7}}" \
+    --header "$cookie"
+expect_body '{"detail":"entry_locked"}'
 
 echo "a tracker: 201"
 # Started 27 days before today, which is then day 28

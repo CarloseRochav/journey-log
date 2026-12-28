@@ -18,7 +18,7 @@ PRECISE = Decimal("1.123456789012345678901234567")
 FORMULA_TITLE = "=HYPERLINK(1)"
 TRICKY_BODY = 'line one\nline "two", with a comma\r\nend'
 # Metric keys that are also the names of daily.csv's fixed columns, in lowercase
-FIXED_NAMES = ("date", "title", "tags", "note")
+FIXED_NAMES = ("date", "time", "title", "tags", "note")
 
 
 @dataclass(frozen=True)
@@ -37,10 +37,10 @@ class Data:
     trashed_note: UUID  # a trashed note in topic
 
 
-def set_values(conn: psycopg.Connection, entry: UUID, values: dict[UUID, Decimal]) -> None:
-    """Decimals as JSON numbers, which Jsonb cannot write."""
-    payload = "{" + ", ".join(f'"{metric}": {value}' for metric, value in values.items()) + "}"
-    query(conn, b"SELECT * FROM app.entry_metrics_set(%s, %s::jsonb)", entry, payload)
+def with_values(payload: dict[str, object], values: dict[UUID, Decimal]) -> str:
+    """An entry's payload. Decimals as JSON numbers, which Jsonb cannot write."""
+    metrics = ", ".join(f'"{metric}": {value}' for metric, value in values.items())
+    return f'{json.dumps(payload)[:-1]}, "metrics": {{{metrics}}}}}'
 
 
 def new(conn: psycopg.Connection, statement: bytes, *args: object) -> UUID:
@@ -58,10 +58,13 @@ def fill(tenants: Tenants, user: Tenant, name: str, day: date) -> Data:
         fixed = [define(conn, **{**number, "key": key, "name": key})["id"] for key in FIXED_NAMES]
 
         texts = {"title": FORMULA_TITLE, "body": f"{TRICKY_BODY} {name}"}
-        payload = {"entry_date": day.isoformat(), **texts, "tags": [f"tag {name}", "a, b"]}
-        full = new(conn, b"SELECT * FROM app.entry_create(%s)", Jsonb(payload))
         values = {precise: PRECISE, signed: Decimal(-3), zero: Decimal(0), archived: Decimal(7)}
-        set_values(conn, full, values | dict.fromkeys(fixed, Decimal(1)))
+        moment = {"entry_date": day.isoformat(), "entry_time": "21:40"}
+        payload = with_values(
+            {**moment, **texts, "tags": [f"tag {name}", "a, b"]},
+            values | dict.fromkeys(fixed, Decimal(1)),
+        )
+        full = new(conn, b"SELECT * FROM app.entry_create(%s::jsonb)", payload)
         later = {"entry_date": (day + timedelta(days=1)).isoformat()}
         empty = new(conn, b"SELECT * FROM app.entry_create(%s)", Jsonb(later))
         assert archive(conn, archived, True) != []

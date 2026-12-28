@@ -1,17 +1,24 @@
 -- Newest first, without bodies and values. Null is no filter and no limit. The cursor is the
 -- last entry_date of the page before.
-CREATE OR REPLACE FUNCTION app.entries_list(
+-- Migration 0005 applies this file before 0021 adds entry_time: PL/pgSQL, whose body is not
+-- checked until it runs.
+DROP FUNCTION IF EXISTS app.entries_list(date, date, text, date, integer);
+
+CREATE FUNCTION app.entries_list(
   p_from date, p_to date, p_tag text, p_cursor date, p_limit integer
 )
 RETURNS TABLE (
-  id uuid, entry_date date, title text, tags text[],
+  id uuid, entry_date date, entry_time time, title text, tags text[],
   created_at timestamptz, updated_at timestamptz
 )
-LANGUAGE sql STABLE SECURITY DEFINER
+LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = app, pg_temp
 AS $$
+#variable_conflict use_column
+BEGIN
+  RETURN QUERY
   SELECT
-    e.id, e.entry_date, e.title,
+    e.id, e.entry_date, e.entry_time, e.title,
     ARRAY(
       SELECT t.name
       FROM app.entry_tags et
@@ -37,7 +44,8 @@ AS $$
       )
     )
   ORDER BY e.entry_date DESC
-  LIMIT p_limit
+  LIMIT p_limit;
+END
 $$;
 
 GRANT EXECUTE ON FUNCTION app.entries_list(date, date, text, date, integer) TO journey_api;

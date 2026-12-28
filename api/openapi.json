@@ -1511,6 +1511,16 @@
               }
             }
           },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntryLocked"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Unprocessable Content",
             "content": {
@@ -1672,7 +1682,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/EntryExists"
+                  "$ref": "#/components/schemas/EntryLocked"
                 }
               }
             },
@@ -4244,6 +4254,18 @@
             "format": "date",
             "title": "Entry Date"
           },
+          "entry_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry Time"
+          },
           "title": {
             "type": "string",
             "maxLength": 200,
@@ -4327,6 +4349,18 @@
             "format": "date",
             "title": "Entry Date"
           },
+          "entry_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry Time"
+          },
           "title": {
             "type": "string",
             "maxLength": 200,
@@ -4376,7 +4410,22 @@
           "entry_date"
         ],
         "title": "EntryIn",
-        "description": "The whole entry but its values: an absent title, body or tags becomes empty."
+        "description": "The whole entry but its values: an absent title, body or tags becomes empty. When it is\nchanged, an absent entry_time is kept, and null clears it."
+      },
+      "EntryLocked": {
+        "properties": {
+          "detail": {
+            "type": "string",
+            "const": "entry_locked",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "EntryLocked",
+        "description": "An entry can be changed only on its own date, which itself cannot change."
       },
       "EntryOut": {
         "properties": {
@@ -4389,6 +4438,18 @@
             "type": "string",
             "format": "date",
             "title": "Entry Date"
+          },
+          "entry_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry Time"
           },
           "title": {
             "type": "string",
@@ -4430,6 +4491,7 @@
         "required": [
           "id",
           "entry_date",
+          "entry_time",
           "title",
           "tags",
           "created_at",
@@ -4480,6 +4542,18 @@
             "format": "date",
             "title": "Entry Date"
           },
+          "entry_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry Time"
+          },
           "title": {
             "type": "string",
             "title": "Title"
@@ -4506,6 +4580,7 @@
         "required": [
           "id",
           "entry_date",
+          "entry_time",
           "title",
           "tags",
           "created_at",

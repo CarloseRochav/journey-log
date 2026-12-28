@@ -1,14 +1,22 @@
 -- metrics: metric id -> value, archived metrics too. No row for an unknown entry.
-CREATE OR REPLACE FUNCTION app.entry_get(p_id uuid)
+-- Migration 0005 applies this file before 0021 adds entry_time: PL/pgSQL, whose body is not
+-- checked until it runs.
+DROP FUNCTION IF EXISTS app.entry_get(uuid);
+
+CREATE FUNCTION app.entry_get(p_id uuid)
 RETURNS TABLE (
-  id uuid, entry_date date, title text, body text, tags text[], metrics jsonb,
+  id uuid, entry_date date, entry_time time, title text, body text, tags text[],
+  metrics jsonb,
   created_at timestamptz, updated_at timestamptz
 )
-LANGUAGE sql STABLE SECURITY DEFINER
+LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = app, pg_temp
 AS $$
+#variable_conflict use_column
+BEGIN
+  RETURN QUERY
   SELECT
-    e.id, e.entry_date, e.title, e.body,
+    e.id, e.entry_date, e.entry_time, e.title, e.body,
     ARRAY(
       SELECT t.name
       FROM app.entry_tags et
@@ -23,7 +31,8 @@ AS $$
     ),
     e.created_at, e.updated_at
   FROM app.entries e
-  WHERE e.id = p_id
+  WHERE e.id = p_id;
+END
 $$;
 
 GRANT EXECUTE ON FUNCTION app.entry_get(uuid) TO journey_api;

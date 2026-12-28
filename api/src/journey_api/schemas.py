@@ -1,6 +1,6 @@
 """What the schemas of several packages share."""
 
-from datetime import date
+from datetime import date, time
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -26,6 +26,17 @@ def _not_nil(value: UUID) -> UUID:
 # The id of a record a create makes, made by the client so a retry finds the row of its first
 # attempt (spec 09). Absent: the database makes one.
 ClientId = Annotated[UUID, AfterValidator(_not_nil)]
+
+
+def _whole_minute(value: time) -> time:
+    # The columns keep minutes; an offset would not be the user's time zone
+    if value.second or value.microsecond or value.tzinfo is not None:
+        raise ValueError("a time of day in hours and minutes, without seconds or offset")
+    return value
+
+
+# In the user's time zone, like the date beside it
+TimeOfDay = Annotated[time, AfterValidator(_whole_minute)]
 
 
 class RequestModel(BaseModel):

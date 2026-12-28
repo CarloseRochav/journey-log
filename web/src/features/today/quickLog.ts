@@ -33,9 +33,12 @@ export function dayOptions(date: string) {
 
 /** The same list, made from its entry. */
 export function pageOf(entry: EntryOut): EntryPage {
-  const { id, entry_date, title, tags, created_at, updated_at } = entry;
+  const { id, entry_date, entry_time, title, tags, created_at, updated_at } =
+    entry;
   return {
-    items: [{ id, entry_date, title, tags, created_at, updated_at }],
+    items: [
+      { id, entry_date, entry_time, title, tags, created_at, updated_at },
+    ],
     next_cursor: null,
   };
 }

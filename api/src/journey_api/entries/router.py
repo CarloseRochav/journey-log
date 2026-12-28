@@ -11,6 +11,7 @@ from journey_api.entries.schemas import (
     EntryCreate,
     EntryExists,
     EntryIn,
+    EntryLocked,
     EntryOut,
     EntryPage,
     InvalidValues,
@@ -54,6 +55,7 @@ async def create_entry(entry: EntryCreate, conn: DbConn) -> EntryOut:
 @router.post(
     "/entries/log",
     responses={
+        status.HTTP_409_CONFLICT: {"model": EntryLocked},
         status.HTTP_422_UNPROCESSABLE_CONTENT: {"model": InvalidRequest | InvalidValues},
     },
 )
@@ -73,7 +75,7 @@ async def get_entry(entry_id: UUID, conn: DbConn) -> EntryOut:
     "/entries/{entry_id}",
     responses={
         status.HTTP_404_NOT_FOUND: {"model": NotFound},
-        status.HTTP_409_CONFLICT: {"model": EntryExists},
+        status.HTTP_409_CONFLICT: {"model": EntryLocked},
         status.HTTP_422_UNPROCESSABLE_CONTENT: {"model": InvalidRequest | InvalidValues},
     },
 )

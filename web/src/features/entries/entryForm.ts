@@ -7,12 +7,14 @@ import type {
   UpdateEntryError,
 } from "../../client/types.gen";
 import { isNotAuthenticated } from "../../lib/api";
-import { isDate } from "../../lib/dates";
+import { formatTime, isDate, isTime } from "../../lib/dates";
 import { tooLong, toNumber } from "../../lib/validate";
 import { withTag } from "./tags";
 
 export interface EntryValues {
   entry_date: string;
+  /** HH:MM; blank is unknown */
+  entry_time: string;
   title: string;
   tags: string[];
   /** The text of the tag input, which is saved as a tag too */
@@ -22,9 +24,10 @@ export interface EntryValues {
   metrics: Record<string, string | undefined>;
 }
 
-export function newEntry(entry_date: string): EntryValues {
+export function newEntry(entry_date: string, entry_time: string): EntryValues {
   return {
     entry_date,
+    entry_time,
     title: "",
     tags: [],
     newTag: "",
@@ -36,6 +39,7 @@ export function newEntry(entry_date: string): EntryValues {
 export function valuesOf(entry: EntryOut): EntryValues {
   return {
     entry_date: entry.entry_date,
+    entry_time: entry.entry_time ? formatTime(entry.entry_time) : "",
     title: entry.title,
     tags: entry.tags,
     newTag: "",
@@ -69,7 +73,9 @@ export function toEntryIn(
     if (value !== (initial?.metrics[id] ?? null)) changed[id] = value;
   }
   return {
-    entry_date: values.entry_date,
+    // Of a stored entry it cannot change, whatever an old draft says
+    entry_date: initial?.entry_date ?? values.entry_date,
+    entry_time: values.entry_time || null,
     title: values.title.trim(),
     body: values.body,
     tags: withTag(values.tags, values.newTag),
@@ -79,6 +85,10 @@ export function toEntryIn(
 
 export function checkDate(text: string): string | undefined {
   return isDate(text) ? undefined : "Enter a date.";
+}
+
+export function checkTime(text: string): string | undefined {
+  return text === "" || isTime(text) ? undefined : "Enter a time.";
 }
 
 export function checkTitle(title: string): string | undefined {
@@ -123,6 +133,12 @@ export function problemOf(
   switch (detail) {
     case "entry_exists":
       return { place: "date", message: "This date already has an entry." };
+    case "entry_locked":
+      return {
+        place: "form",
+        message:
+          "An entry can be changed only on its own date. What you typed is not saved: copy it before you leave.",
+      };
     case "not_found":
       return { place: "form", message: "This entry no longer exists." };
     case "unknown_metric":

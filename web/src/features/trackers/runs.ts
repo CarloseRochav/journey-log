@@ -1,5 +1,5 @@
 import type { RunOut } from "../../client/types.gen";
-import { formatDate, formatTime } from "../../lib/dates";
+import { formatMoment } from "../../lib/dates";
 
 /** How long a run lasted: 39 d 11 h, 5 h 12 min, 40 min. Undefined when unknown. */
 export function formatDuration(minutes: number | null): string | undefined {
@@ -21,12 +21,6 @@ export function formatDuration(minutes: number | null): string | undefined {
 export function barWidth(days: number, longest: number): number {
   if (longest <= 0 || days <= 0) return 0;
   return Math.min(100, Math.round((days / longest) * 100));
-}
-
-/** A day of a run, with its time when known. */
-export function formatMoment(date: string, time: string | null): string {
-  const day = formatDate(date);
-  return time ? `${day}, ${formatTime(time)}` : day;
 }
 
 /** Where the run began and ended: "…, 21:40 → today" for the current one. */

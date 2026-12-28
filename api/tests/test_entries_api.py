@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from urllib.parse import urlencode
 from uuid import uuid4
 
@@ -9,8 +9,11 @@ from conftest import Session, assert_rejected, declared_details, declared_models
 
 ENTRIES = "/api/entries"
 LOG = "/api/entries/log"
-DAY = "2026-03-01"
+# An entry can be changed only on its own date: today, for the users of the tests, in UTC
+DAY = datetime.now(UTC).date().isoformat()
+PAST = "2025-01-01"
 TAKEN = (409, {"detail": "entry_exists"})
+LOCKED = (409, {"detail": "entry_locked"})
 
 
 async def new_metric(user: Session, kind: str = "number", **changes: object) -> str:
@@ -49,6 +52,7 @@ async def test_create_and_get(a: Session) -> None:
     assert set(entry) == {
         "id",
         "entry_date",
+        "entry_time",
         "title",
         "body",
         "tags",
@@ -73,7 +77,7 @@ async def test_update_replaces_text_and_tags_and_changes_given_values(a: Session
     values = {kept: 1, changed: 2, removed: 3}
     entry = await create(a, title="Old", body="Old", tags=["old"], metrics=values)
     body = {
-        "entry_date": "2026-03-02",
+        "entry_date": DAY,
         "title": "New",
         "tags": ["new"],
         "metrics": {changed: 4, removed: None},
@@ -84,7 +88,7 @@ async def test_update_replaces_text_and_tags_and_changes_given_values(a: Session
     assert response.status_code == 200
     new = response.json()
     assert new == await get(a, entry["id"])
-    assert (new["id"], new["entry_date"]) == (entry["id"], "2026-03-02")
+    assert (new["id"], new["entry_date"]) == (entry["id"], DAY)
     assert (new["title"], new["body"], new["tags"]) == ("New", "", ["new"])
     assert new["metrics"] == {kept: 1, changed: 4}
 
@@ -149,28 +153,54 @@ async def test_tags(a: Session) -> None:
 
 async def test_entry_exists(a: Session, b: Session) -> None:
     await create(a)
-    other = await create(a, "2026-03-02")
 
     response = await a.send("POST", ENTRIES, {"entry_date": DAY})
     assert (response.status_code, response.json()) == TAKEN
-    response = await a.send("PUT", f"{ENTRIES}/{other['id']}", {"entry_date": DAY})
-    assert (response.status_code, response.json()) == TAKEN
 
-    assert await get(a, other["id"]) == other
     await create(b)
+
+
+async def test_time(a: Session) -> None:
+    entry = await create(a, entry_time="21:40")
+    path = f"{ENTRIES}/{entry['id']}"
+    assert entry["entry_time"] == "21:40:00"
+
+    # Absent is kept, as from a page loaded before the time existed; null clears it
+    for body, expected in (({}, "21:40:00"), ({"entry_time": None}, None)):
+        response = await a.send("PUT", path, {"entry_date": DAY, **body})
+        assert (response.status_code, response.json()["entry_time"]) == (200, expected)
+
+
+async def test_entry_of_another_date_is_locked(a: Session) -> None:
+    metric = await new_metric(a)
+    past = await create(a, PAST, title="Past", metrics={metric: 1})
+    current = await create(a, title="Today")
+
+    for method, path, body in (
+        ("PUT", f"{ENTRIES}/{past['id']}", {"entry_date": PAST, "title": "New"}),
+        ("PUT", f"{ENTRIES}/{past['id']}", {"entry_date": DAY, "title": "New"}),
+        ("PUT", f"{ENTRIES}/{current['id']}", {"entry_date": "2025-01-02"}),
+        ("POST", LOG, {"entry_date": PAST, "metrics": {metric: 2}}),
+    ):
+        response = await a.send(method, path, body)
+        assert (response.status_code, response.json()) == LOCKED, path
+
+    assert await get(a, past["id"]) == past
+    assert await get(a, current["id"]) == current
+    assert (await a.send("DELETE", f"{ENTRIES}/{past['id']}")).status_code == 204
 
 
 async def unsaved(user: Session, metrics: dict[str, object], code: str) -> None:
     """The values are refused with the code on every route, and nothing else is saved."""
-    stored = await create(user, "2025-01-01", title="Stored", tags=["stored"])
+    stored = await create(user, title="Stored", tags=["stored"])
     before = (await days(user), (await user.send("GET", "/api/tags")).json())
     changed = {"title": "Changed", "tags": ["changed"], "metrics": metrics}
 
     for method, path, body in (
         ("POST", ENTRIES, {"entry_date": "2025-02-01", **changed}),
-        ("PUT", f"{ENTRIES}/{stored['id']}", {"entry_date": "2025-02-01", **changed}),
+        ("PUT", f"{ENTRIES}/{stored['id']}", {"entry_date": DAY, **changed}),
         ("POST", LOG, {"entry_date": "2025-02-01", "metrics": metrics}),
-        ("POST", LOG, {"entry_date": "2025-01-01", "metrics": metrics}),
+        ("POST", LOG, {"entry_date": DAY, "metrics": metrics}),
     ):
         # More often than the pool has connections: none is lost or left in a transaction
         for _ in range(6):
@@ -186,7 +216,7 @@ async def test_invalid_value_saves_nothing(a: Session) -> None:
     metric = await new_metric(a, "scale", min=1, max=5)
 
     await unsaved(a, {valid: 1, metric: 6}, "invalid_value")
-    await create(a, metrics={valid: 1, metric: 5})
+    await create(a, PAST, metrics={valid: 1, metric: 5})
 
 
 async def test_archived_metric_saves_nothing(a: Session) -> None:
@@ -289,6 +319,10 @@ BIG = b"1" + b"0" * 400
         b'"entry_date": "infinity"',
         b'"entry_date": null',
         b'"entry_date": NaN',
+        b'"entry_time": "24:00"',
+        b'"entry_time": "21:40:30"',
+        b'"entry_time": "21:40Z"',
+        b'"entry_time": ""',
         b'"title": "a\\u0000"',
         b'"title": "a\\ud800"',
         b'"title": "%s"' % (b"a" * 201),
@@ -466,8 +500,8 @@ def test_errors_are_declared() -> None:
         assert declared_models(operation, 422) == {"InvalidRequest", "InvalidValues"}
         assert declared_details(operation, 422) == values
     assert declared_details("create_entry", 409) == {"entry_exists", "id_taken"}
-    assert declared_details("update_entry", 409) == {"entry_exists"}
-    assert declared_models("log_entry", 409) == set()
+    assert declared_details("update_entry", 409) == {"entry_locked"}
+    assert declared_details("log_entry", 409) == {"entry_locked"}
     for operation in ("get_entry", "update_entry", "delete_entry"):
         assert declared_details(operation, 404) == {"not_found"}
     for operation in ("list_entries", "create_entry", "get_entry", "log_entry", "list_tags"):
