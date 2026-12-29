@@ -2,9 +2,9 @@ from datetime import date, datetime, time
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints
 
-from journey_api.schemas import NO_NUL, ClientId, RequestModel
+from journey_api.schemas import NO_NUL, ClientId, RequestModel, TimeOfDay
 
 Name = Annotated[
     str,
@@ -13,17 +13,6 @@ Name = Annotated[
 Note = Annotated[str, StringConstraints(max_length=1000, pattern=NO_NUL)]
 Reason = Annotated[str, StringConstraints(strip_whitespace=True, max_length=500, pattern=NO_NUL)]
 Active = Annotated[bool, Field(strict=True)]
-
-
-def _whole_minute(value: time) -> time:
-    # The column keeps minutes; an offset would not be the user's time zone
-    if value.second or value.microsecond or value.tzinfo is not None:
-        raise ValueError("a time of day in hours and minutes, without seconds or offset")
-    return value
-
-
-# The time of day of a lapse, in the user's time zone like lapse_on
-LapseTime = Annotated[time, AfterValidator(_whole_minute)]
 
 
 class TrackerIn(RequestModel):
@@ -62,7 +51,7 @@ class StatusOut(BaseModel):
 class LapseIn(RequestModel):
     id: ClientId | None = None
     lapse_on: date
-    lapse_time: LapseTime | None = None
+    lapse_time: TimeOfDay | None = None
     note: Note = ""
 
 
@@ -71,7 +60,7 @@ class LapseChanges(RequestModel):
     clears it."""
 
     lapse_on: date | None = None
-    lapse_time: LapseTime | None = None
+    lapse_time: TimeOfDay | None = None
     note: Note | None = None
 
 

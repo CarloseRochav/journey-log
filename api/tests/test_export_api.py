@@ -108,13 +108,14 @@ async def test_daily_csv(a: Session, data: Data) -> None:
     header, *rows = read_csv(contents["daily.csv"])
     keys = sorted(["precise", "signed", "zero", "old", *FIXED_NAMES])
     # Seeded metrics are there too, without values
-    assert header[:4] == ["Date", "Title", "Tags", "Note"]
-    assert set(keys) <= set(header[4:])
-    assert header[4:] == sorted(header[4:])
+    assert header[:5] == ["Date", "Time", "Title", "Tags", "Note"]
+    assert set(keys) <= set(header[5:])
+    assert header[5:] == sorted(header[5:])
     by_date = {row[0]: dict(zip(header, row, strict=True)) for row in rows}
     assert list(by_date) == [DAY.isoformat(), (DAY + timedelta(days=1)).isoformat()]
 
     full = by_date[DAY.isoformat()]
+    assert (full["Time"], by_date[(DAY + timedelta(days=1)).isoformat()]["Time"]) == ("21:40", "")
     assert full["Title"] == f"'{FORMULA_TITLE}"
     assert full["Tags"] == "a, b, tag of_a"
     assert full["Note"] == f"{TRICKY_BODY} of_a"

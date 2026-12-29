@@ -82,6 +82,7 @@ const LAPSE: LapseOut = {
 const ENTRY: EntryOut = {
   id: "00000000-0000-0000-0000-0000000000f1",
   entry_date: "2026-03-01",
+  entry_time: null,
   title: "A day",
   tags: [],
   created_at: "2026-03-01T10:00:00Z",

@@ -328,7 +328,10 @@ def test_streak_with_min_value(tenants: Tenants) -> None:
         assert streak(conn, m, 29) == (3, 3, now)
         assert streak(conn, m, 32) == (0, 0, None)
 
-        # Instead of the default of the kind, not on top of it
+
+def test_streak_min_value_replaces_the_default_of_the_kind(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        now = today(conn)
         done = metric(conn, "boolean")
         log(conn, done, {now - DAY: 0, now: 1})
         assert streak(conn, done) == (1, 1, now)

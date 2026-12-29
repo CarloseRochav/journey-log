@@ -1,8 +1,12 @@
 -- Payload: metric id -> value. A number sets, null removes, an absent metric is untouched.
--- No row for an unknown entry. JL422 unknown_metric, metric_archived, invalid_value.
-CREATE OR REPLACE FUNCTION app.entry_metrics_set(p_entry_id uuid, p_payload jsonb)
+-- Called by app.entry_create, app.entry_update and app.entry_log, as the owner: no grant, or it
+-- would go around their check of the date (spec 13). No row for an unknown entry. JL422 unknown_metric, metric_archived, invalid_value.
+DROP FUNCTION IF EXISTS app.entry_metrics_set(uuid, jsonb);
+
+CREATE FUNCTION app.entry_metrics_set(p_entry_id uuid, p_payload jsonb)
 RETURNS TABLE (
-  id uuid, entry_date date, title text, body text, tags text[], metrics jsonb,
+  id uuid, entry_date date, entry_time time, title text, body text, tags text[],
+  metrics jsonb,
   created_at timestamptz, updated_at timestamptz
 )
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER
@@ -46,5 +50,3 @@ BEGIN
   RETURN QUERY SELECT * FROM app.entry_get(p_entry_id);
 END
 $$;
-
-GRANT EXECUTE ON FUNCTION app.entry_metrics_set(uuid, jsonb) TO journey_api;

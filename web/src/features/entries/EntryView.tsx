@@ -10,8 +10,9 @@ import {
 } from "../../client/@tanstack/react-query.gen";
 import type { EntryOut, MetricOut } from "../../client/types.gen";
 import { isNotAuthenticated } from "../../lib/api";
-import { formatDate } from "../../lib/dates";
+import { useToday } from "../../lib/today";
 import { metricsOf } from "./entryForm";
+import { EntryMoment } from "./EntryMoment";
 import { MarkdownBody } from "../../components/MarkdownBody";
 
 const BUTTON =
@@ -25,6 +26,8 @@ interface EntryViewProps {
 }
 
 export function EntryView({ entry, metrics, onEdit }: EntryViewProps) {
+  // As app.entry_update, which refuses a change on any other day
+  const editable = entry.entry_date === useToday();
   const logged = metricsOf(metrics, entry).flatMap((metric) => {
     const value = entry.metrics[metric.id];
     return value === undefined ? [] : [{ metric, value }];
@@ -35,17 +38,20 @@ export function EntryView({ entry, metrics, onEdit }: EntryViewProps) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-2xl font-semibold wrap-anywhere">
-            {entry.title || formatDate(entry.entry_date)}
+            {entry.title || <EntryMoment entry={entry} />}
           </h1>
           {entry.title && (
             <p className="text-muted">
-              <time dateTime={entry.entry_date}>
-                {formatDate(entry.entry_date)}
-              </time>
+              <EntryMoment entry={entry} />
+            </p>
+          )}
+          {!editable && (
+            <p className="text-sm text-muted">
+              Entries can be edited only on their own date.
             </p>
           )}
         </div>
-        <Actions entryId={entry.id} onEdit={onEdit} />
+        <Actions entryId={entry.id} onEdit={editable ? onEdit : undefined} />
       </div>
       {entry.tags.length > 0 && (
         <ul aria-label="Tags" className="mt-3 flex flex-wrap gap-2 text-sm">
@@ -84,7 +90,8 @@ export function EntryView({ entry, metrics, onEdit }: EntryViewProps) {
 
 interface ActionsProps {
   entryId: string;
-  onEdit: () => void;
+  /** Without it, there is no Edit button */
+  onEdit: (() => void) | undefined;
 }
 
 function Actions({ entryId, onEdit }: ActionsProps) {
@@ -166,9 +173,11 @@ function Actions({ entryId, onEdit }: ActionsProps) {
         </div>
       ) : (
         <div className="flex gap-2">
-          <button type="button" onClick={onEdit} className={BUTTON}>
-            Edit
-          </button>
+          {onEdit && (
+            <button type="button" onClick={onEdit} className={BUTTON}>
+              Edit
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {

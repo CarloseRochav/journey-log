@@ -103,6 +103,10 @@ export type EntryCreate = {
      */
     entry_date: string;
     /**
+     * Entry Time
+     */
+    entry_time?: string | null;
+    /**
      * Title
      */
     title?: string;
@@ -139,13 +143,18 @@ export type EntryExists = {
 /**
  * EntryIn
  *
- * The whole entry but its values: an absent title, body or tags becomes empty.
+ * The whole entry but its values: an absent title, body or tags becomes empty. When it is
+ * changed, an absent entry_time is kept, and null clears it.
  */
 export type EntryIn = {
     /**
      * Entry Date
      */
     entry_date: string;
+    /**
+     * Entry Time
+     */
+    entry_time?: string | null;
     /**
      * Title
      */
@@ -167,6 +176,18 @@ export type EntryIn = {
 };
 
 /**
+ * EntryLocked
+ *
+ * An entry can be changed only on its own date, which itself cannot change.
+ */
+export type EntryLocked = {
+    /**
+     * Detail
+     */
+    detail: 'entry_locked';
+};
+
+/**
  * EntryOut
  */
 export type EntryOut = {
@@ -178,6 +199,10 @@ export type EntryOut = {
      * Entry Date
      */
     entry_date: string;
+    /**
+     * Entry Time
+     */
+    entry_time: string | null;
     /**
      * Title
      */
@@ -232,6 +257,10 @@ export type EntrySummary = {
      * Entry Date
      */
     entry_date: string;
+    /**
+     * Entry Time
+     */
+    entry_time: string | null;
     /**
      * Title
      */
@@ -2390,6 +2419,10 @@ export type LogEntryErrors = {
      */
     401: NotAuthenticated;
     /**
+     * Conflict
+     */
+    409: EntryLocked;
+    /**
      * Response 422 Log Entry
      *
      * Unprocessable Content
@@ -2508,7 +2541,7 @@ export type UpdateEntryErrors = {
     /**
      * Conflict
      */
-    409: EntryExists;
+    409: EntryLocked;
     /**
      * Response 422 Update Entry
      *

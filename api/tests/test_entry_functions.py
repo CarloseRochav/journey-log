@@ -1,5 +1,6 @@
-from collections.abc import Iterator, Mapping
-from datetime import date, timedelta
+from collections.abc import Generator, Iterator, Mapping
+from contextlib import contextmanager
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from uuid import UUID, uuid4
 
@@ -12,10 +13,11 @@ from psycopg.types.json import Jsonb
 from client_ids import UNUSABLE_IN_SQL
 from concurrency import race
 from conftest import Tenant, Tenants, TestDatabase, create_user, raises_code
-from database import rebuild_database, upgrade, upgrade_to_head
+from database import TEST_DATABASE, rebuild_database, upgrade, upgrade_to_head
 from metrics import archive, define, on, query, set_user, update
 
-DAY = date(2026, 3, 1)
+# An entry can be changed only on its own date: today, in the time zone of the server
+DAY = datetime.now(UTC).date()
 TABLES = ["entries", "tags", "entry_tags", "entry_metrics"]
 
 
@@ -44,8 +46,11 @@ def delete(conn: psycopg.Connection, entry: UUID) -> bool:
 def set_values(
     conn: psycopg.Connection, entry: UUID, values: Mapping[UUID, object]
 ) -> list[DictRow]:
-    payload = {str(metric): value for metric, value in values.items()}
-    return query(conn, b"SELECT * FROM app.entry_metrics_set(%s, %s)", entry, Jsonb(payload))
+    """Through app.entry_update, with the stored text: the API has no call for the values alone."""
+    stored: DictRow = next(iter(get(conn, entry)), {"entry_date": DAY})
+    texts = {key: stored[key] for key in ("title", "body", "tags") if key in stored}
+    metrics = {str(metric): value for metric, value in values.items()}
+    return replace(conn, entry, stored["entry_date"], **texts, metrics=metrics)
 
 
 def log(conn: psycopg.Connection, values: Mapping[UUID, object], day: date = DAY) -> DictRow:
@@ -99,6 +104,7 @@ def test_create_returns_the_entry(tenants: Tenants) -> None:
         assert {**entry, "id": None, "created_at": None, "updated_at": None} == {
             "id": None,
             "entry_date": DAY,
+            "entry_time": None,
             "title": "Day",
             "body": "One\n\nTwo",
             "tags": ["health", "work"],
@@ -128,16 +134,6 @@ def test_second_entry_on_a_date_is_refused(tenants: Tenants) -> None:
         assert len(listed(conn)) == 1
 
 
-def test_entry_cannot_move_to_a_taken_date(tenants: Tenants) -> None:
-    with tenants.as_user(tenants.a) as conn:
-        create(conn)
-        entry = create(conn, DAY + timedelta(1), title="Second", tags=["work"])
-        with raises_code("JL409", "entry_exists"), conn.transaction():
-            replace(conn, entry["id"], DAY)
-
-        assert get(conn, entry["id"]) == [entry]
-
-
 def test_date_is_free_for_another_user(tenants: Tenants) -> None:
     for tenant in (tenants.a, tenants.b):
         with tenants.as_user(tenant) as conn:
@@ -160,21 +156,18 @@ def test_update_replaces_all_but_values(tenants: Tenants) -> None:
         conn.commit()
         set_user(conn, tenants.a.id)
 
-        (moved,) = replace(
-            conn, entry["id"], DAY + timedelta(1), title="New", body="New", tags=["kept", "new"]
-        )
+        (changed,) = replace(conn, entry["id"], title="New", body="New", tags=["kept", "new"])
 
-        assert moved == {
+        assert changed == {
             **entry,
-            "entry_date": DAY + timedelta(1),
             "title": "New",
             "body": "New",
             "tags": ["kept", "new"],
             "metrics": {str(metric): 1.5},
-            "updated_at": moved["updated_at"],
+            "updated_at": changed["updated_at"],
         }
-        assert moved["updated_at"] > entry["updated_at"]
-        assert get(conn, entry["id"]) == [moved]
+        assert changed["updated_at"] > entry["updated_at"]
+        assert get(conn, entry["id"]) == [changed]
 
         (emptied,) = replace(conn, entry["id"])
         assert (emptied["title"], emptied["body"], emptied["tags"]) == ("", "", [])
@@ -208,10 +201,8 @@ def test_delete_takes_links_and_values_only(
     with tenants.as_user(tenants.a) as conn:
         metric = new_metric(conn)
         entry = create(conn, tags=["shared", "lonely"])
-        other = create(conn, DAY + timedelta(1), tags=["shared"])
+        other = create(conn, DAY + timedelta(1), tags=["shared"], metrics={str(metric): 2})
         set_values(conn, entry["id"], {metric: 1})
-        set_values(conn, other["id"], {metric: 2})
-        (other,) = get(conn, other["id"])
 
         assert delete(conn, entry["id"]) is True
         assert delete(conn, entry["id"]) is False
@@ -245,6 +236,162 @@ def test_everything_goes_with_its_user(
         count = on(table, "SELECT count(*) AS n FROM app.__table__ WHERE user_id = %s")
         assert query(superuser, count, gone.id) == [{"n": 0}]
         assert query(superuser, count, tenants.a.id) == [{"n": 1}]
+
+
+# --- Time and the date of an entry (spec 13) ---
+
+
+@contextmanager
+def in_zone(tenants: Tenants, zone: str) -> Generator[psycopg.Connection]:
+    """As the API does it for a user of this time zone."""
+    with tenants.as_user(tenants.a) as conn:
+        conn.execute("SELECT set_config('TimeZone', %s, true)", (zone,))
+        yield conn
+
+
+def today(conn: psycopg.Connection) -> date:
+    (row,) = query(conn, b"SELECT current_date AS today")
+    return row["today"]
+
+
+def test_time_is_kept_unless_given(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        entry = create(conn, entry_time="21:40", title="Day")
+        assert entry["entry_time"] == time(21, 40)
+
+        (kept,) = replace(conn, entry["id"])
+        assert kept["entry_time"] == time(21, 40)
+        (changed,) = replace(conn, entry["id"], entry_time="08:05")
+        assert changed["entry_time"] == time(8, 5)
+        (cleared,) = replace(conn, entry["id"], entry_time=None)
+        assert cleared["entry_time"] is None
+
+
+def test_log_gives_the_time_only_to_a_new_entry_of_today(tenants: Tenants) -> None:
+    with in_zone(tenants, "Asia/Kathmandu") as conn:
+        (now,) = query(conn, b"SELECT date_trunc('minute', localtimestamp)::time AS time")
+        entry = log(conn, {}, today(conn))
+        assert entry["entry_time"] == now["time"]
+        assert log(conn, {}, today(conn) - timedelta(1))["entry_time"] is None
+        replace(conn, entry["id"], today(conn), entry_time="00:01")
+        assert log(conn, {}, today(conn))["entry_time"] == time(0, 1)
+
+
+@pytest.mark.parametrize("offset", [-1, 1])
+def test_entry_of_another_date_is_locked(tenants: Tenants, offset: int) -> None:
+    day = DAY + timedelta(offset)
+    with tenants.as_user(tenants.a) as conn:
+        metric = new_metric(conn)
+        entry = create(conn, day, title="Day", tags=["kept"], metrics={str(metric): 1})
+
+        # Also when the change moves it to today
+        for target in (day, DAY):
+            with raises_code("JL409", "entry_locked"), conn.transaction():
+                replace(conn, entry["id"], target, title="New")
+        for values_ in ({metric: 2}, {}):
+            with raises_code("JL409", "entry_locked"), conn.transaction():
+                log(conn, values_, day)
+
+        assert get(conn, entry["id"]) == [entry]
+        assert len(listed(conn)) == 1
+        assert delete(conn, entry["id"]) is True
+
+
+def test_replay_of_a_create_is_not_locked(tenants: Tenants) -> None:
+    """A retry that arrives after midnight gets the stored entry, unchanged."""
+    client_id = str(uuid4())
+    with tenants.as_user(tenants.a) as conn:
+        entry = create(conn, DAY - timedelta(1), id=client_id, title="First")
+        assert create(conn, DAY - timedelta(1), id=client_id, title="Second") == entry
+
+
+def test_date_cannot_change(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        entry = create(conn, title="Day")
+        for payload in ({"entry_date": (DAY + timedelta(1)).isoformat()}, {"entry_date": None}, {}):
+            with raises_code("JL409", "entry_locked"), conn.transaction():
+                query(
+                    conn,
+                    b"SELECT * FROM app.entry_update(%s, %s)",
+                    entry["id"],
+                    Jsonb({**payload, "title": "Moved"}),
+                )
+        assert get(conn, entry["id"]) == [entry]
+
+
+# 26 hours apart: their dates always differ. The day of the first is still to come in the second,
+# then over in it
+@pytest.mark.parametrize(
+    ("here", "there"), [("Etc/GMT-14", "Etc/GMT+12"), ("Etc/GMT+12", "Etc/GMT-14")]
+)
+def test_lock_follows_the_time_zone(tenants: Tenants, here: str, there: str) -> None:
+    with in_zone(tenants, here) as conn:
+        entry = create(conn, today(conn))
+        day = entry["entry_date"]
+        assert len(replace(conn, entry["id"], day, title="Here")) == 1
+        log(conn, {}, day)
+    with in_zone(tenants, there) as conn:
+        assert today(conn) != day
+        with raises_code("JL409", "entry_locked"), conn.transaction():
+            replace(conn, entry["id"], day, title="There")
+        with raises_code("JL409", "entry_locked"), conn.transaction():
+            log(conn, {}, day)
+
+
+def test_wrong_value_in_a_change_saves_nothing(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        metric = new_metric(conn, "scale", min=1, max=5)
+        entry = create(conn, title="Old", tags=["old"], metrics={str(metric): 1})
+        with raises_code("JL422", "invalid_value"), conn.transaction():
+            replace(conn, entry["id"], title="New", tags=["new"], metrics={str(metric): 6})
+
+        assert get(conn, entry["id"]) == [entry]
+
+
+def test_api_cannot_set_values_alone(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        entry = create(conn)["id"]
+        with pytest.raises(InsufficientPrivilege):
+            query(conn, b"SELECT * FROM app.entry_metrics_set(%s, '{}')", entry)
+
+
+@pytest.fixture
+def database_at_0020(migrated_db: TestDatabase) -> Iterator[TestDatabase]:
+    """Rebuilt from zero up to 0020. The other tests get a complete database back."""
+    rebuild_database(migrated_db.superuser_url)
+    upgrade(migrated_db.owner_url, "0020")
+    yield migrated_db
+    rebuild_database(migrated_db.superuser_url)
+    upgrade_to_head(migrated_db.owner_url)
+
+
+def test_migration_gives_the_time_of_creation(database_at_0020: TestDatabase) -> None:
+    db = database_at_0020
+    # 23:30:45 on Feb 28 in UTC: 05:15:45 on Mar 1 in Kathmandu, 18:30:45 on Feb 28 in Lima
+    created = datetime(2026, 2, 28, 23, 30, 45, tzinfo=UTC)
+    february, march = date(2026, 2, 28), date(2026, 3, 1)
+    with psycopg.connect(db.owner_url, autocommit=True) as owner:
+        kathmandu = create_user(owner, "a@example.com", timezone="Asia/Kathmandu")
+        lima = create_user(owner, "b@example.com", timezone="America/Lima")
+    with psycopg.connect(db.superuser_url, dbname=TEST_DATABASE) as superuser:
+        for tenant in (kathmandu, lima):
+            for day in (february, march):
+                superuser.execute(
+                    "INSERT INTO app.entries (user_id, entry_date, created_at) VALUES (%s, %s, %s)",
+                    (tenant.id, day, created),
+                )
+
+    upgrade_to_head(db.owner_url)
+
+    tenants = Tenants(kathmandu, lima, db.api_url)
+    for tenant, expected in (
+        (kathmandu, {march: time(5, 15), february: None}),
+        (lima, {march: None, february: time(18, 30)}),
+    ):
+        with tenants.as_user(tenant) as conn:
+            assert {row["entry_date"]: row["entry_time"] for row in listed(conn)} == expected
+        with tenants.as_user(tenant) as conn, pytest.raises(InsufficientPrivilege):
+            query(conn, b"SELECT * FROM app.entry_metrics_set(%s, '{}')", uuid4())
 
 
 # --- Client ids ---
@@ -446,12 +593,11 @@ def test_one_wrong_value_saves_none(tenants: Tenants) -> None:
 def test_archived_metric_keeps_stored_values(tenants: Tenants) -> None:
     with tenants.as_user(tenants.a) as conn:
         metric = new_metric(conn, "integer", min=0, max=5)
-        entry, other = create(conn)["id"], create(conn, DAY + timedelta(1))["id"]
-        set_values(conn, entry, {metric: 1})
+        entry = create(conn, metrics={str(metric): 1})["id"]
         archive(conn, metric, True)
 
         with raises_code("JL422", "metric_archived"), conn.transaction():
-            set_values(conn, other, {metric: 1})
+            create(conn, DAY + timedelta(1), metrics={str(metric): 1})
         with raises_code("JL422", "metric_archived"), conn.transaction():
             log(conn, {metric: 1}, DAY + timedelta(2))
 
@@ -675,7 +821,7 @@ def test_list_has_tags_but_no_body_or_values(tenants: Tenants) -> None:
     with tenants.as_user(tenants.a) as conn:
         entry = create(conn, title="Day", body="Text", tags=["b", "a"])
         bare = create(conn, DAY - timedelta(1))
-        columns = ("id", "entry_date", "title", "tags", "created_at", "updated_at")
+        columns = ("id", "entry_date", "entry_time", "title", "tags", "created_at", "updated_at")
 
         assert listed(conn) == [
             {column: row[column] for column in columns} for row in (entry, bare)
@@ -782,7 +928,7 @@ def test_metric_of_another_user_is_unknown(tenants: Tenants, day_of_a: DictRow) 
                 with raises_code("JL422", "unknown_metric"), conn.transaction():
                     log(conn, {metric: value}, DAY + timedelta(1))
         with raises_code("JL422", "unknown_metric"), conn.transaction():
-            query(conn, b"SELECT * FROM app.entry_metrics_set(%s, %s)", entry, Jsonb({"mood": 1}))
+            replace(conn, entry, metrics={"mood": 1})
 
         assert values(conn, entry) == {}
         assert len(listed(conn)) == 1

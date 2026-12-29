@@ -1,10 +1,10 @@
-from datetime import date, datetime
+from datetime import date, datetime, time
 from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field, StringConstraints
 
-from journey_api.schemas import NO_NUL, ClientId, Number, RequestModel
+from journey_api.schemas import NO_NUL, ClientId, Number, RequestModel, TimeOfDay
 
 Title = Annotated[str, StringConstraints(max_length=200, pattern=NO_NUL)]
 Body = Annotated[str, StringConstraints(max_length=100_000, pattern=NO_NUL)]
@@ -15,9 +15,11 @@ Values = Annotated[dict[UUID, Number | None], Field(max_length=200)]
 
 
 class EntryIn(RequestModel):
-    """The whole entry but its values: an absent title, body or tags becomes empty."""
+    """The whole entry but its values: an absent title, body or tags becomes empty. When it is
+    changed, an absent entry_time is kept, and null clears it."""
 
     entry_date: date
+    entry_time: TimeOfDay | None = None
     title: Title = ""
     body: Body = ""
     tags: Tags = Field(default_factory=list[str])
@@ -36,6 +38,8 @@ class LogIn(RequestModel):
 class EntrySummary(BaseModel):
     id: UUID
     entry_date: date
+    # Null is unknown
+    entry_time: time | None
     title: str
     tags: list[str]
     created_at: datetime
@@ -55,6 +59,12 @@ class EntryPage(BaseModel):
 
 class EntryExists(BaseModel):
     detail: Literal["entry_exists"]
+
+
+class EntryLocked(BaseModel):
+    """An entry can be changed only on its own date, which itself cannot change."""
+
+    detail: Literal["entry_locked"]
 
 
 class InvalidValues(BaseModel):

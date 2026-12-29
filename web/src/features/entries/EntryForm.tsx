@@ -21,10 +21,13 @@ import type {
 } from "../../client/types.gen";
 import { DraftNotice } from "../../components/DraftNotice";
 import { TextAreaField, TextField } from "../../components/formFields";
-import { useDraft, useWriteDraft } from "../../lib/drafts";
+import { formatDate } from "../../lib/dates";
+import { sameValues, useDraft, useWriteDraft } from "../../lib/drafts";
+import { useNowTime, useToday } from "../../lib/today";
 import {
   checkBody,
   checkDate,
+  checkTime,
   checkTitle,
   checkValue,
   metricsOf,
@@ -53,13 +56,17 @@ export function EntryForm({
   onSaved,
   onCancel,
 }: EntryFormProps) {
+  const today = useToday();
+  const now = useNowTime();
   // As it was when the form opened: a refetch must not change what counts as edited
   const [initial] = useState(() =>
     typeof source === "string" ? undefined : source,
   );
   const [defaultValues] = useState(() =>
-    typeof source === "string" ? newEntry(source) : valuesOf(source),
+    typeof source === "string" ? newEntry(source, now()) : valuesOf(source),
   );
+  // The time that the form filled in itself
+  const clockTime = useRef(defaultValues.entry_time);
   const metrics = metricsOf(allMetrics, initial);
   const tags = useQuery(listTagsOptions());
 
@@ -117,6 +124,9 @@ export function EntryForm({
   });
   const draft = useDraft("entry", initial ? initial.id : "new", defaultValues, {
     clientId: !initial,
+    // The time of a new entry is the clock's until it is typed: alone, it is no text to keep
+    same: (a, b) =>
+      sameValues(a, initial ? b : { ...b, entry_time: a.entry_time }),
   });
   const values = useSelector(form.store, (state) => state.values);
   useWriteDraft(draft, values);
@@ -150,34 +160,65 @@ export function EntryForm({
       >
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="flex min-w-0 flex-col gap-1">
-            <form.Field
-              name="entry_date"
-              validators={{ onSubmit: ({ value }) => checkDate(value) }}
-            >
-              {(field) => {
-                const taken =
-                  problem?.place === "date" &&
-                  field.state.value === refusedDate;
-                return (
-                  <>
-                    <TextField
-                      field={field}
-                      label="Date"
-                      type="date"
-                      error={taken ? problem.message : undefined}
-                      required
-                    />
-                    {taken && <EntryLink date={refusedDate} />}
-                  </>
-                );
-              }}
-            </form.Field>
+            {initial ? (
+              <>
+                <span>Date</span>
+                <time dateTime={initial.entry_date} className="py-2">
+                  {formatDate(initial.entry_date)}
+                </time>
+              </>
+            ) : (
+              <form.Field
+                name="entry_date"
+                validators={{ onSubmit: ({ value }) => checkDate(value) }}
+                listeners={{
+                  // Now is the time of an entry of today only
+                  onChange: ({ value }) => {
+                    // A typed time stays
+                    if (form.getFieldValue("entry_time") !== clockTime.current)
+                      return;
+                    clockTime.current = value === today ? now() : "";
+                    form.setFieldValue("entry_time", clockTime.current);
+                  },
+                }}
+              >
+                {(field) => {
+                  const taken =
+                    problem?.place === "date" &&
+                    field.state.value === refusedDate;
+                  return (
+                    <>
+                      <TextField
+                        field={field}
+                        label="Date"
+                        type="date"
+                        error={taken ? problem.message : undefined}
+                        required
+                      />
+                      {taken && <EntryLink date={refusedDate} />}
+                    </>
+                  );
+                }}
+              </form.Field>
+            )}
           </div>
+          <form.Field
+            name="entry_time"
+            validators={{ onSubmit: ({ value }) => checkTime(value) }}
+          >
+            {(field) => (
+              <TextField field={field} label="Time (optional)" type="time" />
+            )}
+          </form.Field>
           <form.Field
             name="title"
             validators={{ onSubmit: ({ value }) => checkTitle(value) }}
           >
-            {(field) => <TextField field={field} label="Title (optional)" />}
+            {(field) => (
+              <div className="sm:col-span-2">
+                <TextField field={field} label="Title (optional)" />
+              </div>
+            )}
           </form.Field>
         </div>
         <form.Field

@@ -50,14 +50,14 @@ async def create(conn: AsyncConnection, entry: EntryCreate) -> EntryOut:
 
 
 async def update(conn: AsyncConnection, entry_id: UUID, entry: EntryIn) -> EntryOut | None:
-    updated = await fetch_optional(
-        conn,
-        EntryOut,
-        "SELECT * FROM app.entry_update(%s, %s)",
-        entry_id,
-        _without_values(entry),
+    # Values too: a call of their own would go around the check of the date (spec 13)
+    changes = entry.model_dump(mode="json")
+    if "entry_time" not in entry.model_fields_set:
+        # Not null, which clears it: a client from before entry_time keeps the stored one
+        del changes["entry_time"]
+    return await fetch_optional(
+        conn, EntryOut, "SELECT * FROM app.entry_update(%s, %s)", entry_id, Jsonb(changes)
     )
-    return None if updated is None else await _set_values(conn, updated, entry)
 
 
 async def delete(conn: AsyncConnection, entry_id: UUID) -> bool:
@@ -73,16 +73,3 @@ async def log(conn: AsyncConnection, body: LogIn) -> EntryOut:
 async def tags(conn: AsyncConnection) -> list[str]:
     cursor = await conn.execute("SELECT name FROM app.tags_list()")
     return [name for (name,) in await cursor.fetchall()]
-
-
-def _without_values(entry: EntryIn) -> Jsonb:
-    return Jsonb(entry.model_dump(mode="json", exclude={"metrics"}))
-
-
-async def _set_values(conn: AsyncConnection, saved: EntryOut, entry: EntryIn) -> EntryOut:
-    if not entry.metrics:
-        return saved
-    payload = Jsonb(entry.model_dump(mode="json")["metrics"])
-    return await fetch_one(
-        conn, EntryOut, "SELECT * FROM app.entry_metrics_set(%s, %s)", saved.id, payload
-    )

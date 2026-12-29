@@ -16,7 +16,7 @@ type Row = dict[str, JsonValue]
 FORMULA_STARTS = ("=", "+", "-", "@", "\t", "\r")
 
 # Capitalized: a metric key is always lowercase, so no key can be the same
-DAILY_HEADERS = ["Date", "Title", "Tags", "Note"]
+DAILY_HEADERS = ["Date", "Time", "Title", "Tags", "Note"]
 
 
 def parse(document: str) -> dict[str, JsonValue]:
@@ -59,12 +59,17 @@ def table_csv(rows: Sequence[Row]) -> bytes:
     return to_csv(header, ([row.get(name) for name in header] for row in rows))
 
 
+def time_cell(value: JsonValue) -> JsonValue:
+    """HH:MM of a time as Postgres writes it, HH:MM:SS."""
+    return value[:5] if isinstance(value, str) else None
+
+
 def rows_of(document: Mapping[str, JsonValue], table: str) -> list[Row]:
     return cast(list[Row], document.get(table) or [])
 
 
 def daily_csv(document: Mapping[str, JsonValue]) -> bytes:
-    """One row per entry: date, title, tags, note (the body), then a column per metric key."""
+    """One row per entry: date, time, title, tags, note (the body), then a column per metric key."""
     metrics = sorted(rows_of(document, "metric_definitions"), key=lambda m: str(m["key"]))
     key_of = {str(m["id"]): str(m["key"]) for m in metrics}
     tag_of = {str(t["id"]): str(t["name"]) for t in rows_of(document, "tags")}
@@ -82,6 +87,7 @@ def daily_csv(document: Mapping[str, JsonValue]) -> bytes:
     rows = (
         [
             entry["entry_date"],
+            time_cell(entry["entry_time"]),
             entry["title"],
             ", ".join(sorted(tags.get(str(entry["id"]), []))),
             entry["body"],

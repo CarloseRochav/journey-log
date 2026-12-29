@@ -6,7 +6,7 @@ import {
 import { Link } from "@tanstack/react-router";
 
 import type { EntrySummary } from "../../client/types.gen";
-import { formatDate } from "../../lib/dates";
+import { EntryMoment } from "./EntryMoment";
 
 // No sorting: it would sort only the pages that are loaded
 const features = tableFeatures({});
@@ -14,13 +14,13 @@ const helper = createColumnHelper<typeof features, EntrySummary>();
 const columns = helper.columns([
   helper.accessor("entry_date", {
     header: "Date",
-    cell: ({ row, getValue }) => (
+    cell: ({ row }) => (
       <Link
         to="/entries/$entryId"
         params={{ entryId: row.original.id }}
         className="underline sm:whitespace-nowrap"
       >
-        <time dateTime={getValue()}>{formatDate(getValue())}</time>
+        <EntryMoment entry={row.original} />
       </Link>
     ),
   }),

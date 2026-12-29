@@ -83,6 +83,12 @@ export function formatDate(date: string): string {
   return dateFormat.format(new Date(`${date}T00:00:00Z`));
 }
 
+/** A day, with its time when known. */
+export function formatMoment(date: string, time: string | null): string {
+  const day = formatDate(date);
+  return time ? `${day}, ${formatTime(time)}` : day;
+}
+
 const DAY_MS = 86_400_000;
 
 /** A date some days later, or earlier. Undefined outside the years 1 to 9999. */

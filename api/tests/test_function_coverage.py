@@ -8,7 +8,7 @@ import re
 import secrets
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import cast
 from uuid import UUID
@@ -25,7 +25,8 @@ from conftest import Tenant, Tenants, TestDatabase, new_session, sha256
 from metrics import WATER, query, set_user
 
 DAY_A = date(2026, 3, 1)
-DAY_B = date(2026, 5, 1)
+# Today: an entry can be changed only on its own date
+DAY_B = datetime.now(UTC).date()
 
 
 @dataclass(frozen=True)
@@ -167,7 +168,11 @@ CASES: dict[str, list[Case]] = {
     ],
     "app.entry_update(uuid,jsonb)": [
         case(NO_ROW, lambda w: [w.a.entry, new_entry(DAY_A, title="Taken")]),
-        case(OWN, lambda w: [w.b.entry, new_entry(DAY_A, tags=[w.a.name])]),
+        case(OWN, lambda w: [w.b.entry, new_entry(DAY_B, tags=[w.a.name])]),
+        case(
+            UNKNOWN_METRIC,
+            lambda w: [w.b.entry, new_entry(DAY_B, metrics={str(w.a.metric): 1})],
+        ),
     ],
     "app.export_user_data()": [case(OWN, lambda w: [])],
     "app.kpi_create(jsonb)": [
@@ -387,8 +392,8 @@ def fill(tenants: Tenants, user: Tenant, day: date, name: str, key: str) -> Rows
         metric = new("metric_define", Jsonb(definition))
         day_text = day.isoformat()
         texts = {"title": f"Title {name}", "body": f"Body {name}", "tags": [name]}
-        entry = new("entry_create", Jsonb({"entry_date": day_text, **texts}))
-        new("entry_metrics_set", entry, Jsonb({str(metric): 5}))
+        entry_payload = {"entry_date": day_text, **texts, "metrics": {str(metric): 5}}
+        entry = new("entry_create", Jsonb(entry_payload))
         kpi = new("kpi_create", Jsonb({**new_kpi(metric), "name": f"KPI {name}"}))
         tracker = new("tracker_create", Jsonb({"name": name, "started_on": day_text}))
         lapse = {"lapse_on": day_text, "note": f"Note {name}"}
