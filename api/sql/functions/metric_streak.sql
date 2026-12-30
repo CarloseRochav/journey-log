@@ -1,4 +1,5 @@
--- Runs of consecutive days that qualify: by p_min_value, or if null by the kind of the metric.
+-- Runs of consecutive days that qualify. A value qualifies by p_min_value, or if null by the kind
+-- of the metric; a day does when any of its values does, and counts once.
 -- The current run ends today or yesterday, so it is not 0 before today is logged. Days to come
 -- do not count. current_date is in the time zone of the user, which the API sets.
 -- No row for an unknown metric.
@@ -13,7 +14,7 @@ AS $$
     WHERE m.id = p_metric_id
   ),
   qualifying AS (
-    SELECT e.entry_date AS day
+    SELECT DISTINCT e.entry_date AS day
     FROM metric
     JOIN app.entry_metrics em ON em.user_id = metric.user_id AND em.metric_id = metric.id
     JOIN app.entries e ON e.user_id = em.user_id AND e.id = em.entry_id

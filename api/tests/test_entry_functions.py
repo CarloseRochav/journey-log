@@ -65,18 +65,24 @@ def listed(
     start: date | None = None,
     end: date | None = None,
     tag: str | None = None,
-    cursor: date | None = None,
+    cursor: DictRow | None = None,
     limit: int | None = None,
 ) -> list[DictRow]:
+    """The cursor is the last row of the page before."""
+    keys = ("entry_date", "entry_time", "id")
     return query(
         conn,
         b"SELECT * FROM app.entries_list(%s, %s, %s, %s, %s)",
         start,
         end,
         tag,
-        cursor,
+        cursor and Jsonb({key: cursor[key] and str(cursor[key]) for key in keys}),
         limit,
     )
+
+
+def day_log(conn: psycopg.Connection, day: date = DAY) -> list[DictRow]:
+    return query(conn, b"SELECT * FROM app.entry_log_get(%s)", day)
 
 
 def tags(conn: psycopg.Connection) -> list[str]:
@@ -124,21 +130,18 @@ def test_title_body_and_tags_are_optional(tenants: Tenants, payload: dict[str, N
     assert (entry["title"], entry["body"], entry["tags"]) == ("", "", [])
 
 
-def test_second_entry_on_a_date_is_refused(tenants: Tenants) -> None:
+def test_a_date_can_have_several_entries(tenants: Tenants) -> None:
     with tenants.as_user(tenants.a) as conn:
-        entry = create(conn, title="First")
-        with raises_code("JL409", "entry_exists"), conn.transaction():
-            create(conn, title="Second")
+        metric = new_metric(conn)
+        first = create(conn, title="First", entry_time="08:05", metrics={str(metric): 1})
+        # Also at the same time
+        second = create(conn, title="Second", entry_time="08:05", metrics={str(metric): 2})
 
-        assert get(conn, entry["id"]) == [entry]
-        assert len(listed(conn)) == 1
-
-
-def test_date_is_free_for_another_user(tenants: Tenants) -> None:
-    for tenant in (tenants.a, tenants.b):
-        with tenants.as_user(tenant) as conn:
-            create(conn)
-            assert len(listed(conn)) == 1
+        assert get(conn, first["id"]) == [first]
+        assert get(conn, second["id"]) == [second]
+        assert len(listed(conn)) == 2
+        assert delete(conn, first["id"]) is True
+        assert get(conn, second["id"]) == [second]
 
 
 def test_infinite_date_is_rejected(tenants: Tenants) -> None:
@@ -283,6 +286,7 @@ def test_entry_of_another_date_is_locked(tenants: Tenants, offset: int) -> None:
     with tenants.as_user(tenants.a) as conn:
         metric = new_metric(conn)
         entry = create(conn, day, title="Day", tags=["kept"], metrics={str(metric): 1})
+        logged = log(conn, {metric: 1}, day)
 
         # Also when the change moves it to today
         for target in (day, DAY):
@@ -293,8 +297,10 @@ def test_entry_of_another_date_is_locked(tenants: Tenants, offset: int) -> None:
                 log(conn, values_, day)
 
         assert get(conn, entry["id"]) == [entry]
-        assert len(listed(conn)) == 1
+        assert day_log(conn, day) == [logged]
+        assert len(listed(conn)) == 2
         assert delete(conn, entry["id"]) is True
+        assert delete(conn, logged["id"]) is True
 
 
 def test_replay_of_a_create_is_not_locked(tenants: Tenants) -> None:
@@ -326,7 +332,7 @@ def test_date_cannot_change(tenants: Tenants) -> None:
 )
 def test_lock_follows_the_time_zone(tenants: Tenants, here: str, there: str) -> None:
     with in_zone(tenants, here) as conn:
-        entry = create(conn, today(conn))
+        entry = log(conn, {}, today(conn))
         day = entry["entry_date"]
         assert len(replace(conn, entry["id"], day, title="Here")) == 1
         log(conn, {}, day)
@@ -389,7 +395,12 @@ def test_migration_gives_the_time_of_creation(database_at_0020: TestDatabase) ->
         (lima, {march: None, february: time(18, 30)}),
     ):
         with tenants.as_user(tenant) as conn:
-            assert {row["entry_date"]: row["entry_time"] for row in listed(conn)} == expected
+            stored = listed(conn)
+            assert {row["entry_date"]: row["entry_time"] for row in stored} == expected
+            # The one entry that a date had is quick log's (migration 0022); a new one is not
+            for row in stored:
+                create(conn, row["entry_date"])
+                assert [found["id"] for found in day_log(conn, row["entry_date"])] == [row["id"]]
         with tenants.as_user(tenant) as conn, pytest.raises(InsufficientPrivilege):
             query(conn, b"SELECT * FROM app.entry_metrics_set(%s, '{}')", uuid4())
 
@@ -593,7 +604,7 @@ def test_one_wrong_value_saves_none(tenants: Tenants) -> None:
 def test_archived_metric_keeps_stored_values(tenants: Tenants) -> None:
     with tenants.as_user(tenants.a) as conn:
         metric = new_metric(conn, "integer", min=0, max=5)
-        entry = create(conn, metrics={str(metric): 1})["id"]
+        entry = log(conn, {metric: 1})["id"]
         archive(conn, metric, True)
 
         with raises_code("JL422", "metric_archived"), conn.transaction():
@@ -647,6 +658,33 @@ def test_log_twice_keeps_text_tags_and_other_values(tenants: Tenants) -> None:
             "metrics": {str(one): 10, str(two): 2},
         }
         assert len(listed(conn)) == 1
+
+
+def test_log_leaves_entries_written_by_hand(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        metric = new_metric(conn)
+        written = create(conn, title="By hand", metrics={str(metric): 1})
+        assert day_log(conn) == []
+
+        logged = log(conn, {metric: 2})
+        later = create(conn, title="Later")
+
+        assert day_log(conn) == [logged]
+        assert log(conn, {metric: 3})["id"] == logged["id"]
+        assert values(conn, logged["id"]) == {metric: 3}
+        assert get(conn, written["id"]) == [written]
+        assert get(conn, later["id"]) == [later]
+        assert len(listed(conn)) == 3
+
+
+def test_log_after_its_entry_is_deleted_makes_another(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        written = create(conn)
+        first = log(conn, {})
+        delete(conn, first["id"])
+        assert day_log(conn) == []
+
+        assert log(conn, {})["id"] not in (first["id"], written["id"])
 
 
 # --- Ranges and stored values ---
@@ -802,6 +840,27 @@ def test_log_waits_for_the_entry(tenants: Tenants, superuser: psycopg.Connection
         assert values(conn, entry["id"]) == {one: 1, two: 2}
 
 
+def check(passed: bool) -> None:
+    assert passed
+
+
+def test_replay_waits_for_the_first_attempt(
+    tenants: Tenants, superuser: psycopg.Connection
+) -> None:
+    client_id = str(uuid4())
+
+    race(
+        superuser,
+        tenants,
+        lambda conn: create(conn, id=client_id, title="First"),
+        # The answer is the stored entry
+        lambda conn: check(create(conn, id=client_id, title="Second")["title"] == "First"),
+    ).result()
+
+    with tenants.as_user(tenants.a) as conn:
+        assert [row["title"] for row in listed(conn)] == ["First"]
+
+
 def test_new_tag_is_shared(tenants: Tenants, superuser: psycopg.Connection) -> None:
     race(
         superuser,
@@ -871,15 +930,45 @@ def test_paging_returns_each_once(
     first = None if start is None else DAY + timedelta(start * 3)
     last = None if end is None else DAY + timedelta(end * 3)
     found: list[str] = []
-    cursor: date | None = None
+    cursor: DictRow | None = None
     with ten_days.as_user(ten_days.a) as conn:
         while page := listed(conn, first, last, tag, cursor, limit):
             assert len(page) <= limit
             assert len(found) < 10, "a page repeats"
             found += [row["title"] for row in page]
-            cursor = page[-1]["entry_date"]
+            cursor = page[-1]
 
     assert found == list(expected)
+
+
+@pytest.mark.parametrize("limit", [1, 2, 3, 100])
+@pytest.mark.parametrize("tag", [None, "kept"])
+def test_paging_inside_a_date(tenants: Tenants, limit: int, tag: str | None) -> None:
+    """Newest first by time; equal times by id; without a time, last, as 00:00."""
+    times = ["08:05", None, "21:40", "08:05", "00:00", None, "00:01"]
+    with tenants.as_user(tenants.a) as conn:
+        rows: list[DictRow] = []
+        for day in (DAY - timedelta(1), DAY, DAY + timedelta(1), DAY + timedelta(2)):
+            for moment in times:
+                rows.append(create(conn, day, entry_time=moment, tags=["kept"]))
+                create(conn, day, entry_time=moment, tags=["other"])
+        if tag is None:
+            rows = listed(conn)
+            assert len(rows) == 8 * len(times)
+        expected = sorted(
+            (row for row in rows if DAY <= row["entry_date"] <= DAY + timedelta(1)),
+            key=lambda row: (row["entry_date"], row["entry_time"] or time(0), row["id"]),
+            reverse=True,
+        )
+
+        found: list[UUID] = []
+        cursor: DictRow | None = None
+        while page := listed(conn, DAY, DAY + timedelta(1), tag, cursor, limit):
+            assert len(found) < len(expected), "a page repeats"
+            found += [row["id"] for row in page]
+            cursor = page[-1]
+
+    assert found == [row["id"] for row in expected]
 
 
 # --- Isolation ---
@@ -890,8 +979,9 @@ def day_of_a(tenants: Tenants) -> DictRow:
     """An entry of A with a tag and a value, with the metric's id."""
     with tenants.as_user(tenants.a) as conn:
         metric = new_metric(conn)
-        entry = create(conn, title="Private", tags=["private"])["id"]
-        set_values(conn, entry, {metric: 5})
+        # The quick log's entry, so that every function can find it
+        entry = log(conn, {metric: 5})["id"]
+        replace(conn, entry, title="Private", tags=["private"])
         return {**get(conn, entry)[0], "metric": metric}
 
 
@@ -901,6 +991,7 @@ def test_entry_of_another_user_is_out_of_reach(tenants: Tenants, day_of_a: DictR
         assert get(conn, entry) == []
         assert listed(conn) == []
         assert listed(conn, tag="private") == []
+        assert day_log(conn) == []
         assert tags(conn) == []
         assert replace(conn, entry, title="Stolen") == []
         assert set_values(conn, entry, {new_metric(conn): 1}) == []

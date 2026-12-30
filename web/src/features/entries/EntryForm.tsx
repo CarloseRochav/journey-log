@@ -1,12 +1,11 @@
 import { useForm, useSelector } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 
 import {
   createEntryMutation,
   getEntryQueryKey,
-  listEntriesOptions,
+  getLogEntryQueryKey,
   listEntriesQueryKey,
   listMetricsQueryKey,
   listTagsOptions,
@@ -81,6 +80,10 @@ export function EntryForm({
       await queryClient.cancelQueries({ queryKey });
       queryClient.setQueryData(queryKey, saved);
       void queryClient.invalidateQueries({ queryKey: listEntriesQueryKey() });
+      // It may be the quick log's
+      void queryClient.invalidateQueries({
+        queryKey: getLogEntryQueryKey({ query: { date: saved.entry_date } }),
+      });
       void queryClient.invalidateQueries({ queryKey: listTagsQueryKey() });
     },
     onError: (error: CreateEntryError | UpdateEntryError) => {
@@ -131,7 +134,6 @@ export function EntryForm({
   const values = useSelector(form.store, (state) => state.values);
   useWriteDraft(draft, values);
   const problem = problemOf(save.error);
-  const refusedDate = save.variables?.body.entry_date;
 
   return (
     <form
@@ -182,23 +184,9 @@ export function EntryForm({
                   },
                 }}
               >
-                {(field) => {
-                  const taken =
-                    problem?.place === "date" &&
-                    field.state.value === refusedDate;
-                  return (
-                    <>
-                      <TextField
-                        field={field}
-                        label="Date"
-                        type="date"
-                        error={taken ? problem.message : undefined}
-                        required
-                      />
-                      {taken && <EntryLink date={refusedDate} />}
-                    </>
-                  );
-                }}
+                {(field) => (
+                  <TextField field={field} label="Date" type="date" required />
+                )}
               </form.Field>
             )}
           </div>
@@ -275,7 +263,7 @@ export function EntryForm({
             ))}
           </div>
         )}
-        {problem?.place === "form" && (
+        {problem && (
           <p role="alert" className="text-danger">
             {problem.message}
           </p>
@@ -297,25 +285,5 @@ export function EntryForm({
         </div>
       </fieldset>
     </form>
-  );
-}
-
-/** A link to the entry of a date, when it has one. */
-function EntryLink({ date }: { date: string }) {
-  const { data } = useQuery(
-    listEntriesOptions({ query: { from: date, to: date, limit: 1 } }),
-  );
-  const id = data?.items[0]?.id;
-  if (!id) return null;
-  return (
-    // In a new tab, so the text in the form is not lost
-    <Link
-      to="/entries/$entryId"
-      params={{ entryId: id }}
-      target="_blank"
-      className="text-sm underline"
-    >
-      Open that entry in a new tab
-    </Link>
   );
 }

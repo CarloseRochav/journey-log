@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import {
   deleteEntryMutation,
   getEntryQueryKey,
+  getLogEntryQueryKey,
   listEntriesQueryKey,
   listTagsQueryKey,
 } from "../../client/@tanstack/react-query.gen";
@@ -51,7 +52,7 @@ export function EntryView({ entry, metrics, onEdit }: EntryViewProps) {
             </p>
           )}
         </div>
-        <Actions entryId={entry.id} onEdit={editable ? onEdit : undefined} />
+        <Actions entry={entry} onEdit={editable ? onEdit : undefined} />
       </div>
       {entry.tags.length > 0 && (
         <ul aria-label="Tags" className="mt-3 flex flex-wrap gap-2 text-sm">
@@ -89,18 +90,19 @@ export function EntryView({ entry, metrics, onEdit }: EntryViewProps) {
 }
 
 interface ActionsProps {
-  entryId: string;
+  entry: EntryOut;
   /** Without it, there is no Edit button */
   onEdit: (() => void) | undefined;
 }
 
-function Actions({ entryId, onEdit }: ActionsProps) {
+function Actions({ entry, onEdit }: ActionsProps) {
   const [confirming, setConfirming] = useState(false);
   // isPending reaches the button too late for a double click
   const deleting = useRef(false);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const entryKey = getEntryQueryKey({ path: { entry_id: entryId } });
+  const entryKey = getEntryQueryKey({ path: { entry_id: entry.id } });
+  const logKey = getLogEntryQueryKey({ query: { date: entry.entry_date } });
 
   const remove = useMutation({
     ...deleteEntryMutation(),
@@ -110,6 +112,9 @@ function Actions({ entryId, onEdit }: ActionsProps) {
         queryKey: listEntriesQueryKey(),
         type: "inactive",
       });
+      // It may be the quick log's: saved values must not come back as the day's
+      queryClient.removeQueries({ queryKey: logKey, type: "inactive" });
+      void queryClient.invalidateQueries({ queryKey: logKey });
       // A list on screen, when this page has been left while it was deleted
       void queryClient.invalidateQueries({ queryKey: listEntriesQueryKey() });
       void queryClient.invalidateQueries({ queryKey: listTagsQueryKey() });
@@ -126,7 +131,7 @@ function Actions({ entryId, onEdit }: ActionsProps) {
     if (deleting.current) return;
     deleting.current = true;
     remove.mutate(
-      { path: { entry_id: entryId } },
+      { path: { entry_id: entry.id } },
       {
         onSuccess: () => {
           void navigate({ to: "/entries", replace: true }).then(() => {

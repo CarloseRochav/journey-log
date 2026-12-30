@@ -102,6 +102,22 @@ async def test_table_csv_reads_back_to_the_values(a: Session, data: Data) -> Non
     assert metrics[str(data.archived)]["min"] == ""
 
 
+async def test_daily_csv_has_a_row_per_entry_by_time(a: Session, data: Data) -> None:
+    for moment, title in (("23:05", "Late"), (None, "No time"), ("08:05", "Early")):
+        body = {"entry_date": DAY.isoformat(), "entry_time": moment, "title": title}
+        assert (await a.send("POST", "/api/entries", body)).status_code == 201
+
+    contents = files(await a.send("GET", "/api/export/csv"))
+
+    rows = [row for row in as_dicts(contents["daily.csv"]) if row["Date"] == DAY.isoformat()]
+    assert [(row["Time"], row["Title"]) for row in rows] == [
+        ("", "No time"),
+        ("08:05", "Early"),
+        ("21:40", f"'{FORMULA_TITLE}"),
+        ("23:05", "Late"),
+    ]
+
+
 async def test_daily_csv(a: Session, data: Data) -> None:
     contents = files(await a.send("GET", "/api/export/csv"))
 

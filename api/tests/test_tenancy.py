@@ -78,11 +78,12 @@ def test_api_can_execute_only_these_functions(owner: psycopg.Connection) -> None
     assert catalog.functions_open_to_api(owner) == {
         "app.abstinence_runs(uuid)",
         "app.abstinence_status(uuid)",
-        "app.entries_list(date,date,text,date,integer)",
+        "app.entries_list(date,date,text,jsonb,integer)",
         "app.entry_create(jsonb)",
         "app.entry_delete(uuid)",
         "app.entry_get(uuid)",
         "app.entry_log(jsonb)",
+        "app.entry_log_get(date)",
         "app.entry_update(uuid,jsonb)",
         "app.export_user_data()",
         "app.health_check()",

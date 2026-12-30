@@ -1,4 +1,4 @@
-import type { EntryOut, EntryPage, MetricOut } from "../../client/types.gen";
+import type { EntryOut, MetricOut } from "../../client/types.gen";
 import { toNumber } from "../../lib/validate";
 
 /** What is typed and not saved: metric id -> the text of its input. */
@@ -24,21 +24,4 @@ export function changesOf(
     if (value !== (entry?.metrics[id] ?? null)) changes[id] = value;
   }
   return changes;
-}
-
-/** The list of one day, which has one entry at most. */
-export function dayOptions(date: string) {
-  return { query: { from: date, to: date, limit: 1 } };
-}
-
-/** The same list, made from its entry. */
-export function pageOf(entry: EntryOut): EntryPage {
-  const { id, entry_date, entry_time, title, tags, created_at, updated_at } =
-    entry;
-  return {
-    items: [
-      { id, entry_date, entry_time, title, tags, created_at, updated_at },
-    ],
-    next_cursor: null,
-  };
 }

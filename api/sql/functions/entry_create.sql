@@ -1,7 +1,7 @@
 -- Payload: entry_date, and optionally id (spec 09), entry_time, title, body, tags (an array of
 -- names), metrics (metric id -> value, as app.entry_metrics_set). An id this user already has returns
--- that entry unchanged, its values included.
--- JL409 entry_exists, id_taken; JL422 invalid_id, and those of app.entry_metrics_set.
+-- that entry unchanged, its values included. A date can have several entries (spec 13).
+-- JL409 id_taken; JL422 invalid_id, and those of app.entry_metrics_set.
 DROP FUNCTION IF EXISTS app.entry_create(jsonb);
 
 CREATE FUNCTION app.entry_create(p_payload jsonb)
@@ -24,24 +24,16 @@ BEGIN
     RETURN;
   END IF;
 
-  BEGIN
-    INSERT INTO app.entries AS e (id, entry_date, entry_time, title, body)
-    VALUES (
-      v_id,
-      (p_payload->>'entry_date')::date,
-      (p_payload->>'entry_time')::time,
-      coalesce(p_payload->>'title', ''), coalesce(p_payload->>'body', '')
-    )
-    ON CONFLICT (id) DO NOTHING
-    RETURNING e.id INTO v_inserted;
-  EXCEPTION
-    WHEN unique_violation THEN
-      -- Another attempt with this id, by this user, may have committed meanwhile: a key of its
-      -- row then clashes first (spec 09)
-      IF NOT EXISTS (SELECT FROM app.entries e WHERE e.id = v_id) THEN
-        RAISE EXCEPTION 'entry_exists' USING ERRCODE = 'JL409';
-      END IF;
-  END;
+  INSERT INTO app.entries AS e (id, entry_date, entry_time, title, body)
+  VALUES (
+    v_id,
+    (p_payload->>'entry_date')::date,
+    (p_payload->>'entry_time')::time,
+    coalesce(p_payload->>'title', ''), coalesce(p_payload->>'body', '')
+  )
+  -- Any key, not only (id): of the same user's attempt, (user_id, id) can clash first
+  ON CONFLICT DO NOTHING
+  RETURNING e.id INTO v_inserted;
 
   IF v_inserted IS NULL THEN
     -- The id is taken: by this user's attempt committed meanwhile, or by another user

@@ -213,6 +213,16 @@ echo "the day, read back: 200"
 request 200 "/api/entries/$entry" --header "$cookie"
 expect_body "$logged"
 
+echo "a second entry on the day: 201, listed and deleted"
+send 201 /api/entries "{\"entry_date\":\"$today\",\"entry_time\":\"23:59\"}" --header "$cookie"
+second=$(body_id)
+[ "$second" != "$entry" ] || fail "the entry of the quick log was given again"
+request 200 "/api/entries?from=$today&to=$today" --header "$cookie"
+for id in "$second" "$entry"; do
+    grep --quiet "$id" "$tmp/body" || fail "not in the list of the day: $id"
+done
+request 204 "/api/entries/$second" --request DELETE --header "$cookie"
+
 echo "an earlier day: 200"
 this_month=$(date -u -d "$today" +%Y-%m-01)
 this_month_end=$(date -u -d "$this_month + 1 month - 1 day" +%F)
@@ -222,9 +232,8 @@ empty_month=$(date -u -d "$this_month - 2 months" +%F)
 # The 15th: never the day before today, so never of the same streak
 earlier=${last_month%01}15
 # An entry of another date than today cannot change (spec 13): what an earlier run left goes
-request 200 "/api/entries?from=$earlier&to=$earlier" --header "$cookie"
-left=$(sed -n 's/.*"items":\[{"id":"\([0-9a-f-]\{36\}\)".*/\1/p' "$tmp/body")
-[ -z "$left" ] || request 204 "/api/entries/$left" --request DELETE --header "$cookie"
+request 200 "/api/entries/log?date=$earlier" --header "$cookie"
+[ "$(<"$tmp/body")" = null ] || request 204 "/api/entries/$(body_id)" --request DELETE --header "$cookie"
 send 200 /api/entries/log "{\"entry_date\":\"$earlier\",\"metrics\":{\"$measured\":6}}" \
     --header "$cookie"
 

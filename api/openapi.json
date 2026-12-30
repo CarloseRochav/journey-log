@@ -1336,8 +1336,7 @@
             "schema": {
               "anyOf": [
                 {
-                  "type": "string",
-                  "format": "date"
+                  "type": "string"
                 },
                 {
                   "type": "null"
@@ -1438,15 +1437,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/EntryExists"
-                    },
-                    {
-                      "$ref": "#/components/schemas/IdTaken"
-                    }
-                  ],
-                  "title": "Response 409 Create Entry"
+                  "$ref": "#/components/schemas/IdTaken"
                 }
               }
             },
@@ -1480,15 +1471,20 @@
         ],
         "summary": "Log Entry",
         "operationId": "log_entry",
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/LogIn"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -1512,17 +1508,16 @@
             }
           },
           "409": {
-            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/EntryLocked"
                 }
               }
-            }
+            },
+            "description": "Conflict"
           },
           "422": {
-            "description": "Unprocessable Content",
             "content": {
               "application/json": {
                 "schema": {
@@ -1537,14 +1532,75 @@
                   "title": "Response 422 Log Entry"
                 }
               }
-            }
+            },
+            "description": "Unprocessable Content"
           }
-        },
+        }
+      },
+      "get": {
+        "tags": [
+          "entries"
+        ],
+        "summary": "Get Log Entry",
+        "description": "The date's quick log entry, or null.",
+        "operationId": "get_log_entry",
         "security": [
           {
             "APIKeyCookie": []
           }
-        ]
+        ],
+        "parameters": [
+          {
+            "name": "date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EntryOut"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Get Log Entry"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "There is no session, or it has ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotAuthenticated"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/entries/{entry_id}": {
@@ -4328,20 +4384,6 @@
         ],
         "title": "EntryCreate"
       },
-      "EntryExists": {
-        "properties": {
-          "detail": {
-            "type": "string",
-            "const": "entry_exists",
-            "title": "Detail"
-          }
-        },
-        "type": "object",
-        "required": [
-          "detail"
-        ],
-        "title": "EntryExists"
-      },
       "EntryIn": {
         "properties": {
           "entry_date": {
@@ -4513,8 +4555,7 @@
           "next_cursor": {
             "anyOf": [
               {
-                "type": "string",
-                "format": "date"
+                "type": "string"
               },
               {
                 "type": "null"

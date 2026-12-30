@@ -117,7 +117,6 @@ export function checkValue(
 }
 
 interface Problem {
-  place: "date" | "form";
   message: string;
   /** The metrics are not as the form shows them */
   metricsChanged?: boolean;
@@ -131,27 +130,22 @@ export function problemOf(
   if (!error || isNotAuthenticated(error)) return undefined;
   const { detail } = error;
   switch (detail) {
-    case "entry_exists":
-      return { place: "date", message: "This date already has an entry." };
     case "entry_locked":
       return {
-        place: "form",
         message:
           "An entry can be changed only on its own date. What you typed is not saved: copy it before you leave.",
       };
     case "not_found":
-      return { place: "form", message: "This entry no longer exists." };
+      return { message: "This entry no longer exists." };
     case "unknown_metric":
     case "metric_archived":
     case "invalid_value":
       return {
-        place: "form",
         message: "A metric has changed. Check the values and save again.",
         metricsChanged: true,
       };
     default:
       return {
-        place: "form",
         message: Array.isArray(detail)
           ? "The entry was not accepted. Check the fields."
           : "Could not save. Try again.",

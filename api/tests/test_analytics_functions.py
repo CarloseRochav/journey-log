@@ -27,6 +27,14 @@ def log(conn: psycopg.Connection, metric_id: UUID, values: dict[date, object]) -
         conn.execute("SELECT app.entry_log(%s)", (Jsonb(payload),))
 
 
+def write(
+    conn: psycopg.Connection, metric_id: UUID, day: date, value: object, at: str | None = None
+) -> None:
+    """An entry of its own, whatever the date has."""
+    payload = {"entry_date": day.isoformat(), "entry_time": at, "metrics": {str(metric_id): value}}
+    conn.execute("SELECT app.entry_create(%s)", (Jsonb(payload),))
+
+
 def kpi(conn: psycopg.Connection, metric_id: UUID, **fields: object) -> UUID:
     payload: dict[str, object] = {
         "metric_id": str(metric_id),
@@ -268,6 +276,25 @@ def test_summary(tenants: Tenants) -> None:
         ]
 
 
+def test_values_of_one_date_are_combined(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        m = metric(conn)
+        # Not in order; the last one has no time, which is before any other
+        for value, at in ((4, "08:00"), (5, "21:40"), (3, "12:00"), (8, None)):
+            write(conn, m, MONDAY, value, at)
+
+        assert series(conn, m, "day", MONDAY, MONDAY, "sum") == [(MONDAY, 20, 4)]
+        assert series(conn, m, "week", MONDAY, MONDAY, "avg") == [(MONDAY, 5, 4)]
+        assert status(conn, kpi(conn, m, agg="sum", target=20), MONDAY)["met"] is True
+        (row,) = summary(conn, m, MONDAY - DAY, MONDAY + DAY)
+        assert (row["samples"], row["total"]) == (4, 20)
+        assert (row["latest_date"], row["latest_value"]) == (MONDAY, 5)
+        # A later date wins, also without a time
+        write(conn, m, MONDAY + DAY, 1)
+        (row,) = summary(conn, m, MONDAY - DAY, MONDAY + DAY)
+        assert (row["latest_date"], row["latest_value"]) == (MONDAY + DAY, 1)
+
+
 def test_summary_of_nothing_is_one_row(tenants: Tenants) -> None:
     with tenants.as_user(tenants.a) as conn:
         m = metric(conn)
@@ -336,6 +363,17 @@ def test_streak_min_value_replaces_the_default_of_the_kind(tenants: Tenants) -> 
         log(conn, done, {now - DAY: 0, now: 1})
         assert streak(conn, done) == (1, 1, now)
         assert streak(conn, done, 0) == (2, 2, now)
+
+
+def test_streak_counts_a_date_once(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        m = metric(conn, "boolean")
+        day = today(conn)
+        for ago, values in ((0, [1, 1]), (1, [0, 1, 0]), (2, [1]), (3, [0, 0])):
+            for value in values:
+                write(conn, m, day - ago * DAY, value)
+
+        assert streak(conn, m) == (3, 3, day)
 
 
 def test_streak_takes_the_longest_run(tenants: Tenants) -> None:

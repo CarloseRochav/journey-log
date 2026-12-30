@@ -4,9 +4,11 @@ from uuid import UUID
 from psycopg import AsyncConnection
 from psycopg.types.json import Jsonb
 
+from journey_api.cursors import decode_cursor, encode_cursor
 from journey_api.db import fetch_all, fetch_one, fetch_optional
 from journey_api.entries.schemas import (
     EntryCreate,
+    EntryCursor,
     EntryIn,
     EntryOut,
     EntryPage,
@@ -20,7 +22,7 @@ async def page(
     start: date | None,
     end: date | None,
     tag: str | None,
-    cursor: date | None,
+    cursor: str | None,
     limit: int,
 ) -> EntryPage:
     # One more than the page holds tells whether another page follows
@@ -31,11 +33,16 @@ async def page(
         start,
         end,
         tag,
-        cursor,
+        decode_cursor(cursor, EntryCursor),
         limit + 1,
     )
     items = entries[:limit]
-    next_cursor = items[-1].entry_date if len(entries) > limit else None
+    next_cursor = None
+    if len(entries) > limit:
+        last = items[-1]
+        next_cursor = encode_cursor(
+            EntryCursor(entry_date=last.entry_date, entry_time=last.entry_time, id=last.id)
+        )
     return EntryPage(items=items, next_cursor=next_cursor)
 
 
@@ -68,6 +75,10 @@ async def delete(conn: AsyncConnection, entry_id: UUID) -> bool:
 async def log(conn: AsyncConnection, body: LogIn) -> EntryOut:
     payload = Jsonb(body.model_dump(mode="json"))
     return await fetch_one(conn, EntryOut, "SELECT * FROM app.entry_log(%s)", payload)
+
+
+async def log_entry(conn: AsyncConnection, day: date) -> EntryOut | None:
+    return await fetch_optional(conn, EntryOut, "SELECT * FROM app.entry_log_get(%s)", day)
 
 
 async def tags(conn: AsyncConnection) -> list[str]:

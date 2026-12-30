@@ -12,7 +12,6 @@ LOG = "/api/entries/log"
 # An entry can be changed only on its own date: today, for the users of the tests, in UTC
 DAY = datetime.now(UTC).date().isoformat()
 PAST = "2025-01-01"
-TAKEN = (409, {"detail": "entry_exists"})
 LOCKED = (409, {"detail": "entry_locked"})
 
 
@@ -116,7 +115,10 @@ async def test_delete(a: Session) -> None:
 
 async def test_log_keeps_text_tags_and_other_values(a: Session) -> None:
     first, second = await new_metric(a), await new_metric(a)
-    entry = await create(a, title="Day", body="Text", tags=["work"], metrics={first: 1})
+    created = await a.send("POST", LOG, {"entry_date": DAY, "metrics": {first: 1}})
+    texts = {"title": "Day", "body": "Text", "tags": ["work"]}
+    path = f"{ENTRIES}/{created.json()['id']}"
+    entry = (await a.send("PUT", path, {"entry_date": DAY, **texts})).json()
 
     response = await a.send("POST", LOG, {"entry_date": DAY, "metrics": {second: 2}})
 
@@ -137,6 +139,27 @@ async def test_log_creates_the_entry(a: Session) -> None:
     assert await get(a, response.json()["id"]) == response.json()
 
 
+async def test_log_has_its_own_entry(a: Session, b: Session) -> None:
+    metric = await new_metric(a)
+    written = await create(a, title="By hand", metrics={metric: 1})
+    path = f"{LOG}?date={DAY}"
+    response = await a.send("GET", path)
+    assert (response.status_code, response.json()) == (200, None)
+
+    logged = (await a.send("POST", LOG, {"entry_date": DAY, "metrics": {metric: 2}})).json()
+
+    assert (logged["id"] != written["id"], logged["metrics"]) == (True, {metric: 2})
+    assert (await a.send("GET", path)).json() == logged
+    assert (await a.send("GET", f"{LOG}?date={PAST}")).json() is None
+    assert (await b.send("GET", path)).json() is None
+    assert await get(a, written["id"]) == written
+
+
+@pytest.mark.parametrize("query", ["", "?date=", "?date=2026-02-30", "?date=infinity"])
+async def test_log_needs_a_date(a: Session, query: str) -> None:
+    assert_rejected(await a.send("GET", LOG + query))
+
+
 async def test_tags(a: Session) -> None:
     assert (await a.send("GET", "/api/tags")).json() == []
     entry = await create(a, tags=["work", "home"])
@@ -149,15 +172,6 @@ async def test_tags(a: Session) -> None:
 
 
 # --- Conflicts and invalid values ---
-
-
-async def test_entry_exists(a: Session, b: Session) -> None:
-    await create(a)
-
-    response = await a.send("POST", ENTRIES, {"entry_date": DAY})
-    assert (response.status_code, response.json()) == TAKEN
-
-    await create(b)
 
 
 async def test_time(a: Session) -> None:
@@ -174,6 +188,8 @@ async def test_time(a: Session) -> None:
 async def test_entry_of_another_date_is_locked(a: Session) -> None:
     metric = await new_metric(a)
     past = await create(a, PAST, title="Past", metrics={metric: 1})
+    logged = await a.send("POST", LOG, {"entry_date": PAST, "metrics": {metric: 1}})
+    assert logged.status_code == 200
     current = await create(a, title="Today")
 
     for method, path, body in (
@@ -186,6 +202,7 @@ async def test_entry_of_another_date_is_locked(a: Session) -> None:
         assert (response.status_code, response.json()) == LOCKED, path
 
     assert await get(a, past["id"]) == past
+    assert await get(a, logged.json()["id"]) == logged.json()
     assert await get(a, current["id"]) == current
     assert (await a.send("DELETE", f"{ENTRIES}/{past['id']}")).status_code == 204
 
@@ -429,7 +446,12 @@ async def test_unusable_id(a: Session) -> None:
         "limit=a",
         "from=2026-02-30",
         "to=infinity",
+        "cursor=",
         "cursor=a",
+        "cursor=2026-01-02",
+        "cursor=bnVsbA",
+        # {"entry_date": "2026-01-02"}
+        "cursor=eyJlbnRyeV9kYXRlIjogIjIwMjYtMDEtMDIifQ",
         "tag=%00",
         "tag=" + "a" * 51,
     ],
@@ -484,6 +506,29 @@ async def test_paging_returns_each_once(
     assert len(pages) == max(1, -(-len(expected) // limit))
 
 
+async def test_paging_inside_a_date(a: Session) -> None:
+    times = ("08:05", None, "21:40", "08:05", None)
+    created = [(await create(a, PAST, entry_time=moment))["id"] for moment in times]
+
+    found: list[dict[str, object]] = []
+    cursor: str | None = None
+    for _ in times:
+        query = f"&cursor={cursor}" if cursor else ""
+        page = (await a.send("GET", f"{ENTRIES}?limit=1{query}")).json()
+        found += page["items"]
+        cursor = page["next_cursor"]
+
+    assert cursor is None
+    assert [entry["entry_time"] for entry in found] == [
+        "21:40:00",
+        "08:05:00",
+        "08:05:00",
+        None,
+        None,
+    ]
+    assert sorted(str(entry["id"]) for entry in found) == sorted(map(str, created))
+
+
 async def test_default_limit(a: Session) -> None:
     for i in range(51):
         await create(a, (date(2026, 1, 1) + timedelta(days=i)).isoformat())
@@ -491,7 +536,9 @@ async def test_default_limit(a: Session) -> None:
     page = (await a.send("GET", ENTRIES)).json()
 
     assert len(page["items"]) == 50
-    assert page["next_cursor"] == "2026-01-02"
+    rest = (await a.send("GET", f"{ENTRIES}?cursor={page['next_cursor']}")).json()
+    assert [entry["entry_date"] for entry in rest["items"]] == ["2026-01-01"]
+    assert rest["next_cursor"] is None
 
 
 def test_errors_are_declared() -> None:
@@ -499,10 +546,10 @@ def test_errors_are_declared() -> None:
     for operation in ("create_entry", "update_entry", "log_entry"):
         assert declared_models(operation, 422) == {"InvalidRequest", "InvalidValues"}
         assert declared_details(operation, 422) == values
-    assert declared_details("create_entry", 409) == {"entry_exists", "id_taken"}
+    assert declared_details("create_entry", 409) == {"id_taken"}
     assert declared_details("update_entry", 409) == {"entry_locked"}
     assert declared_details("log_entry", 409) == {"entry_locked"}
     for operation in ("get_entry", "update_entry", "delete_entry"):
         assert declared_details(operation, 404) == {"not_found"}
-    for operation in ("list_entries", "create_entry", "get_entry", "log_entry", "list_tags"):
+    for operation in ("list_entries", "create_entry", "get_entry", "log_entry", "get_log_entry"):
         assert declared_models(operation, 401) == {"NotAuthenticated"}

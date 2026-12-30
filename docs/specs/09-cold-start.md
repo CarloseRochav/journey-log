@@ -199,8 +199,8 @@ update path keeps answering "no row" for an id that does not exist, never insert
      still fires. The answer is a **409 `id_taken`**, a conflict like any other, with nothing
      about the other row. The same answer for any id another user holds, so it says only
      "taken". Step 1 reveals nothing more: it reads only the caller's own rows.
-- Other unique keys keep their own 409s (a tracker's name, a metric's key, an entry's date, a
-  topic's title among its siblings), checked as before, after the id.
+- Other unique keys keep their own 409s (a tracker's name, a metric's key, a topic's title among
+  its siblings), checked as before, after the id.
 - **A deleted row frees its id.** Entries, KPIs and purged notes are deleted for good, so a
   create's retry that arrives after its own record's delete would create it again. Slice 04's
   queue prevents it: see below.
