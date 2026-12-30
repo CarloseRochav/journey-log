@@ -639,6 +639,29 @@ describe("another user's session", () => {
     expect(calls()).not.toContain(`PUT ${ENTRY}`);
   });
 
+  it("never gets a save that was dropped while /me was being asked", async () => {
+    const check = held();
+    answers["GET /api/auth/me"] = [check.answer, me("b")];
+    answers["POST /api/kpis"] = [lost, json({}, 201)];
+    const result = send("POST", "/api/kpis", { id: crypto.randomUUID() });
+    await tick(5_000);
+    expect(calls()).toEqual(["POST /api/kpis", "GET /api/auth/me"]);
+    loginElsewhere();
+    // Asked with the old cookie: it still names the old user
+    check.give(me("a"));
+    await tick(5_000);
+    await expect(result).rejects.toBeInstanceOf(Unreachable);
+
+    const next = send("PUT", ENTRY, { title: "a" });
+    await tick(5_000);
+    await expect(next).rejects.toBeInstanceOf(Unreachable);
+    expect(calls()).toEqual([
+      "POST /api/kpis",
+      "GET /api/auth/me",
+      "GET /api/auth/me",
+    ]);
+  });
+
   it("gets no save of the old page once /me has named the user", async () => {
     answers["GET /api/auth/me"] = [me("b")];
     await Promise.all([send("GET", "/api/auth/me"), tick()]);

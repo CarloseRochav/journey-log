@@ -89,7 +89,11 @@ async function sendUntilAnswered(
       let answer: Answer | undefined;
       let failure: unknown;
       try {
-        await before?.(deadline !== undefined);
+        if (before) {
+          await before(deadline !== undefined);
+          // Dropped or replaced while that was on its way
+          if (stop.aborted) throw new Unreachable("dropped");
+        }
         answer = await attempt(send, request, body);
       } catch (error) {
         if (!(error instanceof Unreachable)) throw error;
@@ -232,6 +236,9 @@ export function dropPendingSaves() {
 let currentUser: string | undefined;
 // Another tab has logged in, and /me has not told yet as whom
 let userInDoubt = false;
+// How many logins other tabs have told of: an answer of /me asked for before the last one was
+// given to the cookie of before, and settles nothing
+let loginsElsewhere = 0;
 // /me has named another user: the page is about to reload, and what it shows is not theirs
 let userChanged = false;
 let onChanged: () => void = () => undefined;
@@ -252,8 +259,8 @@ function endSession() {
   currentUser = undefined;
 }
 
-function learnUser(answer: Answer) {
-  if (answer.status !== 200) return;
+function learnUser(answer: Answer, asked: number) {
+  if (answer.status !== 200 || asked !== loginsElsewhere) return;
   const user = parse(answer.body);
   if (!isObject(user) || typeof user.id !== "string") return;
   if (currentUser !== undefined && currentUser !== user.id) {
@@ -266,6 +273,7 @@ function learnUser(answer: Answer) {
 /** Another tab has logged in: the cookie may be another user's before this page knows it. */
 export function loginElsewhere() {
   userInDoubt = true;
+  loginsElsewhere += 1;
   dropPendingSaves();
 }
 
@@ -282,6 +290,7 @@ async function checkUser(send: typeof fetch, save: Save, again: boolean) {
     throw new Unreachable("the user is not known");
   }
   const url = new URL("/api/auth/me", save.request.url);
+  const asked = loginsElsewhere;
   const answer = await attempt(send, new Request(url), undefined);
   // The save itself then gets the 401, which ends the session as always
   if (answer.status === 401) return;
@@ -293,7 +302,7 @@ async function checkUser(send: typeof fetch, save: Save, again: boolean) {
     changeUser();
     throw new Unreachable("the session is another user's");
   }
-  userInDoubt = false;
+  if (asked === loginsElsewhere) userInDoubt = false;
 }
 
 /** The id in a save's own path or body; none for a quick log, which has a date. */
@@ -578,6 +587,7 @@ export function resilientFetch(timeoutMs: number): typeof fetch {
   return async (input, init) => {
     const request = new Request(input, init);
     const path = new URL(request.url).pathname;
+    const asked = loginsElsewhere;
     if (SENT_ONCE.has(path)) {
       // Another user may be logging in
       if (path === "/api/auth/login") dropPendingSaves();
@@ -586,7 +596,7 @@ export function resilientFetch(timeoutMs: number): typeof fetch {
         // This tab's own login: the page starts again with this user
         currentUser = undefined;
         userChanged = false;
-        learnUser(answer);
+        learnUser(answer, asked);
       }
       if (path === "/api/auth/logout" && answer.status === 204) {
         forgetSent(currentUser);
@@ -597,7 +607,7 @@ export function resilientFetch(timeoutMs: number): typeof fetch {
     if (request.method === "GET") {
       const { answer } = await sendUntilAnswered(send, request, request.signal);
       if (answer.status === 401) endSession();
-      if (path === "/api/auth/me") learnUser(answer);
+      if (path === "/api/auth/me") learnUser(answer, asked);
       learnLogEntry(path, answer);
       return toResponse(answer);
     }
