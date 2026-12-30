@@ -18,7 +18,7 @@ from metrics import archive, define, on, query, set_user, update
 
 # An entry can be changed only on its own date: today, in the time zone of the server
 DAY = datetime.now(UTC).date()
-TABLES = ["entries", "tags", "entry_tags", "entry_metrics"]
+TABLES = ["entries", "tags", "entry_tags", "entry_metrics", "entry_revisions"]
 
 
 def create(conn: psycopg.Connection, day: date = DAY, **payload: object) -> DictRow:
@@ -83,6 +83,12 @@ def listed(
 
 def day_log(conn: psycopg.Connection, day: date = DAY) -> list[DictRow]:
     return query(conn, b"SELECT * FROM app.entry_log_get(%s)", day)
+
+
+def revisions(conn: psycopg.Connection, entry: UUID) -> list[object]:
+    """What each save changed, newest first."""
+    rows = query(conn, b"SELECT * FROM app.entry_revisions_list(%s)", entry)
+    return [row["changes"] for row in rows]
 
 
 def tags(conn: psycopg.Connection) -> list[str]:
@@ -583,7 +589,11 @@ def test_set_changes_only_what_it_is_given(tenants: Tenants) -> None:
 
         (after,) = set_values(conn, entry["id"], {two: None, three: 3, one: 1.5})
 
-        assert after == {**entry, "metrics": {str(one): 1.5, str(three): 3}}
+        assert after == {
+            **entry,
+            "metrics": {str(one): 1.5, str(three): 3},
+            "updated_at": after["updated_at"],
+        }
         assert set_values(conn, entry["id"], {}) == [after]
         # Removing what is not there
         assert set_values(conn, entry["id"], {two: None}) == [after]
@@ -656,6 +666,7 @@ def test_log_twice_keeps_text_tags_and_other_values(tenants: Tenants) -> None:
             "body": "Text",
             "tags": ["work"],
             "metrics": {str(one): 10, str(two): 2},
+            "updated_at": second["updated_at"],
         }
         assert len(listed(conn)) == 1
 
@@ -685,6 +696,134 @@ def test_log_after_its_entry_is_deleted_makes_another(tenants: Tenants) -> None:
         assert day_log(conn) == []
 
         assert log(conn, {})["id"] not in (first["id"], written["id"])
+
+
+# --- History (spec 13) ---
+
+
+def test_history_has_each_changed_field(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        kept, changed, removed, added = (str(new_metric(conn)) for _ in range(4))
+        entry = create(
+            conn,
+            entry_time="21:40",
+            title="Old",
+            body="Old\ntext",
+            tags=["old", "kept"],
+            metrics={kept: 1, changed: 2, removed: 0},
+        )["id"]
+        assert revisions(conn, entry) == []
+
+        texts = {"title": "New", "body": "New\ntext", "tags": ["new", "kept"]}
+        values_ = {kept: 1, changed: 2.5, removed: None, added: 0}
+        replace(conn, entry, DAY, entry_time="08:05", **texts, metrics=values_)
+
+        # One save, one row
+        assert revisions(conn, entry) == [
+            {
+                "entry_time": {"from": "21:40:00", "to": "08:05:00"},
+                "title": {"from": "Old", "to": "New"},
+                "body": {"from": "Old\ntext", "to": "New\ntext"},
+                "tags": {"from": ["kept", "old"], "to": ["kept", "new"]},
+                "metrics": {
+                    changed: {"from": 2, "to": 2.5},
+                    removed: {"from": 0, "to": None},
+                    added: {"from": None, "to": 0},
+                },
+            }
+        ]
+
+        # Only what differs, newest first
+        replace(conn, entry, DAY, entry_time=None, **{**texts, "title": ""})
+        assert len(revisions(conn, entry)) == 2
+        assert revisions(conn, entry)[0] == {
+            "entry_time": {"from": "08:05:00", "to": None},
+            "title": {"from": "New", "to": ""},
+        }
+
+
+def test_save_without_a_change_leaves_no_trace(tenants: Tenants) -> None:
+    texts = {"title": "Day", "body": "Text", "tags": ["a", "b"]}
+    with tenants.as_user(tenants.a) as conn:
+        metric = str(new_metric(conn))
+        entry = create(conn, DAY, entry_time="21:40", **texts, metrics={metric: 2})
+        logged = log(conn, {UUID(metric): 1})
+    with tenants.as_user(tenants.a) as conn:
+        # Other spellings of the same
+        same = {**texts, "tags": [" B", "a", "A"], "metrics": {metric: 2.0}}
+        assert replace(conn, entry["id"], DAY, entry_time="21:40", **same) == [entry]
+        assert replace(conn, entry["id"], DAY, **texts) == [entry]
+        for values_ in ({UUID(metric): 1}, {}):
+            assert log(conn, values_) == logged
+
+        assert revisions(conn, entry["id"]) == revisions(conn, logged["id"]) == []
+
+
+def test_refused_save_leaves_no_history(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        metric = new_metric(conn, "scale", min=1, max=5)
+        entry = create(conn, title="Old")["id"]
+        past = create(conn, DAY - timedelta(1), title="Old")["id"]
+        with raises_code("JL422", "invalid_value"), conn.transaction():
+            replace(conn, entry, title="New", metrics={str(metric): 6})
+        with raises_code("JL409", "entry_locked"), conn.transaction():
+            replace(conn, past, DAY - timedelta(1), title="New")
+
+        assert revisions(conn, entry) == revisions(conn, past) == []
+
+
+def test_log_writes_history_of_a_stored_entry(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        one, two = new_metric(conn), new_metric(conn)
+        entry = log(conn, {one: 1})
+        assert revisions(conn, entry["id"]) == []
+    with tenants.as_user(tenants.a) as conn:
+        after = log(conn, {one: 1, two: 2})
+
+        assert after["updated_at"] > entry["updated_at"]
+        assert revisions(conn, entry["id"]) == [{"metrics": {str(two): {"from": None, "to": 2}}}]
+
+
+def test_history_goes_with_its_entry(tenants: Tenants, superuser: psycopg.Connection) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        gone, kept = create(conn)["id"], create(conn)["id"]
+        for entry in (gone, kept):
+            replace(conn, entry, title="New")
+        assert delete(conn, gone) is True
+
+    rows = query(
+        superuser,
+        b"SELECT entry_id FROM app.entry_revisions WHERE user_id = %s",
+        tenants.a.id,
+    )
+    assert [row["entry_id"] for row in rows] == [kept]
+
+
+def test_api_cannot_write_history(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        entry = create(conn)["id"]
+        with pytest.raises(InsufficientPrivilege):
+            query(conn, b"SELECT app.entry_revision_add(%s, '{}')", entry)
+
+
+def test_saves_at_once_are_each_in_the_history(
+    tenants: Tenants, superuser: psycopg.Connection
+) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        entry = create(conn, title="Old")["id"]
+
+    race(
+        superuser,
+        tenants,
+        lambda conn: replace(conn, entry, title="First"),
+        lambda conn: replace(conn, entry, title="Second"),
+    ).result()
+
+    with tenants.as_user(tenants.a) as conn:
+        assert revisions(conn, entry) == [
+            {"title": {"from": "First", "to": "Second"}},
+            {"title": {"from": "Old", "to": "First"}},
+        ]
 
 
 # --- Ranges and stored values ---
@@ -989,6 +1128,7 @@ def test_entry_of_another_user_is_out_of_reach(tenants: Tenants, day_of_a: DictR
     entry = day_of_a["id"]
     with tenants.as_user(tenants.b) as conn:
         assert get(conn, entry) == []
+        assert revisions(conn, entry) == []
         assert listed(conn) == []
         assert listed(conn, tag="private") == []
         assert day_log(conn) == []
@@ -1057,6 +1197,10 @@ def test_rows_of_another_user_are_hidden_from_the_owner(
 
 INSERTS = {
     "entries": "INSERT INTO app.entries (user_id, entry_date) VALUES (%(a)s, '2026-03-09')",
+    "entry_revisions": (
+        "INSERT INTO app.entry_revisions (user_id, entry_id, changes)"
+        """ VALUES (%(a)s, %(entry_a)s, '{"title": {}}')"""
+    ),
     "tags": "INSERT INTO app.tags (user_id, name) VALUES (%(a)s, 'stolen')",
     "entry_tags": (
         "INSERT INTO app.entry_tags (user_id, entry_id, tag_id)"
@@ -1069,6 +1213,7 @@ INSERTS = {
 }
 
 REFERENCES = [
+    """INSERT INTO app.entry_revisions (entry_id, changes) VALUES (%(entry_a)s, '{"title": {}}')""",
     "INSERT INTO app.entry_tags (entry_id, tag_id) VALUES (%(entry_a)s, %(tag_b)s)",
     "INSERT INTO app.entry_tags (entry_id, tag_id) VALUES (%(entry_b)s, %(tag_a)s)",
     "INSERT INTO app.entry_metrics (entry_id, metric_id, value)"

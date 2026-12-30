@@ -1824,6 +1824,79 @@
         }
       }
     },
+    "/api/entries/{entry_id}/revisions": {
+      "get": {
+        "tags": [
+          "entries"
+        ],
+        "summary": "List Entry Revisions",
+        "description": "What was changed in the entry, newest first.",
+        "operationId": "list_entry_revisions",
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "entry_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Entry Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RevisionOut"
+                  },
+                  "title": "Response List Entry Revisions"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "There is no session, or it has ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotAuthenticated"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFound"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tags": {
       "get": {
         "tags": [
@@ -4303,6 +4376,70 @@
         ],
         "title": "DuplicateTopicTitle"
       },
+      "EntryChanges": {
+        "properties": {
+          "entry_time": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TimeChange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TextChange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "body": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TextChange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tags": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TagsChange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "metrics": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/ValueChange"
+                },
+                "propertyNames": {
+                  "format": "uuid"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metrics"
+          }
+        },
+        "type": "object",
+        "title": "EntryChanges",
+        "description": "What one save changed: a field that did not change is absent."
+      },
       "EntryCreate": {
         "properties": {
           "entry_date": {
@@ -6062,6 +6199,30 @@
         "title": "NoteUpdate",
         "description": "An absent note_date keeps its value. topic_id may move the note."
       },
+      "RevisionOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "changed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Changed At"
+          },
+          "changes": {
+            "$ref": "#/components/schemas/EntryChanges"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "changed_at",
+          "changes"
+        ],
+        "title": "RevisionOut"
+      },
       "RunOut": {
         "properties": {
           "started_on": {
@@ -6507,6 +6668,82 @@
           "latest_value"
         ],
         "title": "SummaryOut"
+      },
+      "TagsChange": {
+        "properties": {
+          "from": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "From"
+          },
+          "to": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "To"
+          }
+        },
+        "type": "object",
+        "required": [
+          "from",
+          "to"
+        ],
+        "title": "TagsChange"
+      },
+      "TextChange": {
+        "properties": {
+          "from": {
+            "type": "string",
+            "title": "From"
+          },
+          "to": {
+            "type": "string",
+            "title": "To"
+          }
+        },
+        "type": "object",
+        "required": [
+          "from",
+          "to"
+        ],
+        "title": "TextChange"
+      },
+      "TimeChange": {
+        "properties": {
+          "from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From"
+          },
+          "to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To"
+          }
+        },
+        "type": "object",
+        "required": [
+          "from",
+          "to"
+        ],
+        "title": "TimeChange"
       },
       "TimeInFuture": {
         "properties": {
@@ -7219,6 +7456,39 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "ValueChange": {
+        "properties": {
+          "from": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From"
+          },
+          "to": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To"
+          }
+        },
+        "type": "object",
+        "required": [
+          "from",
+          "to"
+        ],
+        "title": "ValueChange",
+        "description": "Null is no value."
       },
       "ValuesOutOfRange": {
         "properties": {

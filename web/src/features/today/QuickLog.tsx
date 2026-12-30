@@ -7,6 +7,7 @@ import {
   getLogEntryOptions,
   getLogEntryQueryKey,
   listEntriesQueryKey,
+  listEntryRevisionsQueryKey,
   listMetricsOptions,
   listMetricsQueryKey,
   logEntryMutation,
@@ -167,6 +168,11 @@ function QuickLogForm({
       if (currentUser() !== user) return;
       queryClient.setQueryData(entryKey, saved);
       queryClient.setQueryData(dayKey, saved);
+      void queryClient.invalidateQueries({
+        queryKey: listEntryRevisionsQueryKey({
+          path: { entry_id: saved.id },
+        }),
+      });
       void queryClient.invalidateQueries({ queryKey: listEntriesQueryKey() });
     },
     onError: (error) => {

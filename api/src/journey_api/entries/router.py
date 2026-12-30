@@ -15,6 +15,7 @@ from journey_api.entries.schemas import (
     EntryPage,
     InvalidValues,
     LogIn,
+    RevisionOut,
     Tag,
 )
 from journey_api.schemas import IdTaken, InvalidRequest, NotFound
@@ -74,6 +75,20 @@ async def get_entry(entry_id: UUID, conn: DbConn) -> EntryOut:
     if entry is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "not_found")
     return entry
+
+
+@router.get(
+    "/entries/{entry_id}/revisions",
+    responses={status.HTTP_404_NOT_FOUND: {"model": NotFound}},
+    # A field that did not change is absent, not null
+    response_model_exclude_unset=True,
+)
+async def list_entry_revisions(entry_id: UUID, conn: DbConn) -> list[RevisionOut]:
+    """What was changed in the entry, newest first."""
+    revisions = await service.revisions(conn, entry_id)
+    if revisions is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "not_found")
+    return revisions
 
 
 @router.put(

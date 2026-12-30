@@ -1,5 +1,6 @@
 import csv
 import io
+import json
 import re
 import zipfile
 from collections.abc import Iterator
@@ -24,6 +25,7 @@ from exports import (
     export_text,
     fill,
     parse,
+    revise,
 )
 from journey_api.export.formats import cell, text_cell, to_csv
 
@@ -100,6 +102,16 @@ async def test_table_csv_reads_back_to_the_values(a: Session, data: Data) -> Non
     assert metrics[str(data.archived)]["archived"] == "true"
     # A null is an empty cell
     assert metrics[str(data.archived)]["min"] == ""
+
+
+async def test_history_csv(a: Session, data: Data, superuser: psycopg.Connection) -> None:
+    revise(superuser, data.user, data.full, "of_a")
+
+    contents = files(await a.send("GET", "/api/export/csv"))
+
+    (row,) = as_dicts(contents["entry_revisions.csv"])
+    assert row["entry_id"] == str(data.full)
+    assert json.loads(row["changes"]) == {"title": {"from": "Old title of_a", "to": "Title of_a"}}
 
 
 async def test_daily_csv_has_a_row_per_entry_by_time(a: Session, data: Data) -> None:

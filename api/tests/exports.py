@@ -121,6 +121,15 @@ def fill(tenants: Tenants, user: Tenant, name: str, day: date) -> Data:
     )
 
 
+def revise(superuser: psycopg.Connection, user: Tenant, entry: UUID, name: str) -> None:
+    """A revision of an entry of any date: app.entry_update changes only one of today."""
+    changes = {"title": {"from": f"Old title {name}", "to": f"Title {name}"}}
+    superuser.execute(
+        "INSERT INTO app.entry_revisions (user_id, entry_id, changes) VALUES (%s, %s, %s)",
+        (user.id, entry, Jsonb(changes)),
+    )
+
+
 def export_text(tenants: Tenants, user: Tenant) -> str:
     with tenants.as_user(user) as conn:
         row = conn.execute("SELECT app.export_user_data()::text").fetchone()

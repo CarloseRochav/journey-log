@@ -7,6 +7,7 @@ import {
   getEntryQueryKey,
   getLogEntryQueryKey,
   listEntriesQueryKey,
+  listEntryRevisionsQueryKey,
   listMetricsQueryKey,
   listTagsOptions,
   listTagsQueryKey,
@@ -80,6 +81,11 @@ export function EntryForm({
       await queryClient.cancelQueries({ queryKey });
       queryClient.setQueryData(queryKey, saved);
       void queryClient.invalidateQueries({ queryKey: listEntriesQueryKey() });
+      void queryClient.invalidateQueries({
+        queryKey: listEntryRevisionsQueryKey({
+          path: { entry_id: saved.id },
+        }),
+      });
       // It may be the quick log's
       void queryClient.invalidateQueries({
         queryKey: getLogEntryQueryKey({ query: { date: saved.entry_date } }),

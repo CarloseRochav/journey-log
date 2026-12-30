@@ -7,7 +7,7 @@ from psycopg.errors import InsufficientPrivilege
 
 import catalog
 from conftest import Tenants, password_hash, sha256
-from exports import PRECISE, TRICKY_BODY, Data, export_text, fill, parse
+from exports import PRECISE, TRICKY_BODY, Data, export_text, fill, parse, revise
 
 DAY_A = date(2026, 3, 1)
 DAY_B = date(2026, 5, 1)
@@ -33,8 +33,9 @@ def rows(document: dict[str, object], table: str) -> list[dict[str, object]]:
 
 
 def test_every_table_with_a_user_is_exported_with_every_column(
-    tenants: Tenants, owner: psycopg.Connection, a: Data
+    tenants: Tenants, owner: psycopg.Connection, superuser: psycopg.Connection, a: Data
 ) -> None:
+    revise(superuser, a.user, a.full, "of_a")
     document = parse(export_text(tenants, a.user))
     tables = catalog.tables_with_a_user(owner) - NOT_EXPORTED
 
@@ -130,7 +131,10 @@ def test_numeric_keeps_its_digits(tenants: Tenants, a: Data) -> None:
     assert PRECISE in values
 
 
-def test_nothing_of_another_user(tenants: Tenants, a: Data, b: Data) -> None:
+def test_nothing_of_another_user(
+    tenants: Tenants, superuser: psycopg.Connection, a: Data, b: Data
+) -> None:
+    revise(superuser, a.user, a.full, "of_a")
     text = export_text(tenants, b.user)
 
     secrets = [str(a.user.id), str(a.full), str(a.empty), str(a.voided)]

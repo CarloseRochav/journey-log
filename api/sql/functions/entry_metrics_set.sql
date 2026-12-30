@@ -1,6 +1,7 @@
 -- Payload: metric id -> value. A number sets, null removes, an absent metric is untouched.
 -- Called by app.entry_create, app.entry_update and app.entry_log, as the owner: no grant, or it
--- would go around their check of the date (spec 13). No row for an unknown entry. JL422 unknown_metric, metric_archived, invalid_value.
+-- would go around their check of the date and the history (spec 13). Leaves updated_at to them.
+-- No row for an unknown entry. JL422 unknown_metric, metric_archived, invalid_value.
 DROP FUNCTION IF EXISTS app.entry_metrics_set(uuid, jsonb);
 
 CREATE FUNCTION app.entry_metrics_set(p_entry_id uuid, p_payload jsonb)
@@ -18,8 +19,8 @@ DECLARE
   v_value jsonb;
   v_metric_id uuid;
 BEGIN
-  -- Locks the entry too: no value can go between the archived check and the upsert
-  UPDATE app.entries e SET updated_at = now() WHERE e.id = p_entry_id;
+  -- Locked: no value can go between the archived check and the upsert
+  PERFORM FROM app.entries e WHERE e.id = p_entry_id FOR UPDATE;
   IF NOT FOUND THEN
     RETURN;
   END IF;

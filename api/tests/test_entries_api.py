@@ -185,6 +185,34 @@ async def test_time(a: Session) -> None:
         assert (response.status_code, response.json()["entry_time"]) == (200, expected)
 
 
+async def test_revisions(a: Session) -> None:
+    metric = await new_metric(a)
+    entry = await create(a, entry_time="21:40", title="Old", metrics={metric: 1.5})
+    path = f"{ENTRIES}/{entry['id']}"
+    response = await a.send("GET", f"{path}/revisions")
+    assert (response.status_code, response.json()) == (200, [])
+
+    first = {"entry_date": DAY, "title": "New", "entry_time": None, "metrics": {metric: None}}
+    second = {"entry_date": DAY, "title": "New", "body": "Text", "tags": ["work"]}
+    for body in (first, second, second):
+        assert (await a.send("PUT", path, body)).status_code == 200
+
+    revisions = (await a.send("GET", f"{path}/revisions")).json()
+    assert [set(revision) for revision in revisions] == [{"id", "changed_at", "changes"}] * 2
+    # Fields that did not change are absent; null is no time or no value
+    assert [revision["changes"] for revision in revisions] == [
+        {"body": {"from": "", "to": "Text"}, "tags": {"from": [], "to": ["work"]}},
+        {
+            "entry_time": {"from": "21:40:00", "to": None},
+            "title": {"from": "Old", "to": "New"},
+            "metrics": {metric: {"from": 1.5, "to": None}},
+        },
+    ]
+
+    await a.send("DELETE", path)
+    assert (await a.send("GET", f"{path}/revisions")).status_code == 404
+
+
 async def test_entry_of_another_date_is_locked(a: Session) -> None:
     metric = await new_metric(a)
     past = await create(a, PAST, title="Past", metrics={metric: 1})
@@ -549,7 +577,7 @@ def test_errors_are_declared() -> None:
     assert declared_details("create_entry", 409) == {"id_taken"}
     assert declared_details("update_entry", 409) == {"entry_locked"}
     assert declared_details("log_entry", 409) == {"entry_locked"}
-    for operation in ("get_entry", "update_entry", "delete_entry"):
+    for operation in ("get_entry", "update_entry", "delete_entry", "list_entry_revisions"):
         assert declared_details(operation, 404) == {"not_found"}
     for operation in ("list_entries", "create_entry", "get_entry", "log_entry", "get_log_entry"):
         assert declared_models(operation, 401) == {"NotAuthenticated"}
