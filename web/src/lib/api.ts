@@ -54,7 +54,8 @@ export function isUnavailable(error: unknown): boolean {
 
 /**
  * The retry rule of queries. Not after a 401, which ends the session, nor when the server is
- * unavailable: each attempt can wait 10 to 15 s, and the error offers a retry of its own.
+ * unavailable: the client's fetch has already waited for it (resilientFetch.ts), and the error
+ * offers a retry of its own.
  */
 export function shouldRetry(failures: number, error: unknown): boolean {
   return !isNotAuthenticated(error) && !isUnavailable(error) && failures < 3;

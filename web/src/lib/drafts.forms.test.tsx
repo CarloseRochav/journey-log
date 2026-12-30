@@ -33,7 +33,7 @@ import {
   stubApi,
   USER,
 } from "../test/forms";
-import { draftKey } from "./drafts";
+import { type Draft, draftKey, readDraft, useDraft } from "./drafts";
 
 const TODAY = new Date().toISOString().slice(0, 10);
 
@@ -435,6 +435,61 @@ describe.each(CREATES)("the $name's client id", (c) => {
   });
 });
 
+describe("a new record typed without restoring the offered draft", () => {
+  it.each(CREATES)("has an id of its own: the $name", async (c) => {
+    const sent = stubApi({ ...LISTS, [c.route]: [failure()] });
+    const key = storedKey(USER.id, c.key);
+    async function typeAndSave() {
+      await screen.findByLabelText(c.label, { exact: false });
+      c.fill?.();
+      change(c.label, c.text);
+      fireEvent.click(await screen.findByRole("button", { name: c.save }));
+    }
+    const first = renderForm(c.form);
+    await typeAndSave();
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    first.unmount();
+
+    renderForm(c.form);
+    await screen.findByRole("button", { name: "Restore draft" });
+    await typeAndSave();
+    await waitFor(() => {
+      expect(idsSent(sent, c.route)).toHaveLength(2);
+    });
+    const [id, own] = idsSent(sent, c.route);
+    expect(own).toMatch(UUID);
+    expect(own).not.toBe(id);
+    expect(readDraft(key)).toHaveProperty("clientId", own);
+  });
+
+  it("takes the draft's id back when it is restored after all", async () => {
+    const [c] = CREATES;
+    if (!c) throw new Error("no create form");
+    const sent = stubApi({ ...LISTS, [c.route]: [failure()] });
+    const first = renderForm(c.form);
+    await screen.findByLabelText(c.label, { exact: false });
+    c.fill?.();
+    change(c.label, c.text);
+    fireEvent.click(await screen.findByRole("button", { name: c.save }));
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    first.unmount();
+
+    renderForm(c.form);
+    await screen.findByRole("button", { name: "Restore draft" });
+    change(c.label, c.text);
+    // Long enough for the typed text to be stored, with an id of its own
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    fireEvent.click(screen.getByRole("button", { name: "Restore draft" }));
+    c.fill?.();
+    fireEvent.click(await screen.findByRole("button", { name: c.save }));
+    await waitFor(() => {
+      expect(idsSent(sent, c.route)).toHaveLength(2);
+    });
+    const [id, again] = idsSent(sent, c.route);
+    expect(again).toBe(id);
+  });
+});
+
 describe("a new topic's client id", () => {
   const route = "POST /api/study/topics";
   const topic = {
@@ -484,5 +539,52 @@ describe("a new topic's client id", () => {
     expect(again).toBe(id);
     expect(next).toMatch(UUID);
     expect(next).not.toBe(id);
+  });
+});
+
+describe("a save that ends after its form is gone", () => {
+  const key = draftKey(USER.id, "test", "new");
+  let draft: Draft<{ text: string }>;
+
+  function Probe({ onDraft }: { onDraft: (of: typeof draft) => void }) {
+    const own = useDraft("test", "new", { text: "" });
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          onDraft(own);
+        }}
+      >
+        Take
+      </button>
+    );
+  }
+
+  async function open() {
+    const view = renderForm(() => (
+      <Probe
+        onDraft={(of) => {
+          draft = of;
+        }}
+      />
+    ));
+    fireEvent.click(await screen.findByRole("button", { name: "Take" }));
+    return { view, draft };
+  }
+
+  it("removes its own draft, but not a newer form's", async () => {
+    stubApi({});
+    const first = await open();
+    first.draft.persist({ text: "one" });
+    first.view.unmount();
+    const second = await open();
+    second.draft.persist({ text: "two" });
+
+    first.draft.clear();
+    expect(readDraft(key)).toEqual({ text: "two" });
+
+    second.view.unmount();
+    second.draft.clear();
+    expect(readDraft(key)).toBeNull();
   });
 });
