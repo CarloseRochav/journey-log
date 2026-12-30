@@ -95,6 +95,24 @@ export type DuplicateTopicTitle = {
 };
 
 /**
+ * EntryChanges
+ *
+ * What one save changed: a field that did not change is absent.
+ */
+export type EntryChanges = {
+    entry_time?: TimeChange | null;
+    title?: TextChange | null;
+    body?: TextChange | null;
+    tags?: TagsChange | null;
+    /**
+     * Metrics
+     */
+    metrics?: {
+        [key: string]: ValueChange;
+    } | null;
+};
+
+/**
  * EntryCreate
  */
 export type EntryCreate = {
@@ -985,6 +1003,21 @@ export type NoteUpdate = {
 };
 
 /**
+ * RevisionOut
+ */
+export type RevisionOut = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Changed At
+     */
+    changed_at: string;
+    changes: EntryChanges;
+};
+
+/**
  * RunOut
  *
  * A run without a lapse. ended_* are null for the current run; minutes is null unless
@@ -1225,6 +1258,48 @@ export type SummaryOut = {
      * Latest Value
      */
     latest_value: number | null;
+};
+
+/**
+ * TagsChange
+ */
+export type TagsChange = {
+    /**
+     * From
+     */
+    from: Array<string>;
+    /**
+     * To
+     */
+    to: Array<string>;
+};
+
+/**
+ * TextChange
+ */
+export type TextChange = {
+    /**
+     * From
+     */
+    from: string;
+    /**
+     * To
+     */
+    to: string;
+};
+
+/**
+ * TimeChange
+ */
+export type TimeChange = {
+    /**
+     * From
+     */
+    from: string | null;
+    /**
+     * To
+     */
+    to: string | null;
 };
 
 /**
@@ -1639,6 +1714,22 @@ export type ValidationError = {
     ctx?: {
         [key: string]: unknown;
     };
+};
+
+/**
+ * ValueChange
+ *
+ * Null is no value.
+ */
+export type ValueChange = {
+    /**
+     * From
+     */
+    from: number | null;
+    /**
+     * To
+     */
+    to: number | null;
 };
 
 /**
@@ -2584,6 +2675,46 @@ export type UpdateEntryResponses = {
 };
 
 export type UpdateEntryResponse = UpdateEntryResponses[keyof UpdateEntryResponses];
+
+export type ListEntryRevisionsData = {
+    body?: never;
+    path: {
+        /**
+         * Entry Id
+         */
+        entry_id: string;
+    };
+    query?: never;
+    url: '/api/entries/{entry_id}/revisions';
+};
+
+export type ListEntryRevisionsErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+    /**
+     * Not Found
+     */
+    404: NotFound;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListEntryRevisionsError = ListEntryRevisionsErrors[keyof ListEntryRevisionsErrors];
+
+export type ListEntryRevisionsResponses = {
+    /**
+     * Response List Entry Revisions
+     *
+     * Successful Response
+     */
+    200: Array<RevisionOut>;
+};
+
+export type ListEntryRevisionsResponse = ListEntryRevisionsResponses[keyof ListEntryRevisionsResponses];
 
 export type ListTagsData = {
     body?: never;

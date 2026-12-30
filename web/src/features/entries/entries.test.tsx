@@ -5,11 +5,19 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createApp } from "../../app";
-import { getLogEntryQueryKey } from "../../client/@tanstack/react-query.gen";
-import type { EntryOut } from "../../client/types.gen";
-import { addDays, formatDate, todayIn } from "../../lib/dates";
+import {
+  getLogEntryQueryKey,
+  listEntryRevisionsQueryKey,
+} from "../../client/@tanstack/react-query.gen";
+import type {
+  EntryChanges,
+  EntryOut,
+  MetricOut,
+  RevisionOut,
+} from "../../client/types.gen";
+import { addDays, formatDate, formatMoment, todayIn } from "../../lib/dates";
 import { draftKey } from "../../lib/drafts";
-import { json, renderForm, stubApi, USER } from "../../test/forms";
+import { failure, json, renderForm, stubApi, USER } from "../../test/forms";
 import { EntriesTable } from "./EntriesTable";
 import { EntryForm } from "./EntryForm";
 import { EntryView } from "./EntryView";
@@ -30,10 +38,11 @@ const ENTRY: EntryOut = {
   metrics: {},
 };
 const PUT = `PUT /api/entries/${ENTRY.id}`;
+const HISTORY = `GET /api/entries/${ENTRY.id}/revisions`;
 const LISTS = { "GET /api/tags": [json([])] };
 
 function view(entry: EntryOut) {
-  stubApi({});
+  stubApi({ [HISTORY]: [json([])] });
   renderForm(() => <EntryView entry={entry} metrics={[]} onEdit={vi.fn()} />);
   return screen.findByRole("article");
 }
@@ -92,9 +101,120 @@ describe("an entry", () => {
   });
 });
 
+describe("the history of an entry", () => {
+  const metric = (id: string, changes: Partial<MetricOut>): MetricOut => ({
+    id,
+    key: id,
+    name: id,
+    unit: "",
+    kind: "number",
+    min: null,
+    max: null,
+    default_agg: "avg",
+    archived: false,
+    show_on_dashboard: true,
+    ...changes,
+  });
+  const METRICS = [
+    metric("sleep", { name: "Sleep", unit: "h" }),
+    metric("gym", { name: "Gym", kind: "boolean", archived: true }),
+  ];
+  const revision = (id: string, changes: EntryChanges): RevisionOut => ({
+    id,
+    changed_at: "2026-03-01T21:45:10.5Z",
+    changes,
+  });
+
+  function history(answers: (() => Response)[], user = USER) {
+    stubApi({ [HISTORY]: answers });
+    renderForm(
+      () => <EntryView entry={ENTRY} metrics={METRICS} onEdit={vi.fn()} />,
+      user,
+    );
+  }
+  /** Each changed field with its text before and after. */
+  const shown = () =>
+    screen
+      .getAllByRole("term")
+      .map((term) => [
+        term.textContent,
+        ...[...(term.parentElement?.querySelectorAll("dd") ?? [])].map(
+          ({ textContent }) => textContent,
+        ),
+      ]);
+
+  it("is not there without a change", async () => {
+    const answer = vi.fn(json([]));
+    history([answer]);
+    await screen.findByRole("article");
+    await waitFor(() => {
+      expect(answer).toHaveBeenCalled();
+    });
+    expect(screen.queryByText(/History/)).toBeNull();
+  });
+
+  it("shows each save, before and after, closed at first", async () => {
+    const changes: EntryChanges = {
+      entry_time: { from: "21:40:00", to: null },
+      title: { from: "Old", to: "New" },
+      body: { from: "", to: "One\ntwo" },
+      tags: { from: ["home", "work"], to: [] },
+      metrics: { sleep: { from: 7.5, to: 8 }, gym: { from: 1, to: null } },
+    };
+    history([
+      json([
+        revision("2", { title: { from: "New", to: "Newer" } }),
+        revision("1", changes),
+      ]),
+    ]);
+
+    const summary = await screen.findByText("History (2)");
+    expect(summary.closest("details")?.open).toBe(false);
+    expect(shown()).toEqual([
+      ["Title", "BeforeNew", "AfterNewer"],
+      ["Time", "Before21:40", "Afterempty"],
+      ["Title", "BeforeOld", "AfterNew"],
+      ["Text", "Beforeempty", "AfterOne\ntwo"],
+      ["Tags", "Beforehome, work", "Afterempty"],
+      ["Sleep", "Before7.5 h", "After8 h"],
+      ["Gym", "BeforeYes", "Afterempty"],
+    ]);
+  });
+
+  it("shows when, in the user's time zone", async () => {
+    history([json([revision("1", { title: { from: "", to: "New" } })])], {
+      ...USER,
+      timezone: "Asia/Kathmandu",
+    });
+    expect(
+      (await screen.findByText(/03:30/)).closest("time")?.textContent,
+    ).toBe(formatMoment("2026-03-02", "03:30"));
+  });
+
+  it("shows an old body as text, never as HTML or markdown", async () => {
+    const body = "<script>alert(1)</script> **bold**";
+    history([json([revision("1", { body: { from: body, to: "" } })])]);
+
+    expect(await screen.findByText(body)).toBeTruthy();
+    expect(screen.getByRole("article").querySelector("script, strong")).toBe(
+      null,
+    );
+  });
+
+  it("can be loaded again after a failure", async () => {
+    history([
+      failure(),
+      json([revision("1", { title: { from: "", to: "New" } })]),
+    ]);
+    fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("History (1)")).toBeTruthy();
+  });
+});
+
 describe("deleting an entry", () => {
-  it("drops the quick log's values of its date", async () => {
+  it("drops the quick log's values of its date, and its history", async () => {
     stubApi({
+      [HISTORY]: [json([])],
       [`DELETE /api/entries/${ENTRY.id}`]: [
         () => new Response(null, { status: 204 }),
       ],
@@ -110,6 +230,11 @@ describe("deleting an entry", () => {
 
     await waitFor(() => {
       expect(queryClient.getQueryData(logKey)).toBeUndefined();
+      expect(
+        queryClient.getQueryData(
+          listEntryRevisionsQueryKey({ path: { entry_id: ENTRY.id } }),
+        ),
+      ).toBeUndefined();
     });
   });
 });

@@ -213,7 +213,7 @@ echo "the day, read back: 200"
 request 200 "/api/entries/$entry" --header "$cookie"
 expect_body "$logged"
 
-echo "a second entry on the day: 201, listed and deleted"
+echo "a second entry on the day: 201, listed"
 send 201 /api/entries "{\"entry_date\":\"$today\",\"entry_time\":\"23:59\"}" --header "$cookie"
 second=$(body_id)
 [ "$second" != "$entry" ] || fail "the entry of the quick log was given again"
@@ -221,6 +221,15 @@ request 200 "/api/entries?from=$today&to=$today" --header "$cookie"
 for id in "$second" "$entry"; do
     grep --quiet "$id" "$tmp/body" || fail "not in the list of the day: $id"
 done
+
+echo "its history: 200, empty, then one change"
+request 200 "/api/entries/$second/revisions" --header "$cookie"
+expect_body '[]'
+send 200 "/api/entries/$second" "{\"entry_date\":\"$today\",\"title\":\"Changed\"}" \
+    --request PUT --header "$cookie"
+request 200 "/api/entries/$second/revisions" --header "$cookie"
+[[ $(<"$tmp/body") == *'"changes":{"title":{"from":"","to":"Changed"}}}]' ]] \
+    || fail "not the change: $(<"$tmp/body")"
 request 204 "/api/entries/$second" --request DELETE --header "$cookie"
 
 echo "an earlier day: 200"

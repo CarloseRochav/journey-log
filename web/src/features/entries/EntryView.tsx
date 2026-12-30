@@ -7,12 +7,15 @@ import {
   getEntryQueryKey,
   getLogEntryQueryKey,
   listEntriesQueryKey,
+  listEntryRevisionsQueryKey,
   listTagsQueryKey,
 } from "../../client/@tanstack/react-query.gen";
 import type { EntryOut, MetricOut } from "../../client/types.gen";
 import { isNotAuthenticated } from "../../lib/api";
 import { useToday } from "../../lib/today";
 import { metricsOf } from "./entryForm";
+import { EntryHistory } from "./EntryHistory";
+import { formatValue } from "./formatValue";
 import { EntryMoment } from "./EntryMoment";
 import { MarkdownBody } from "../../components/MarkdownBody";
 
@@ -85,6 +88,7 @@ export function EntryView({ entry, metrics, onEdit }: EntryViewProps) {
           ))}
         </dl>
       )}
+      <EntryHistory entryId={entry.id} metrics={metrics} />
     </article>
   );
 }
@@ -102,6 +106,9 @@ function Actions({ entry, onEdit }: ActionsProps) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const entryKey = getEntryQueryKey({ path: { entry_id: entry.id } });
+  const historyKey = listEntryRevisionsQueryKey({
+    path: { entry_id: entry.id },
+  });
   const logKey = getLogEntryQueryKey({ query: { date: entry.entry_date } });
 
   const remove = useMutation({
@@ -120,6 +127,7 @@ function Actions({ entry, onEdit }: ActionsProps) {
       void queryClient.invalidateQueries({ queryKey: listTagsQueryKey() });
       // When this page has been left while it was deleted
       queryClient.removeQueries({ queryKey: entryKey, type: "inactive" });
+      queryClient.removeQueries({ queryKey: historyKey, type: "inactive" });
     },
     onSettled: () => {
       deleting.current = false;
@@ -137,6 +145,7 @@ function Actions({ entry, onEdit }: ActionsProps) {
           void navigate({ to: "/entries", replace: true }).then(() => {
             // Only now: this page would load it again
             queryClient.removeQueries({ queryKey: entryKey });
+            queryClient.removeQueries({ queryKey: historyKey });
           });
         },
         // It may have been deleted elsewhere: loading it again tells
@@ -201,9 +210,4 @@ function Actions({ entry, onEdit }: ActionsProps) {
       )}
     </div>
   );
-}
-
-function formatValue({ kind, unit }: MetricOut, value: number): string {
-  if (kind === "boolean") return value === 1 ? "Yes" : "No";
-  return unit ? `${String(value)} ${unit}` : String(value);
 }

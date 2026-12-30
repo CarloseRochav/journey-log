@@ -42,6 +42,7 @@ BODIES: dict[str, object] = {
     "get_entry": None,
     "update_entry": {"entry_date": "2026-04-01", "title": "Taken over", "tags": ["taken"]},
     "delete_entry": None,
+    "list_entry_revisions": None,
     "update_tracker": {"name": "Taken over"},
     "get_tracker_status": None,
     "list_lapses": None,

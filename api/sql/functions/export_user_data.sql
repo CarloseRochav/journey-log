@@ -36,6 +36,12 @@ BEGIN
       )
       FROM app.entries t
     ),
+    'entry_revisions', (
+      SELECT coalesce(
+        jsonb_agg(to_jsonb(t) - 'user_id' ORDER BY t.entry_id, t.changed_at, t.id), '[]'
+      )
+      FROM app.entry_revisions t
+    ),
     'entry_metrics', (
       SELECT coalesce(jsonb_agg(to_jsonb(t) - 'user_id' ORDER BY t.entry_id, t.metric_id), '[]')
       FROM app.entry_metrics t

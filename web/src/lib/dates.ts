@@ -1,6 +1,5 @@
-/** Today's date in a time zone, as YYYY-MM-DD. */
-export function todayIn(timeZone: string): string {
-  const now = new Date();
+/** Today's date in a time zone, as YYYY-MM-DD; or that of another moment. */
+export function todayIn(timeZone: string, now = new Date()): string {
   try {
     return formatIn(timeZone, now);
   } catch (error) {
@@ -24,9 +23,8 @@ function formatIn(timeZone: string | undefined, date: Date): string {
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
-/** The time of day in a time zone, as HH:MM on a 24-hour clock. */
-export function nowTimeIn(timeZone: string): string {
-  const now = new Date();
+/** The time of day in a time zone, as HH:MM on a 24-hour clock; now, or at another moment. */
+export function nowTimeIn(timeZone: string, now = new Date()): string {
   try {
     return timeIn(timeZone, now);
   } catch (error) {
@@ -87,6 +85,12 @@ export function formatDate(date: string): string {
 export function formatMoment(date: string, time: string | null): string {
   const day = formatDate(date);
   return time ? `${day}, ${formatTime(time)}` : day;
+}
+
+/** A timestamp of the API as the day and time it was in a time zone. */
+export function formatInstant(timeZone: string, timestamp: string): string {
+  const moment = new Date(timestamp);
+  return formatMoment(todayIn(timeZone, moment), nowTimeIn(timeZone, moment));
 }
 
 const DAY_MS = 86_400_000;

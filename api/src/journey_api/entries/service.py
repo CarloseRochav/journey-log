@@ -14,6 +14,7 @@ from journey_api.entries.schemas import (
     EntryPage,
     EntrySummary,
     LogIn,
+    RevisionOut,
 )
 
 
@@ -48,6 +49,15 @@ async def page(
 
 async def get(conn: AsyncConnection, entry_id: UUID) -> EntryOut | None:
     return await fetch_optional(conn, EntryOut, "SELECT * FROM app.entry_get(%s)", entry_id)
+
+
+async def revisions(conn: AsyncConnection, entry_id: UUID) -> list[RevisionOut] | None:
+    # The list is empty for an unknown entry too
+    if await get(conn, entry_id) is None:
+        return None
+    return await fetch_all(
+        conn, RevisionOut, "SELECT * FROM app.entry_revisions_list(%s)", entry_id
+    )
 
 
 async def create(conn: AsyncConnection, entry: EntryCreate) -> EntryOut:

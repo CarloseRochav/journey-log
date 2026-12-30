@@ -2,7 +2,7 @@ from datetime import date, datetime, time
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from journey_api.schemas import NO_NUL, ClientId, Number, RequestModel, TimeOfDay
 
@@ -63,6 +63,49 @@ class EntryCursor(BaseModel):
     entry_date: date
     entry_time: TimeOfDay | None
     id: UUID
+
+
+class _Change(BaseModel):
+    # "from" is a keyword of Python
+    model_config = ConfigDict(serialize_by_alias=True)
+
+
+class TextChange(_Change):
+    old: str = Field(alias="from")
+    to: str
+
+
+class TimeChange(_Change):
+    old: time | None = Field(alias="from")
+    to: time | None
+
+
+class TagsChange(_Change):
+    old: list[str] = Field(alias="from")
+    to: list[str]
+
+
+class ValueChange(_Change):
+    """Null is no value."""
+
+    old: float | None = Field(alias="from")
+    to: float | None
+
+
+class EntryChanges(BaseModel):
+    """What one save changed: a field that did not change is absent."""
+
+    entry_time: TimeChange | None = None
+    title: TextChange | None = None
+    body: TextChange | None = None
+    tags: TagsChange | None = None
+    metrics: dict[UUID, ValueChange] | None = None
+
+
+class RevisionOut(BaseModel):
+    id: UUID
+    changed_at: datetime
+    changes: EntryChanges
 
 
 class EntryLocked(BaseModel):

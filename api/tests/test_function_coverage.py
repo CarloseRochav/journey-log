@@ -22,6 +22,7 @@ from psycopg.types.json import Jsonb
 
 import catalog
 from conftest import Tenant, Tenants, TestDatabase, new_session, sha256
+from exports import revise
 from metrics import WATER, query, set_user
 
 DAY_A = date(2026, 3, 1)
@@ -161,6 +162,11 @@ CASES: dict[str, list[Case]] = {
         case(NO_ROW, lambda w: [w.a.entry, Jsonb({str(w.a.metric): None})]),
         case(UNKNOWN_METRIC, lambda w: [w.b.entry, Jsonb({str(w.a.metric): 1})]),
     ],
+    "app.entry_revision_add(uuid,jsonb)": [
+        case(FALSE, lambda w: [w.a.entry, Jsonb({})]),
+        case(OWN, lambda w: [w.b.entry, Jsonb({})]),
+    ],
+    "app.entry_revisions_list(uuid)": [case(NO_ROW, lambda w: [w.a.entry])],
     "app.entry_tags_set(uuid,jsonb)": [
         case(NOT_REFERENCED, lambda w: [w.a.entry, Jsonb(["taken"])]),
         # Nothing to refuse, but the links of a must stay
@@ -456,6 +462,8 @@ def world(migrated_db: TestDatabase, superuser: psycopg.Connection, tenants: Ten
         a=fill(tenants, tenants.a, DAY_A, "of_a", "key_a"),
         b=fill(tenants, tenants.b, DAY_B, "of_b", "key_b"),
     )
+    revise(superuser, world.a.user, world.a.entry, "of_a")
+    revise(superuser, world.b.user, world.b.entry, "of_b")
     # For app.session_create, app.metrics_seed and the purge of app.study_note_trash to act on
     expire = b"UPDATE app.sessions SET expires_at = now() - interval '1 hour' WHERE token_hash = %s"
     remove = b"DELETE FROM app.metric_definitions WHERE key = 'energy' AND user_id = %s"

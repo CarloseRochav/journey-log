@@ -19,7 +19,7 @@ from psycopg.errors import InsufficientPrivilege
 import catalog
 from conftest import Tenants, TestDatabase, new_session
 from database import TEST_DATABASE, require_test_database
-from exports import Data, fill
+from exports import Data, fill, revise
 
 BACKUP = "journey_backup"
 MANIFEST = Path(__file__).resolve().parents[1] / "backup" / "manifest.sql"
@@ -42,7 +42,7 @@ class Filled:
 
 
 @pytest.fixture
-def filled_data(tenants: Tenants) -> Filled:
+def filled_data(tenants: Tenants, superuser: psycopg.Connection) -> Filled:
     """Both users with something in every table with a user, and the ids fill made."""
     made: list[Data] = []
     for tenant, name, day in (
@@ -50,6 +50,7 @@ def filled_data(tenants: Tenants) -> Filled:
         (tenants.b, "of_b", date(2026, 5, 1)),
     ):
         made.append(fill(tenants, tenant, name, day))
+        revise(superuser, tenant, made[-1].full, name)
         new_session(tenants, tenant)  # fill leaves sessions empty
     return Filled(tenants, made[0], made[1])
 

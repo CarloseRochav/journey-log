@@ -10,7 +10,7 @@ import pytest
 
 import catalog
 from conftest import Tenants, TestDatabase, new_session, password_hash, session_user
-from exports import fill
+from exports import fill, revise
 from journey_api import cli
 from journey_api.auth.passwords import PASSWORD_MAX_LENGTH, verify_password
 
@@ -377,10 +377,13 @@ def test_set_password_of_an_unknown_email(
 
 
 @pytest.fixture
-def filled(tenants: Tenants) -> Tenants:
+def filled(tenants: Tenants, superuser: psycopg.Connection) -> Tenants:
     """Both users with rows in every table with a user, and a session each."""
-    fill(tenants, tenants.a, "of_a", date(2026, 3, 1))
-    fill(tenants, tenants.b, "of_b", date(2026, 5, 1))
+    for tenant, name, day in (
+        (tenants.a, "of_a", date(2026, 3, 1)),
+        (tenants.b, "of_b", date(2026, 5, 1)),
+    ):
+        revise(superuser, tenant, fill(tenants, tenant, name, day).full, name)
     new_session(tenants, tenants.a)
     new_session(tenants, tenants.b)
     return tenants

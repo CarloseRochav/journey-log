@@ -84,6 +84,7 @@ def test_api_can_execute_only_these_functions(owner: psycopg.Connection) -> None
         "app.entry_get(uuid)",
         "app.entry_log(jsonb)",
         "app.entry_log_get(date)",
+        "app.entry_revisions_list(uuid)",
         "app.entry_update(uuid,jsonb)",
         "app.export_user_data()",
         "app.health_check()",

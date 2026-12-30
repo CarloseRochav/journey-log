@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { useSyncExternalStore } from "react";
 
-import { nowTimeIn, todayIn } from "./dates";
+import { formatInstant, nowTimeIn, todayIn } from "./dates";
 import { meOptions } from "./me";
 
 const layout = getRouteApi("/_authed");
@@ -19,6 +19,13 @@ export function useNowTime(): () => string {
   const { user: checked } = layout.useRouteContext();
   const { data: user = checked } = useQuery(meOptions);
   return () => nowTimeIn(user.timezone);
+}
+
+/** Formats a timestamp of the API in the user's time zone. */
+export function useFormatInstant(): (timestamp: string) => string {
+  const { user: checked } = layout.useRouteContext();
+  const { data: user = checked } = useQuery(meOptions);
+  return (timestamp) => formatInstant(user.timezone, timestamp);
 }
 
 function subscribe(onChange: () => void): () => void {
