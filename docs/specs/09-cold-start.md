@@ -367,3 +367,10 @@ change.
 | "Discard draft" makes a new client id too (slice 03, asked while planning it) | The discarded draft's record may have been stored with an answer that was lost: new text sent with the same id would get that record back, and the new text would be dropped |
 | `/me` returns the user's id; old study drafts move only when opened | Found by the review: the web app had no user id, and a bulk move would hand drafts across accounts |
 | No smaller image in this spec | The largest part of the cold start is Azure creating the container; with the api warm it no longer reaches the user |
+| The retries live in the client's `fetch` (`web/src/lib/resilientFetch.ts`), not in each form (slice 04) | One place decides for every route, and a form cannot forget it |
+| A newer save replaces an older one only on the same route, and only when it sets every field the older one set (slice 04) | A `PATCH` of one field, or a metric in a quick log, would otherwise drop the older one's other fields. Those are sent one after the other |
+| A replaced save gets the newer save's answer (slice 04) | Its caller asked for the record to be saved, and the newer save holds all it had |
+| Pending saves are dropped at logout, at a login (another tab's too) and at a 401 (slice 04) | The cookie may be another user's by then: a create sent again would be stored in their account |
+| A topic's move is retried too; a create without a client id is not (slice 04) | The move sets a place, so twice is the same as once. The create would be stored twice |
+| Exports are not retried (slice 04) | They already wait 120 s, and the button is there to press again |
+| A save that ends after its form is gone removes only the draft that form wrote (slice 04) | A save can now take over 90 s, and the user may be typing in a new form with the same draft key |

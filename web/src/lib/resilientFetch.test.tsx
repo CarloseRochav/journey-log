@@ -1,0 +1,445 @@
+// Waiting and retrying (spec 09, slice 04), against a stubbed network and a fake clock.
+import { QueryClientProvider } from "@tanstack/react-query";
+import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
+import { act, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { createApp } from "../app";
+import { client } from "../client/client.gen";
+import { Unreachable } from "./api";
+import { covers, holds } from "./holds";
+import { dropPendingSaves, resilientFetch } from "./resilientFetch";
+import { isWaking } from "./waking";
+
+const ID = "00000000-0000-4000-8000-0000000000a1";
+const NOTE = `/api/study/notes/${ID}`;
+const ENTRY = `/api/entries/${ID}`;
+
+type Answer = () => Response | Promise<Response>;
+interface Sent {
+  call: string;
+  body: unknown;
+}
+
+let sent: Sent[];
+let answers: Record<string, Answer[]>;
+let healthy: boolean;
+
+const lost: Answer = () => Promise.reject(new TypeError("Failed to fetch"));
+const json =
+  (body: unknown, status = 200): Answer =>
+  () =>
+    Response.json(body, { status });
+const gone = json({ detail: "not_found" }, 404);
+const done: Answer = () => new Response(null, { status: 204 });
+
+/** An answer that the test gives when it wants. */
+function held() {
+  let give!: (answer: Answer) => void;
+  const later = new Promise<Answer>((resolve) => {
+    give = resolve;
+  });
+  return { answer: () => later.then((answer) => answer()), give };
+}
+
+const api = resilientFetch(15_000);
+
+function send(method: string, path: string, body?: unknown) {
+  const result = api(new URL(path, location.href), {
+    method,
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  // Looked at later: until then it is not an unhandled rejection
+  result.catch(() => undefined);
+  return result;
+}
+
+const calls = () => sent.map(({ call }) => call);
+// Before the clock is faked
+const realTimeout = globalThis.setTimeout;
+
+/** Reading a body takes real turns of the event loop, before and after the clock moves. */
+async function turns() {
+  for (let turn = 0; turn < 3; turn++) {
+    await new Promise((resolve) => realTimeout(resolve, 0));
+  }
+}
+const tick = (ms = 0) =>
+  act(async () => {
+    await turns();
+    // In steps: what one timer starts can set the next one
+    for (let left = ms; left > 0; left -= 1_000) {
+      await vi.advanceTimersByTimeAsync(Math.min(left, 1_000));
+      await turns();
+    }
+  });
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  sent = [];
+  answers = {};
+  healthy = true;
+  vi.stubGlobal(
+    "Request",
+    class extends Request {
+      constructor(input: RequestInfo | URL, init?: RequestInit) {
+        super(
+          typeof input === "string" ? new URL(input, location.href) : input,
+          init,
+        );
+      }
+    },
+  );
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (request: Request) => {
+      const { pathname, search } = new URL(request.url);
+      if (pathname === "/api/health") {
+        return healthy
+          ? Response.json({ status: "ok", db: "ok" })
+          : Response.json({ status: "degraded" }, { status: 503 });
+      }
+      const call = `${request.method} ${pathname}${search}`;
+      const text = await request.text();
+      sent.push({ call, body: text ? (JSON.parse(text) as unknown) : null });
+      const queue = answers[call];
+      const answer = queue && queue.length > 1 ? queue.shift() : queue?.[0];
+      return answer ? answer() : new Response(null, { status: 500 });
+    }),
+  );
+});
+
+afterEach(async () => {
+  dropPendingSaves();
+  await tick(3_000);
+  expect(isWaking()).toBe(false);
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe("waiting", () => {
+  it.each<[string, Answer]>([
+    ["no answer", lost],
+    ["a 502", json({ detail: "unavailable" }, 502)],
+    ["a 503", json({ detail: "unavailable" }, 503)],
+    ["a proxy's 504", () => new Response("<html>", { status: 504 })],
+  ])("polls health after %s and sends again when it is ok", async (_, bad) => {
+    healthy = false;
+    answers["GET /api/tags"] = [bad, json(["a"])];
+    const result = send("GET", "/api/tags");
+    await tick(7_000);
+    expect(isWaking()).toBe(true);
+    expect(calls()).toHaveLength(1);
+    healthy = true;
+    await tick(3_000);
+    expect(await (await result).json()).toEqual(["a"]);
+    expect(isWaking()).toBe(false);
+  });
+
+  it("gives the error after 90 s", async () => {
+    healthy = false;
+    answers["GET /api/tags"] = [lost];
+    const settled = vi.fn();
+    const result = send("GET", "/api/tags");
+    result.catch(settled);
+    await tick(89_000);
+    expect(settled).not.toHaveBeenCalled();
+    await tick(1_500);
+    await expect(result).rejects.toBeInstanceOf(Unreachable);
+    expect(calls()).toHaveLength(1);
+  });
+
+  it("still polls after the clock was set back", async () => {
+    answers["GET /api/tags"] = [lost, json([]), lost, json([])];
+    await Promise.all([send("GET", "/api/tags"), tick(1_000)]);
+    vi.setSystemTime(Date.now() - 3_600_000);
+    const result = send("GET", "/api/tags");
+    await tick(4_000);
+    expect((await result).status).toBe(200);
+  });
+
+  it("stops when the query is no longer wanted", async () => {
+    healthy = false;
+    answers["GET /api/tags"] = [lost];
+    const cancel = new AbortController();
+    const result = api(new URL("/api/tags", location.href), {
+      signal: cancel.signal,
+    });
+    result.catch(() => undefined);
+    await tick(1_000);
+    cancel.abort();
+    await tick();
+    await expect(result).rejects.toHaveProperty("name", "AbortError");
+    expect(isWaking()).toBe(false);
+  });
+
+  it.each(["/api/auth/login", "/api/auth/logout"])(
+    "never sends %s again",
+    async (path) => {
+      answers[`POST ${path}`] = [lost];
+      const result = send("POST", path, {});
+      await tick(100_000);
+      await expect(result).rejects.toBeInstanceOf(Unreachable);
+      expect(calls()).toEqual([`POST ${path}`]);
+    },
+  );
+
+  it("does not repeat a create without a client id", async () => {
+    answers["POST /api/kpis"] = [lost];
+    const result = send("POST", "/api/kpis", { name: "x" });
+    await tick(100_000);
+    await expect(result).rejects.toBeInstanceOf(Unreachable);
+    expect(calls()).toHaveLength(1);
+  });
+
+  it("shows the message in the app, also during the first load", async () => {
+    vi.stubGlobal("scrollTo", vi.fn());
+    vi.stubGlobal("matchMedia", () => ({
+      matches: false,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    client.setConfig({ fetch: resilientFetch(15_000) });
+    healthy = false;
+    answers["GET /api/auth/me"] = [
+      lost,
+      json({ detail: "not_authenticated" }, 401),
+    ];
+    const app = createApp(createMemoryHistory({ initialEntries: ["/"] }));
+    render(
+      <QueryClientProvider client={app.queryClient}>
+        <RouterProvider router={app.router} />
+      </QueryClientProvider>,
+    );
+    await tick(2_000);
+    expect(screen.queryByText("Waking up the server…")).not.toBeNull();
+    healthy = true;
+    await tick(5_000);
+    expect(screen.queryByText("Waking up the server…")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Log in" })).not.toBeNull();
+  });
+});
+
+describe("saves of one record", () => {
+  it("arrive in the order they were made", async () => {
+    const first = held();
+    answers[`PUT ${ENTRY}`] = [first.answer, json({ title: "b" })];
+    const a = send("PUT", ENTRY, { title: "a" });
+    const b = send("PUT", ENTRY, { title: "b" });
+    await tick();
+    expect(sent.map(({ body }) => body)).toEqual([{ title: "a" }]);
+    first.give(json({ title: "a" }));
+    await tick();
+    expect(sent.map(({ body }) => body)).toEqual([
+      { title: "a" },
+      { title: "b" },
+    ]);
+    expect(await (await a).json()).toEqual({ title: "a" });
+    expect(await (await b).json()).toEqual({ title: "b" });
+  });
+
+  it("never sends a replaced one again, and gives it the newer answer", async () => {
+    healthy = false;
+    answers[`PUT ${ENTRY}`] = [lost, json({ title: "b" })];
+    const a = send("PUT", ENTRY, { title: "a" });
+    await tick(1_000);
+    const b = send("PUT", ENTRY, { title: "b" });
+    await tick();
+    healthy = true;
+    await tick(100_000);
+    expect(sent.map(({ body }) => body)).toEqual([
+      { title: "a" },
+      { title: "b" },
+    ]);
+    expect(await (await a).json()).toEqual({ title: "b" });
+    expect(await (await b).json()).toEqual({ title: "b" });
+  });
+
+  it("drops a replaced one that fails while it is being sent", async () => {
+    const first = held();
+    answers[`PUT ${ENTRY}`] = [first.answer, json({ title: "b" })];
+    const a = send("PUT", ENTRY, { title: "a" });
+    const b = send("PUT", ENTRY, { title: "b" });
+    await tick();
+    first.give(lost);
+    await tick(10_000);
+    expect(calls()).toHaveLength(2);
+    expect((await a).status).toBe(200);
+    expect((await b).status).toBe(200);
+  });
+
+  it("keeps an older one with a field that the newer one lacks", async () => {
+    healthy = false;
+    const path = `/api/metrics/${ID}`;
+    answers[`PATCH ${path}`] = [lost, json({})];
+    void send("PATCH", path, { name: "Sleep" });
+    void send("PATCH", path, { show_on_dashboard: true });
+    await tick();
+    healthy = true;
+    await tick(10_000);
+    expect(sent.map(({ body }) => body)).toEqual([
+      { name: "Sleep" },
+      { name: "Sleep" },
+      { show_on_dashboard: true },
+    ]);
+  });
+
+  it("are not held up by another record", async () => {
+    const other = "/api/entries/00000000-0000-4000-8000-0000000000a2";
+    const first = held();
+    answers[`PUT ${ENTRY}`] = [first.answer];
+    answers[`PUT ${other}`] = [json({})];
+    void send("PUT", ENTRY, {});
+    const second = send("PUT", other, {});
+    await tick();
+    expect((await second).status).toBe(200);
+    first.give(json({}));
+  });
+
+  it("are dropped by a delete, its create included", async () => {
+    healthy = false;
+    answers["POST /api/entries"] = [lost];
+    answers[`DELETE ${ENTRY}`] = [done];
+    const create = send("POST", "/api/entries", { id: ID });
+    const save = send("PUT", ENTRY, { title: "a" });
+    await tick(1_000);
+    const remove = send("DELETE", ENTRY);
+    healthy = true;
+    await tick(100_000);
+    expect(calls()).toEqual(["POST /api/entries", `DELETE ${ENTRY}`]);
+    await expect(create).rejects.toBeInstanceOf(Unreachable);
+    await expect(save).rejects.toBeInstanceOf(Unreachable);
+    expect((await remove).status).toBe(204);
+  });
+
+  it.each<[string, () => Promise<unknown>]>([
+    [
+      "a logout",
+      () => {
+        answers["POST /api/auth/logout"] = [done];
+        return send("POST", "/api/auth/logout");
+      },
+    ],
+    [
+      "a login",
+      () => {
+        answers["POST /api/auth/login"] = [json({})];
+        return send("POST", "/api/auth/login", {});
+      },
+    ],
+    [
+      "a 401",
+      () => {
+        answers["GET /api/tags"] = [json({ detail: "not_authenticated" }, 401)];
+        return send("GET", "/api/tags");
+      },
+    ],
+  ])("are not sent again after %s", async (_, end) => {
+    healthy = false;
+    answers["POST /api/entries"] = [lost, json({}, 201)];
+    const create = send("POST", "/api/entries", { id: ID });
+    await tick(1_000);
+    await end();
+    healthy = true;
+    await tick(100_000);
+    expect(calls().filter((call) => call === "POST /api/entries")).toHaveLength(
+      1,
+    );
+    await expect(create).rejects.toBeInstanceOf(Unreachable);
+  });
+});
+
+describe("a refusal after a lost answer", () => {
+  const stale = json({ detail: "stale_note" }, 409);
+  const body = { body: "mine", minutes: null, updated_at: "old" };
+
+  it("counts as saved when the note holds what was sent", async () => {
+    const note = { id: ID, body: "mine", minutes: null, updated_at: "new" };
+    answers[`PUT ${NOTE}`] = [lost, stale];
+    answers[`GET ${NOTE}`] = [json(note)];
+    const result = send("PUT", NOTE, body);
+    await tick(5_000);
+    expect((await result).status).toBe(200);
+    expect(await (await result).json()).toEqual(note);
+  });
+
+  it("stands when the note holds something else", async () => {
+    answers[`PUT ${NOTE}`] = [lost, stale];
+    answers[`GET ${NOTE}`] = [json({ id: ID, body: "theirs", minutes: null })];
+    const result = send("PUT", NOTE, body);
+    await tick(5_000);
+    expect((await result).status).toBe(409);
+  });
+
+  it("is not checked when no answer was lost", async () => {
+    answers[`PUT ${NOTE}`] = [stale];
+    const result = send("PUT", NOTE, body);
+    await tick(5_000);
+    expect((await result).status).toBe(409);
+    expect(calls()).toEqual([`PUT ${NOTE}`]);
+  });
+
+  it("finds a record without a route of its own in its list", async () => {
+    const path = `/api/metrics/${ID}`;
+    answers[`PATCH ${path}`] = [lost, json({ detail: "x" }, 409)];
+    answers["GET /api/metrics?include_archived=true"] = [
+      json([{ id: "other" }, { id: ID, name: "Sleep" }]),
+    ];
+    const result = send("PATCH", path, { name: "Sleep" });
+    await tick(5_000);
+    expect((await result).status).toBe(200);
+  });
+
+  it("checks a quick log by its date", async () => {
+    const log = { entry_date: "2026-12-30", metrics: { [ID]: 3 } };
+    answers["POST /api/entries/log"] = [
+      lost,
+      json({ detail: "entry_locked" }, 409),
+    ];
+    answers["GET /api/entries/log?date=2026-12-30"] = [json(log)];
+    const result = send("POST", "/api/entries/log", log);
+    await tick(5_000);
+    expect((await result).status).toBe(200);
+  });
+
+  it.each([
+    ["DELETE", ENTRY],
+    ["POST", `/api/abstinence/lapses/${ID}/undo`],
+  ])("a 404 counts as done: %s %s", async (method, path) => {
+    answers[`${method} ${path}`] = [lost, gone];
+    const result = send(method, path);
+    await tick(5_000);
+    expect((await result).status).toBe(204);
+  });
+
+  it("a delete's first 404 stands", async () => {
+    answers[`DELETE ${ENTRY}`] = [gone];
+    const result = send("DELETE", ENTRY);
+    await tick();
+    expect((await result).status).toBe(404);
+  });
+});
+
+describe("holds", () => {
+  it.each<[string, unknown, unknown, boolean]>([
+    ["a time to the minute", { t: "10:30:00" }, { t: "10:30" }, true],
+    ["another time", { t: "10:31:00" }, { t: "10:30" }, false],
+    ["tags in any order", { tags: ["a", "b"] }, { tags: ["B", "a"] }, true],
+    ["a removed metric", { metrics: {} }, { metrics: { x: null } }, true],
+    ["a kept metric", { metrics: { x: 1 } }, { metrics: { x: null } }, false],
+    ["a trashed note", { deleted_at: "2026" }, { trashed: true }, true],
+    ["a restored note", { deleted_at: null }, { trashed: true }, false],
+    ["no record", null, { title: "a" }, false],
+  ])("%s", (_, record, body, expected) => {
+    expect(holds(record, body)).toBe(expected);
+  });
+});
+
+describe("covers", () => {
+  it("looks inside the metrics: only the given ones change", () => {
+    expect(covers({ metrics: { a: 1, b: 2 } }, { metrics: { a: 3 } })).toBe(
+      true,
+    );
+    expect(covers({ metrics: { b: 2 } }, { metrics: { a: 3 } })).toBe(false);
+  });
+});

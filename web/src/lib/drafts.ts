@@ -249,6 +249,10 @@ export function useDraft<T extends object>(
   // Whether this form has written: until then, values equal to the server's clear nothing, so
   // the form's first render cannot remove the draft it offers
   const wrote = useRef(false);
+  // What this form stored last, and whether it is still on the page: a save can end long after
+  // its form is gone, when the draft may be a newer form's (spec 09, slice 04)
+  const stored = useRef<unknown>(null);
+  const mounted = useRef(true);
 
   // Only refs: the copy that the unmount keeps is as good as the latest
   function flush() {
@@ -261,19 +265,19 @@ export function useDraft<T extends object>(
       return;
     }
     wrote.current = true;
-    writeDraft(
-      next.key,
-      withClientId(
-        next.values,
-        latest.current.withClientId ? latest.current.clientId : null,
-      ),
+    stored.current = withClientId(
+      next.values,
+      latest.current.withClientId ? latest.current.clientId : null,
     );
+    writeDraft(next.key, stored.current);
   }
 
   useEffect(() => {
+    mounted.current = true;
     window.addEventListener("pagehide", flush);
     flushers.add(flush);
     return () => {
+      mounted.current = false;
       flushers.delete(flush);
       window.removeEventListener("pagehide", flush);
       flush();
@@ -292,7 +296,12 @@ export function useDraft<T extends object>(
       clearTimeout(timer.current);
       pending.current = null;
       wrote.current = false;
-      if (key !== null) clearDraft(key);
+      if (
+        key !== null &&
+        (mounted.current || sameValues(readDraft(key), stored.current))
+      ) {
+        clearDraft(key);
+      }
       setOffered(null);
       // The next record's. Discard too: the discarded draft's record may have been stored,
       // and new text sent with its id would get that record back instead (spec 09)
@@ -308,7 +317,8 @@ export function useDraft<T extends object>(
       clearTimeout(timer.current);
       pending.current = null;
       wrote.current = true;
-      writeDraft(key, withClientId(values, idToStore()));
+      stored.current = withClientId(values, idToStore());
+      writeDraft(key, stored.current);
       setOffered(values);
     },
     persist: (values) => {
@@ -316,7 +326,8 @@ export function useDraft<T extends object>(
       clearTimeout(timer.current);
       pending.current = null;
       wrote.current = true;
-      writeDraft(key, withClientId(values, idToStore()));
+      stored.current = withClientId(values, idToStore());
+      writeDraft(key, stored.current);
     },
     clientId: () => latest.current.clientId,
   };

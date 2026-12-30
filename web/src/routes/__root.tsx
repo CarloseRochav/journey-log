@@ -7,6 +7,7 @@ import {
 
 import { NotFound } from "../components/NotFound";
 import { ThemeControl } from "../components/ThemeControl";
+import { WakingUp } from "../components/WakingUp";
 
 interface RouterContext {
   queryClient: QueryClient;
@@ -33,6 +34,7 @@ function RootLayout() {
           </div>
         </div>
       </header>
+      <WakingUp />
       <main className="mx-auto max-w-3xl px-4 py-8">
         <Outlet />
       </main>

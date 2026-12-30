@@ -33,7 +33,7 @@ import {
   stubApi,
   USER,
 } from "../test/forms";
-import { draftKey } from "./drafts";
+import { type Draft, draftKey, readDraft, useDraft } from "./drafts";
 
 const TODAY = new Date().toISOString().slice(0, 10);
 
@@ -484,5 +484,52 @@ describe("a new topic's client id", () => {
     expect(again).toBe(id);
     expect(next).toMatch(UUID);
     expect(next).not.toBe(id);
+  });
+});
+
+describe("a save that ends after its form is gone", () => {
+  const key = draftKey(USER.id, "test", "new");
+  let draft: Draft<{ text: string }>;
+
+  function Probe({ onDraft }: { onDraft: (of: typeof draft) => void }) {
+    const own = useDraft("test", "new", { text: "" });
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          onDraft(own);
+        }}
+      >
+        Take
+      </button>
+    );
+  }
+
+  async function open() {
+    const view = renderForm(() => (
+      <Probe
+        onDraft={(of) => {
+          draft = of;
+        }}
+      />
+    ));
+    fireEvent.click(await screen.findByRole("button", { name: "Take" }));
+    return { view, draft };
+  }
+
+  it("removes its own draft, but not a newer form's", async () => {
+    stubApi({});
+    const first = await open();
+    first.draft.persist({ text: "one" });
+    first.view.unmount();
+    const second = await open();
+    second.draft.persist({ text: "two" });
+
+    first.draft.clear();
+    expect(readDraft(key)).toEqual({ text: "two" });
+
+    second.view.unmount();
+    second.draft.clear();
+    expect(readDraft(key)).toBeNull();
   });
 });

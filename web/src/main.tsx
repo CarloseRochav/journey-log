@@ -5,13 +5,13 @@ import { createRoot } from "react-dom/client";
 
 import { createApp } from "./app";
 import { client } from "./client/client.gen";
-import { fetchWithTimeout } from "./lib/api";
 import { meOptions } from "./lib/me";
+import { dropPendingSaves, resilientFetch } from "./lib/resilientFetch";
 import { onLoginElsewhere } from "./lib/session";
 import "./styles.css";
 
-// Long enough for a cold start of the API
-client.setConfig({ fetch: fetchWithTimeout(15_000) });
+// 15 s per attempt; without an answer it waits for the server and tries again (spec 09)
+client.setConfig({ fetch: resilientFetch(15_000) });
 
 const { queryClient, router } = createApp();
 
@@ -30,6 +30,8 @@ queryClient.getQueryCache().subscribe(({ query }) => {
 
 // Rechecks the user at once, and also where no layout does, such as on the status page
 onLoginElsewhere(() => {
+  // The cookie may be another user's now, before this page knows it
+  dropPendingSaves();
   void queryClient.refetchQueries({
     queryKey: meOptions.queryKey,
     type: "all",
