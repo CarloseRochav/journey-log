@@ -164,6 +164,8 @@ function recordOf(path: string, sent: unknown): string {
   if (id === undefined) return crypto.randomUUID();
   const date = logDates.get(id);
   if (date !== undefined) return `log:${date}`;
+  // Its saves are already on their way: behind them
+  if (queues.has(id)) return id;
   if (path.startsWith("/api/entries/")) {
     // A log on its way may have made this very entry, with an answer that is not here yet
     const known = new Set([...logDates.values()].map((day) => `log:${day}`));
@@ -232,6 +234,18 @@ let currentUser: string | undefined;
 let userInDoubt = false;
 // /me has named another user: the page is about to reload, and what it shows is not theirs
 let userChanged = false;
+let onChanged: () => void = () => undefined;
+
+/** Called when the session turns out to be another user's: the page must load again. */
+export function onUserChanged(listener: () => void) {
+  onChanged = listener;
+}
+
+function changeUser() {
+  userChanged = true;
+  dropPendingSaves();
+  onChanged();
+}
 
 function endSession() {
   dropPendingSaves();
@@ -243,8 +257,7 @@ function learnUser(answer: Answer) {
   const user = parse(answer.body);
   if (!isObject(user) || typeof user.id !== "string") return;
   if (currentUser !== undefined && currentUser !== user.id) {
-    userChanged = true;
-    dropPendingSaves();
+    changeUser();
   }
   currentUser = user.id;
   userInDoubt = false;
@@ -261,7 +274,13 @@ export function loginElsewhere() {
  * cookie can change in another tab while a save waits.
  */
 async function checkUser(send: typeof fetch, save: Save, again: boolean) {
-  if (save.user === undefined || (!again && !userInDoubt)) return;
+  if (!again && !userInDoubt) return;
+  if (save.user === undefined) {
+    // Made after the session had ended: nothing to compare the new one with
+    if (!userInDoubt) return;
+    dropPendingSaves();
+    throw new Unreachable("the user is not known");
+  }
   const url = new URL("/api/auth/me", save.request.url);
   const answer = await attempt(send, new Request(url), undefined);
   // The save itself then gets the 401, which ends the session as always
@@ -271,17 +290,32 @@ async function checkUser(send: typeof fetch, save: Save, again: boolean) {
     throw new Unreachable("the session could not be checked");
   }
   if (user.id !== save.user) {
-    dropPendingSaves();
+    changeUser();
     throw new Unreachable("the session is another user's");
   }
   userInDoubt = false;
+}
+
+/** The id in a save's own path or body; none for a quick log, which has a date. */
+function ownId({ path, sent }: Save): string | undefined {
+  if (isObject(sent) && typeof sent.id === "string") {
+    return sent.id.toLowerCase();
+  }
+  return path.match(UUID)?.at(-1)?.toLowerCase();
+}
+
+/** Whether a delete ends an older save of its queue: one of the same record. */
+function deletes(save: Save, older: Save): boolean {
+  if (older.path !== "/api/entries/log") return ownId(older) === ownId(save);
+  // An entry that only may be the log's: the delete waits behind the log, and drops nothing
+  return logDates.has(ownId(save) ?? "");
 }
 
 function enqueue(send: typeof fetch, save: Save): Promise<Answer> {
   const queue = queues.get(save.record) ?? [];
   for (const older of queue) {
     if (save.removes) {
-      abandon(older, dropped);
+      if (deletes(save, older)) abandon(older, dropped);
     } else if (
       older.path === save.path &&
       older.request.method === save.request.method &&
@@ -320,8 +354,8 @@ async function run(
   save: Save,
 ): Promise<{ result: Promise<Answer> }> {
   try {
-    const createdBefore = isCreate(save) && wasSent(save.record);
-    if (isCreate(save)) markSent(save.record);
+    const createdBefore = isCreate(save) && wasSent(save);
+    if (isCreate(save)) markSent(save);
     const { answer, uncertain } = await sendUntilAnswered(
       send,
       save.request,
@@ -330,6 +364,9 @@ async function run(
       (again) => checkUser(send, save, again),
     );
     learnLogEntry(save.path, answer);
+    if (save.removes && (answer.status === 204 || answer.status === 404)) {
+      logDates.delete(ownId(save) ?? "");
+    }
     if (UNAVAILABLE.has(answer.status) && save.instead) {
       return { result: save.instead() };
     }
@@ -361,30 +398,38 @@ function isCreate({ request: { method }, path, sent }: Save): boolean {
 const SENT_PREFIX = "create-sent:";
 const sentIds = new Set<string>();
 
-function markSent(id: string) {
-  sentIds.add(id);
+/** With the user, as a draft's key: another user's logout must not forget it. */
+function sentKey({ user, record }: Save): string {
+  return `${SENT_PREFIX}${user ?? ""}:${record}`;
+}
+
+function markSent(save: Save) {
+  const key = sentKey(save);
+  sentIds.add(key);
   try {
-    localStorage.setItem(SENT_PREFIX + id, "1");
+    localStorage.setItem(key, "1");
   } catch {
     // Blocked or full: known until the reload
   }
 }
 
-function forgetSent() {
+function forgetSent(user: string | undefined) {
+  const prefix = `${SENT_PREFIX}${user ?? ""}:`;
   sentIds.clear();
   try {
     for (const key of Object.keys(localStorage)) {
-      if (key.startsWith(SENT_PREFIX)) localStorage.removeItem(key);
+      if (key.startsWith(prefix)) localStorage.removeItem(key);
     }
   } catch {
     // Blocked: there was nothing to forget
   }
 }
 
-function wasSent(id: string): boolean {
-  if (sentIds.has(id)) return true;
+function wasSent(save: Save): boolean {
+  const key = sentKey(save);
+  if (sentIds.has(key)) return true;
   try {
-    return localStorage.getItem(SENT_PREFIX + id) !== null;
+    return localStorage.getItem(key) !== null;
   } catch {
     return false;
   }
@@ -544,8 +589,8 @@ export function resilientFetch(timeoutMs: number): typeof fetch {
         learnUser(answer);
       }
       if (path === "/api/auth/logout" && answer.status === 204) {
+        forgetSent(currentUser);
         endSession();
-        forgetSent();
       }
       return toResponse(answer);
     }

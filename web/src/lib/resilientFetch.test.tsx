@@ -11,6 +11,7 @@ import { covers, holds } from "./holds";
 import {
   dropPendingSaves,
   loginElsewhere,
+  onUserChanged,
   resilientFetch,
 } from "./resilientFetch";
 import { isWaking } from "./waking";
@@ -516,9 +517,9 @@ describe("a create sent again with other text", () => {
     store(path);
     const id = crypto.randomUUID();
     await Promise.all([send("POST", path, note(id, "one")), tick()]);
-    expect(localStorage.getItem(`create-sent:${id}`)).not.toBeNull();
+    expect(localStorage.getItem(`create-sent::${id}`)).not.toBeNull();
     await Promise.all([send("POST", "/api/auth/logout"), tick()]);
-    expect(localStorage.getItem(`create-sent:${id}`)).toBeNull();
+    expect(localStorage.getItem(`create-sent::${id}`)).toBeNull();
   });
 });
 
@@ -567,30 +568,41 @@ describe("the quick log's entry", () => {
   });
 });
 
-it("the first quick log of a day does not bring its deleted entry back", async () => {
-  const entry = "/api/entries/00000000-0000-4000-8000-0000000000d2";
+it.each([
+  ["its own entry", "d2"],
+  ["another entry", "d3"],
+])("the day's first quick log waits before a delete of %s", async (_, end) => {
+  const entry = `/api/entries/00000000-0000-4000-8000-0000000000${end}`;
   const first = held();
-  answers["POST /api/entries/log"] = [first.answer, json({})];
+  const body = { entry_date: `2026-12-2${end.slice(1)}`, metrics: { m: 3 } };
+  const id = "00000000-0000-4000-8000-0000000000d2";
+  answers["POST /api/entries/log"] = [first.answer, json({ ...body, id })];
   answers[`DELETE ${entry}`] = [done];
-  const log = send("POST", "/api/entries/log", {
-    entry_date: "2026-12-29",
-    metrics: { m: 3 },
-  });
+  const log = send("POST", "/api/entries/log", body);
   await tick();
   const remove = send("DELETE", entry);
   first.give(lost);
   await tick(10_000);
-  await expect(log).rejects.toBeInstanceOf(Unreachable);
+  // The log is stored, and a delete of its entry comes after it
+  expect((await log).status).toBe(200);
   expect((await remove).status).toBe(204);
-  expect(calls()).toEqual(["POST /api/entries/log", `DELETE ${entry}`]);
+  expect(calls()).toEqual([
+    "POST /api/entries/log",
+    "POST /api/entries/log",
+    `DELETE ${entry}`,
+  ]);
 });
 
 describe("another user's session", () => {
   const me = (id: string) => json({ id, email: "x", timezone: "Etc/UTC" });
+  const changed = vi.fn();
 
   beforeEach(async () => {
+    answers["POST /api/auth/login"] = [me("a")];
     answers["GET /api/auth/me"] = [me("a")];
-    await Promise.all([send("GET", "/api/auth/me"), tick()]);
+    await Promise.all([send("POST", "/api/auth/login", {}), tick()]);
+    changed.mockClear();
+    onUserChanged(changed);
     sent = [];
   });
 
@@ -607,6 +619,15 @@ describe("another user's session", () => {
     await tick(100_000);
     await expect(result).rejects.toBeInstanceOf(Unreachable);
     expect(calls()).toEqual(["POST /api/kpis", "GET /api/auth/me"]);
+
+    // The page loads again; until then no save leaves it
+    expect(changed).toHaveBeenCalled();
+    const again = send("POST", "/api/kpis", { id });
+    await tick();
+    await expect(again).rejects.toBeInstanceOf(Unreachable);
+    expect(calls()).toHaveLength(2);
+    answers["POST /api/auth/login"] = [me("a")];
+    await Promise.all([send("POST", "/api/auth/login", {}), tick()]);
   });
 
   it("never gets a save made after a login in another tab", async () => {

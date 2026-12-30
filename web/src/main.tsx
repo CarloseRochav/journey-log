@@ -6,12 +6,21 @@ import { createRoot } from "react-dom/client";
 import { createApp } from "./app";
 import { client } from "./client/client.gen";
 import { meOptions } from "./lib/me";
-import { loginElsewhere, resilientFetch } from "./lib/resilientFetch";
+import {
+  loginElsewhere,
+  onUserChanged,
+  resilientFetch,
+} from "./lib/resilientFetch";
 import { onLoginElsewhere } from "./lib/session";
 import "./styles.css";
 
 // 15 s per attempt; without an answer it waits for the server and tries again (spec 09)
 client.setConfig({ fetch: resilientFetch(15_000) });
+
+// What this page shows is the last user's. Their drafts stay, under their own keys
+onUserChanged(() => {
+  window.location.reload();
+});
 
 const { queryClient, router } = createApp();
 

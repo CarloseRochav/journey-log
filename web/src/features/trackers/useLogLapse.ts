@@ -6,20 +6,27 @@ import type { LapseIn, TrackerOut } from "../../client/types.gen";
 import { invalidateTracker } from "./queries";
 import { useShowUndo } from "./undoContext";
 
+/** Pressed again this soon after a failure, it is the same lapse; later, another one. */
+const SAME_LAPSE_MS = 5 * 60_000;
+
 /** Logs a lapse and shows its Undo. */
 export function useLogLapse(tracker: TrackerOut) {
   // isPending reaches the button too late for a double click
   const logging = useRef(false);
-  // For a lapse logged without a form (no draft holds its id): kept until it is logged, so
-  // logging again after a lost answer finds the lapse the first attempt made (spec 09)
-  const clientId = useRef<string>(null);
+  // For a lapse logged without a form (no draft holds its id): kept whole until it is logged,
+  // so logging again after a lost answer finds the lapse the first attempt made (spec 09).
+  // With its time too: another time would make it a second lapse
+  const unanswered = useRef<{ lapse: LapseIn; failedAt?: number }>(null);
   const queryClient = useQueryClient();
   const showUndo = useShowUndo();
   const create = useMutation({
     ...createLapseMutation(),
     onSuccess: (lapse) => {
-      clientId.current = null;
+      unanswered.current = null;
       showUndo({ lapse, trackerName: tracker.name });
+    },
+    onError: () => {
+      if (unanswered.current) unanswered.current.failedAt = Date.now();
     },
     onSettled: () => {
       logging.current = false;
@@ -34,12 +41,17 @@ export function useLogLapse(tracker: TrackerOut) {
     log: (lapse: LapseIn, onLogged?: () => void) => {
       if (logging.current) return;
       logging.current = true;
-      clientId.current ??= crypto.randomUUID();
+      let body = lapse;
+      if (lapse.id === undefined || lapse.id === null) {
+        const last = unanswered.current;
+        const again =
+          last?.failedAt !== undefined &&
+          Date.now() - last.failedAt < SAME_LAPSE_MS;
+        body = again ? last.lapse : { ...lapse, id: crypto.randomUUID() };
+        unanswered.current = { lapse: body };
+      }
       create.mutate(
-        {
-          path: { tracker_id: tracker.id },
-          body: { ...lapse, id: lapse.id ?? clientId.current },
-        },
+        { path: { tracker_id: tracker.id }, body },
         { onSuccess: () => onLogged?.() },
       );
     },
