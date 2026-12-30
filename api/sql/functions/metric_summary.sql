@@ -22,11 +22,13 @@ BEGIN
     min(v.value),
     max(v.value),
     max(v.entry_date),
-    -- A user has one entry per date. Without values, the one row of the left join is null.
-    (array_agg(v.value ORDER BY v.entry_date DESC))[1]
+    -- As app.entries_list orders them. Without values, the one row of the left join is null.
+    (
+      array_agg(v.value ORDER BY v.entry_date DESC, coalesce(v.entry_time, '00:00') DESC, v.id DESC)
+    )[1]
   FROM app.metric_definitions m
   LEFT JOIN (
-    SELECT em.user_id, em.metric_id, em.value, e.entry_date
+    SELECT em.user_id, em.metric_id, em.value, e.entry_date, e.entry_time, e.id
     FROM app.entry_metrics em
     JOIN app.entries e ON e.user_id = em.user_id AND e.id = em.entry_id
     WHERE e.entry_date BETWEEN p_from AND p_to

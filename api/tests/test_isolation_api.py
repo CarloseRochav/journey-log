@@ -146,6 +146,8 @@ async def test_lists_have_only_own_rows(a: Session, b: Session) -> None:
     assert (await a.send("POST", "/api/kpis", kpi)).status_code == 201
     body = {"entry_date": "2026-03-01", "tags": ["secret"]}
     assert (await a.send("POST", "/api/entries", body)).status_code == 201
+    logged: dict[str, object] = {"entry_date": "2026-03-01", "metrics": {}}
+    assert (await a.send("POST", "/api/entries/log", logged)).status_code == 200
     assert (await a.send("POST", TRACKERS, TRACKER)).status_code == 201
     topic = (await a.send("POST", TOPICS, {"title": "Private"})).json()
     note = {"topic_id": topic["id"], "body": "Private"}
@@ -158,6 +160,7 @@ async def test_lists_have_only_own_rows(a: Session, b: Session) -> None:
     for query in ("", "?tag=secret", "?from=2026-03-01&to=2026-03-01"):
         page = (await b.send("GET", f"/api/entries{query}")).json()
         assert page == {"items": [], "next_cursor": None}
+    assert (await b.send("GET", "/api/entries/log?date=2026-03-01")).json() is None
     assert (await b.send("GET", "/api/kpis")).json() == []
     assert (await b.send("GET", "/api/tags")).json() == []
     assert (await b.send("GET", TRACKERS)).json() == []
@@ -170,13 +173,13 @@ async def test_lists_have_only_own_rows(a: Session, b: Session) -> None:
 
 
 async def test_log_does_not_find_the_entry_of_another_user(a: Session, b: Session) -> None:
-    body = {"entry_date": "2026-03-01", "title": "Day"}
-    entry = (await a.send("POST", "/api/entries", body)).json()
+    body: dict[str, object] = {"entry_date": "2026-03-01", "metrics": {}}
+    entry = (await a.send("POST", "/api/entries/log", body)).json()
 
     logged = await b.send("POST", "/api/entries/log", {"entry_date": "2026-03-01", "metrics": {}})
 
     assert logged.status_code == 200
-    assert (logged.json()["id"] != entry["id"], logged.json()["title"]) == (True, "")
+    assert logged.json()["id"] != entry["id"]
     assert (await a.send("GET", f"/api/entries/{entry['id']}")).json() == entry
 
 

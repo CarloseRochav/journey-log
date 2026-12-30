@@ -1,9 +1,13 @@
 // The time of an entry, and editing it only on its own date (spec 13).
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { createApp } from "../../app";
+import { getLogEntryQueryKey } from "../../client/@tanstack/react-query.gen";
 import type { EntryOut } from "../../client/types.gen";
-import { addDays, todayIn } from "../../lib/dates";
+import { addDays, formatDate, todayIn } from "../../lib/dates";
 import { draftKey } from "../../lib/drafts";
 import { json, renderForm, stubApi, USER } from "../../test/forms";
 import { EntriesTable } from "./EntriesTable";
@@ -88,17 +92,111 @@ describe("an entry", () => {
   });
 });
 
+describe("deleting an entry", () => {
+  it("drops the quick log's values of its date", async () => {
+    stubApi({
+      [`DELETE /api/entries/${ENTRY.id}`]: [
+        () => new Response(null, { status: 204 }),
+      ],
+    });
+    const { queryClient } = renderForm(() => (
+      <EntryView entry={ENTRY} metrics={[]} onEdit={vi.fn()} />
+    ));
+    const logKey = getLogEntryQueryKey({ query: { date: TODAY } });
+    queryClient.setQueryData(logKey, ENTRY);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, delete" }));
+
+    await waitFor(() => {
+      expect(queryClient.getQueryData(logKey)).toBeUndefined();
+    });
+  });
+});
+
 describe("the list", () => {
   it("shows the time of each entry that has one", async () => {
     const entries = [ENTRY, { ...ENTRY, id: "other", entry_time: null }];
     renderForm(() => <EntriesTable entries={entries} />);
-    const [first, second] = await screen.findAllByRole("link");
-    expect(first?.textContent).toContain(", 21:40");
-    expect(second?.textContent).not.toContain(":");
+    const links = await screen.findAllByRole("link");
+    expect(links.map((link) => link.textContent)).toEqual(["21:40", "No time"]);
+  });
+
+  it("has one heading for a date that is split over two pages", async () => {
+    const entry = (id: string, entry_date: string, entry_time: string) => ({
+      ...ENTRY,
+      id,
+      entry_date,
+      entry_time,
+      title: id,
+    });
+    const sent = stubApi({
+      ...LISTS,
+      "GET /api/auth/me": [json(USER)],
+      "GET /api/entries": [
+        json({
+          items: [
+            entry("a", TODAY, "21:40:00"),
+            entry("b", YESTERDAY, "20:00:00"),
+          ],
+          next_cursor: "next",
+        }),
+        json({
+          items: [entry("c", YESTERDAY, "08:05:00")],
+          next_cursor: null,
+        }),
+      ],
+    });
+    // The page itself, on its own route
+    vi.stubGlobal("scrollTo", vi.fn());
+    vi.stubGlobal("matchMedia", () => ({
+      matches: false,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    const app = createApp(
+      createMemoryHistory({ initialEntries: ["/entries"] }),
+    );
+    render(
+      <QueryClientProvider client={app.queryClient}>
+        <RouterProvider router={app.router} />
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Load older" }));
+    await screen.findByText("08:05");
+
+    expect(sent.filter(({ path }) => path === "/api/entries")).toHaveLength(2);
+    expect(
+      screen
+        .getAllByRole("row")
+        .slice(1)
+        .map((row) => row.textContent),
+    ).toEqual([
+      formatDate(TODAY),
+      "21:40a",
+      formatDate(YESTERDAY),
+      "20:00b",
+      "08:05c",
+    ]);
   });
 });
 
 describe("the entry form", () => {
+  it("saves another entry on the same date", async () => {
+    const sent = edit(TODAY, { "POST /api/entries": [json(ENTRY, 201)] });
+    await time();
+    save();
+    await waitFor(() => {
+      expect(sent.find(({ method }) => method === "POST")?.body).toMatchObject({
+        entry_date: TODAY,
+      });
+    });
+    // Nothing asks whether the date has one already
+    expect(sent.some(({ path }) => path === "/api/entries/log")).toBe(false);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("starts a new entry with now, and clears it for another date", async () => {
     edit(TODAY);
     expect((await time()).value).toMatch(/^\d\d:\d\d$/);

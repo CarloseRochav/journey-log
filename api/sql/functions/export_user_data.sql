@@ -27,7 +27,13 @@ BEGIN
       FROM app.metric_definitions t
     ),
     'entries', (
-      SELECT coalesce(jsonb_agg(to_jsonb(t) - 'user_id' ORDER BY t.entry_date), '[]')
+      SELECT coalesce(
+        jsonb_agg(
+          to_jsonb(t) - 'user_id'
+          ORDER BY t.entry_date, coalesce(t.entry_time, '00:00'), t.id
+        ),
+        '[]'
+      )
       FROM app.entries t
     ),
     'entry_metrics', (

@@ -131,16 +131,6 @@ export type EntryCreate = {
 };
 
 /**
- * EntryExists
- */
-export type EntryExists = {
-    /**
-     * Detail
-     */
-    detail: 'entry_exists';
-};
-
-/**
  * EntryIn
  *
  * The whole entry but its values: an absent title, body or tags becomes empty. When it is
@@ -2382,11 +2372,9 @@ export type CreateEntryErrors = {
      */
     401: NotAuthenticated;
     /**
-     * Response 409 Create Entry
-     *
      * Conflict
      */
-    409: EntryExists | IdTaken;
+    409: IdTaken;
     /**
      * Response 422 Create Entry
      *
@@ -2405,6 +2393,42 @@ export type CreateEntryResponses = {
 };
 
 export type CreateEntryResponse = CreateEntryResponses[keyof CreateEntryResponses];
+
+export type GetLogEntryData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Date
+         */
+        date: string;
+    };
+    url: '/api/entries/log';
+};
+
+export type GetLogEntryErrors = {
+    /**
+     * There is no session, or it has ended
+     */
+    401: NotAuthenticated;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetLogEntryError = GetLogEntryErrors[keyof GetLogEntryErrors];
+
+export type GetLogEntryResponses = {
+    /**
+     * Response Get Log Entry
+     *
+     * Successful Response
+     */
+    200: EntryOut | null;
+};
+
+export type GetLogEntryResponse = GetLogEntryResponses[keyof GetLogEntryResponses];
 
 export type LogEntryData = {
     body: LogIn;

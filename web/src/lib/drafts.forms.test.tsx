@@ -91,14 +91,12 @@ const ENTRY: EntryOut = {
   metrics: {},
 };
 
-const EMPTY_DAY = { items: [], next_cursor: null };
-
 /** The lists every form may load, answered alike in every test. */
 const LISTS: Record<string, (() => Response)[]> = {
   "GET /api/metrics": [json([METRIC])],
   "GET /api/kpis": [json([KPI])],
   "GET /api/tags": [json([])],
-  "GET /api/entries": [json(EMPTY_DAY)],
+  "GET /api/entries/log": [json(null)],
   "GET /api/abstinence/trackers": [json([TRACKER])],
   [`GET /api/abstinence/trackers/${TRACKER.id}/status`]: [json({})],
 };

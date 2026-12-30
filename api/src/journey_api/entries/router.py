@@ -9,7 +9,6 @@ from journey_api.auth.schemas import NOT_AUTHENTICATED
 from journey_api.entries import service
 from journey_api.entries.schemas import (
     EntryCreate,
-    EntryExists,
     EntryIn,
     EntryLocked,
     EntryOut,
@@ -34,7 +33,7 @@ async def list_entries(
     start: Annotated[date | None, Query(alias="from")] = None,
     end: Annotated[date | None, Query(alias="to")] = None,
     tag: Tag | None = None,
-    cursor: date | None = None,
+    cursor: str | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
 ) -> EntryPage:
     return await service.page(conn, start, end, tag, cursor, limit)
@@ -44,7 +43,7 @@ async def list_entries(
     "/entries",
     status_code=status.HTTP_201_CREATED,
     responses={
-        status.HTTP_409_CONFLICT: {"model": EntryExists | IdTaken},
+        status.HTTP_409_CONFLICT: {"model": IdTaken},
         status.HTTP_422_UNPROCESSABLE_CONTENT: {"model": InvalidRequest | InvalidValues},
     },
 )
@@ -61,6 +60,12 @@ async def create_entry(entry: EntryCreate, conn: DbConn) -> EntryOut:
 )
 async def log_entry(body: LogIn, conn: DbConn) -> EntryOut:
     return await service.log(conn, body)
+
+
+@router.get("/entries/log")
+async def get_log_entry(day: Annotated[date, Query(alias="date")], conn: DbConn) -> EntryOut | None:
+    """The date's quick log entry, or null."""
+    return await service.log_entry(conn, day)
 
 
 @router.get("/entries/{entry_id}", responses={status.HTTP_404_NOT_FOUND: {"model": NotFound}})

@@ -2,6 +2,10 @@
 
 Phase 3 of [PLAN.md](../PLAN.md). Written 2026-11-29; every question and decision is in the [decision log](#decision-log).
 
+> **Changed by [spec 13](13-entry-time-history.md):** a date can hold several entries. What this
+> spec says about `entry_exists`, the unique `(user_id, entry_date)` and the date as the list's
+> cursor no longer applies, and an entry can be edited only on its own date.
+
 ## Goal
 
 You log today's entry and metrics in under a minute, the abstinence tracker shows the days since your start date, and a second user gets 404 on your IDs.

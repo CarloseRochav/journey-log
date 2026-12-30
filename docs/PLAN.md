@@ -8,7 +8,7 @@ Build a single-user journal API in typed Python (FastAPI + Pydantic + Pyright st
 
 **What the app does**
 
-- Daily entries, one per date: free text (markdown), tags.
+- Daily entries, several per date, each with its time ([spec 13](specs/13-entry-time-history.md)): free text (markdown), tags.
 - Metrics you define yourself (sleep hours, mood 1-5, study minutes, gym yes/no) and log on each entry.
 - KPIs on top of metrics: an aggregation, a period and a target, e.g. "average sleep per week >= 7 h".
 - Dashboards: time series, streaks, period comparisons, all computed in SQL.
@@ -91,7 +91,7 @@ Metrics are rows, not columns: you define a metric once, then log numeric values
 | `sessions` | id, user\_id, token\_hash, expires\_at, last\_seen\_at | Login sessions; logout = delete row |
 | `login_attempts` | email\_hash, failed\_at (the last 5), expires\_at | Login rate limit, per email |
 | `login_ip_attempts` | ip\_hash (HMAC, keyed by the API), failed\_at (the last 20), expires\_at | Login rate limit, per client address (phase 6) |
-| `entries` | id, user\_id, entry\_date (`date`, one entry per user and date), title, body (markdown), created\_at, updated\_at | The journal itself |
+| `entries` | id, user\_id, entry\_date (`date`), entry\_time (null is unknown), is\_day\_log (the entry quick log writes to, one per user and date at most), title, body (markdown), created\_at, updated\_at | The journal itself |
 | `tags`, `entry_tags` | name / (entry\_id, tag\_id) | Free grouping: work, health, study |
 | `metric_definitions` | id, user\_id, key, name, unit, kind (`number`, `integer`, `boolean`, `scale`, `duration`), min, max, default\_agg, archived, show\_on\_dashboard | What you track |
 | `entry_metrics` | (entry\_id, metric\_id), value `numeric` | One value per metric per entry; boolean = 0/1, duration = minutes |
@@ -222,7 +222,7 @@ LANGUAGE sql STABLE AS $$
 $$;
 ```
 
-`metric_streak` is the classic "gaps and islands" problem (consecutive days where gym = 1): `entry_date - row_number() OVER (ORDER BY entry_date)` gives every run of consecutive days the same group key. Worth writing yourself — it is the best window-function exercise in the project.
+`metric_streak` is the classic "gaps and islands" problem (consecutive days where gym = 1), over distinct dates, since a date can have several entries: `entry_date - row_number() OVER (ORDER BY entry_date)` gives every run of consecutive days the same group key. Worth writing yourself — it is the best window-function exercise in the project.
 
 ### Example: calling it from Python
 

@@ -4,6 +4,8 @@ import { type SubmitEvent, useRef, useState } from "react";
 
 import {
   getEntryQueryKey,
+  getLogEntryOptions,
+  getLogEntryQueryKey,
   listEntriesQueryKey,
   listMetricsOptions,
   listMetricsQueryKey,
@@ -17,14 +19,7 @@ import { useDraft } from "../../lib/drafts";
 import { meOptions } from "../../lib/me";
 import { checkValue, problemOf } from "../entries/entryForm";
 import { MetricField } from "../entries/MetricField";
-import {
-  changesOf,
-  dayOptions,
-  type Edits,
-  loadedText,
-  pageOf,
-} from "./quickLog";
-import { useDayEntry } from "./useDayEntry";
+import { changesOf, type Edits, loadedText } from "./quickLog";
 
 interface Draft {
   date: string;
@@ -56,7 +51,8 @@ export function QuickLog({ today }: { today: string }) {
   // What is typed before midnight stays with its day
   const date = draft?.date ?? today;
   const metrics = useQuery(listMetricsOptions());
-  const day = useDayEntry(date);
+  // Its own entry of the date, or null: never one written by hand (spec 13)
+  const day = useQuery(getLogEntryOptions({ query: { date } }));
 
   return (
     <section aria-labelledby="quick-log">
@@ -102,11 +98,12 @@ export function QuickLog({ today }: { today: string }) {
           </button>
         </div>
       )}
-      {metrics.data && day.state === "loaded" ? (
+      {/* Before the errors: a failed refetch keeps the old data */}
+      {metrics.data && day.data !== undefined ? (
         <QuickLogForm
           key={date}
           date={date}
-          entry={day.entry}
+          entry={day.data ?? undefined}
           metrics={metrics.data}
           edits={draft?.edits ?? {}}
           onEdit={(edits) => {
@@ -115,12 +112,12 @@ export function QuickLog({ today }: { today: string }) {
             );
           }}
         />
-      ) : metrics.isError || day.state === "error" ? (
+      ) : metrics.isError || day.isError ? (
         <LoadError
           message="Today's values could not be loaded."
           onRetry={() => {
             if (metrics.isError) void metrics.refetch();
-            if (day.state === "error") day.retry();
+            if (day.isError) void day.refetch();
           }}
         />
       ) : (
@@ -159,7 +156,9 @@ function QuickLogForm({
       // where the day has the same key
       if (currentUser() !== user) return;
       const entryKey = getEntryQueryKey({ path: { entry_id: saved.id } });
-      const dayKey = listEntriesQueryKey(dayOptions(saved.entry_date));
+      const dayKey = getLogEntryQueryKey({
+        query: { date: saved.entry_date },
+      });
       // A response that is still on its way would bring back the old values
       await Promise.all([
         queryClient.cancelQueries({ queryKey: entryKey }),
@@ -167,11 +166,14 @@ function QuickLogForm({
       ]);
       if (currentUser() !== user) return;
       queryClient.setQueryData(entryKey, saved);
-      queryClient.setQueryData(dayKey, pageOf(saved));
+      queryClient.setQueryData(dayKey, saved);
       void queryClient.invalidateQueries({ queryKey: listEntriesQueryKey() });
     },
     onError: (error) => {
       // The answer may have been lost, but not the values
+      void queryClient.invalidateQueries({
+        queryKey: getLogEntryQueryKey({ query: { date } }),
+      });
       void queryClient.invalidateQueries({ queryKey: listEntriesQueryKey() });
       if (entry) {
         void queryClient.invalidateQueries({

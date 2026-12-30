@@ -54,11 +54,15 @@ class EntryOut(EntrySummary):
 class EntryPage(BaseModel):
     items: list[EntrySummary]
     # For the next request, or null on the last page
-    next_cursor: date | None
+    next_cursor: str | None
 
 
-class EntryExists(BaseModel):
-    detail: Literal["entry_exists"]
+class EntryCursor(BaseModel):
+    """The last row of a page, inside the opaque cursor."""
+
+    entry_date: date
+    entry_time: TimeOfDay | None
+    id: UUID
 
 
 class EntryLocked(BaseModel):

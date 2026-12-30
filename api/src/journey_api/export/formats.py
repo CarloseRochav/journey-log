@@ -83,7 +83,6 @@ def daily_csv(document: Mapping[str, JsonValue]) -> bytes:
         tags.setdefault(str(link["entry_id"]), []).append(tag_of[str(link["tag_id"])])
 
     keys = list(key_of.values())
-    entries = sorted(rows_of(document, "entries"), key=lambda e: str(e["entry_date"]))
     rows = (
         [
             entry["entry_date"],
@@ -93,7 +92,8 @@ def daily_csv(document: Mapping[str, JsonValue]) -> bytes:
             entry["body"],
             *(values.get(str(entry["id"]), {}).get(key) for key in keys),
         ]
-        for entry in entries
+        # Oldest first already: app.export_user_data orders them
+        for entry in rows_of(document, "entries")
     )
     return to_csv([*DAILY_HEADERS, *keys], rows)
 

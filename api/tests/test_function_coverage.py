@@ -139,7 +139,7 @@ TAKEN_TITLE = Jsonb({"title": "Taken"})
 CASES: dict[str, list[Case]] = {
     "app.abstinence_runs(uuid)": [case(NO_ROW, lambda w: [w.a.tracker])],
     "app.abstinence_status(uuid)": [case(NO_ROW, lambda w: [w.a.tracker])],
-    "app.entries_list(date,date,text,date,integer)": [
+    "app.entries_list(date,date,text,jsonb,integer)": [
         case(OWN, lambda w: [None, None, None, None, None]),
         case(NO_ROW, lambda w: [DAY_A, DAY_A, None, None, None]),
         case(NO_ROW, lambda w: [None, None, w.a.name, None, None]),
@@ -155,6 +155,7 @@ CASES: dict[str, list[Case]] = {
         case(OWN, lambda w: [new_entry(DAY_A, metrics={str(w.b.metric): 1})]),
         case(UNKNOWN_METRIC, lambda w: [new_entry(DAY_B, metrics={str(w.a.metric): 1})]),
     ],
+    "app.entry_log_get(date)": [case(NO_ROW, lambda w: [DAY_A])],
     "app.entry_metrics_set(uuid,jsonb)": [
         case(NO_ROW, lambda w: [w.a.entry, Jsonb({str(w.a.metric): 1})]),
         case(NO_ROW, lambda w: [w.a.entry, Jsonb({str(w.a.metric): None})]),
