@@ -426,55 +426,99 @@ describe("a refusal after a lost answer", () => {
 
 describe("a create sent again with other text", () => {
   const path = "/api/study/notes";
-  const row = { id: "", topic_id: "t", body: "one", updated_at: "u1" };
+  const note = (id: string, body: string) => ({ id, topic_id: "t", body });
+  const bodies = () => sent.map(({ body }) => body as { id: string });
 
-  it("updates the row that the first attempt stored", async () => {
-    const id = crypto.randomUUID();
-    answers[`POST ${path}`] = [lost, json({ ...row, id }, 201)];
-    answers[`PUT ${path}/${id}`] = [json({ ...row, id, body: "two" })];
-    healthy = false;
-    const first = send("POST", path, { id, topic_id: "t", body: "one" });
-    await tick(1_000);
-    const second = send("POST", path, { id, topic_id: "t", body: "two" });
-    healthy = true;
-    await tick(5_000);
-    expect(sent.at(-1)).toEqual({
-      call: `PUT ${path}/${id}`,
-      body: { topic_id: "t", body: "two", updated_at: "u1" },
+  /** Answers as the API does: the stored row for a known id, else the new one. */
+  function store(route: string) {
+    const rows = new Map<string, unknown>();
+    const answer = async (request: Request) => {
+      const body = (await request.clone().json()) as { id: string };
+      if (!rows.has(body.id)) rows.set(body.id, body);
+      return Response.json(rows.get(body.id), { status: 201 });
+    };
+    const normal = globalThis.fetch as unknown as (
+      request: Request,
+    ) => Promise<Response>;
+    vi.stubGlobal("fetch", async (request: Request) => {
+      if (!request.url.endsWith(route)) return normal(request);
+      const stored = await answer(request);
+      await normal(request);
+      return stored;
     });
+    return rows;
+  }
+
+  it("is stored apart, once, and never over the first", async () => {
+    const rows = store(path);
+    const id = crypto.randomUUID();
+    await Promise.all([send("POST", path, note(id, "one")), tick()]);
+    const second = send("POST", path, note(id, "two"));
+    await tick();
+    const third = send("POST", path, note(id, "two"));
+    await tick();
     expect(await (await second).json()).toHaveProperty("body", "two");
-    expect(await (await first).json()).toHaveProperty("body", "two");
+    expect(await (await third).json()).toHaveProperty("body", "two");
+    expect(rows.get(id)).toEqual(note(id, "one"));
+    expect(rows.size).toBe(2);
+    expect([...rows.keys()][1]).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-a[0-9a-f]{3}-[0-9a-f]{12}$/,
+    );
   });
 
-  it("changes nothing when the row holds it", async () => {
+  it("is seen also after a reload or in another tab", async () => {
+    store(path);
     const id = crypto.randomUUID();
-    answers[`POST ${path}`] = [lost, json({ ...row, id }, 201)];
-    const result = send("POST", path, { id, topic_id: "t", body: "one" });
-    await tick(5_000);
-    expect((await result).status).toBe(201);
-    expect(calls()).toHaveLength(2);
+    await Promise.all([send("POST", path, note(id, "one")), tick()]);
+    vi.resetModules();
+    const fresh = await import("./resilientFetch");
+    const again = fresh.resilientFetch(15_000)(new URL(path, location.href), {
+      method: "POST",
+      body: JSON.stringify(note(id, "two")),
+    });
+    await tick();
+    expect(await (await again).json()).toHaveProperty("body", "two");
   });
 
-  it("clears a metric that the new text no longer has", async () => {
+  it("is not sent apart when the row holds it", async () => {
+    store(path);
     const id = crypto.randomUUID();
-    const entry = { id, title: "a", metrics: { m: 7 } };
-    answers["POST /api/entries"] = [json(entry, 201)];
-    answers[`PUT /api/entries/${id}`] = [json({ ...entry, metrics: {} })];
+    await Promise.all([send("POST", path, note(id, "one")), tick()]);
+    await Promise.all([send("POST", path, note(id, "one")), tick()]);
+    expect(bodies().map((body) => body.id)).toEqual([id, id]);
+  });
+
+  it("sees a metric that the new text no longer has", async () => {
+    const rows = store("/api/entries");
+    const entry = { id: crypto.randomUUID(), title: "a", metrics: { m: 7 } };
     await Promise.all([send("POST", "/api/entries", entry), tick()]);
-    const again = send("POST", "/api/entries", { ...entry, metrics: {} });
-    await tick();
-    expect((await again).status).toBe(200);
-    expect(sent.at(-1)?.body).toEqual({ title: "a", metrics: { m: null } });
+    await Promise.all([
+      send("POST", "/api/entries", { ...entry, metrics: {} }),
+      tick(),
+    ]);
+    expect(rows.size).toBe(2);
   });
 
-  it("is refused when the row cannot become it", async () => {
+  it("keeps two lapses that were logged with one id", async () => {
+    const route = "/api/abstinence/trackers/t/lapses";
+    const rows = store(route);
     const id = crypto.randomUUID();
-    const kpi = { id, metric_id: "m1", name: "x" };
-    answers["POST /api/kpis"] = [json(kpi, 201)];
-    await Promise.all([send("POST", "/api/kpis", kpi), tick()]);
-    const again = send("POST", "/api/kpis", { ...kpi, metric_id: "m2" });
+    const first = send("POST", route, { id, lapse_time: "10:00" });
+    const second = send("POST", route, { id, lapse_time: "11:00" });
     await tick();
-    expect((await again).status).toBe(409);
+    expect(await (await first).json()).toHaveProperty("lapse_time", "10:00");
+    expect(await (await second).json()).toHaveProperty("lapse_time", "11:00");
+    expect(rows.size).toBe(2);
+  });
+
+  it("forgets the ids at logout", async () => {
+    answers["POST /api/auth/logout"] = [done];
+    store(path);
+    const id = crypto.randomUUID();
+    await Promise.all([send("POST", path, note(id, "one")), tick()]);
+    expect(localStorage.getItem(`create-sent:${id}`)).not.toBeNull();
+    await Promise.all([send("POST", "/api/auth/logout"), tick()]);
+    expect(localStorage.getItem(`create-sent:${id}`)).toBeNull();
   });
 });
 
@@ -523,6 +567,24 @@ describe("the quick log's entry", () => {
   });
 });
 
+it("the first quick log of a day does not bring its deleted entry back", async () => {
+  const entry = "/api/entries/00000000-0000-4000-8000-0000000000d2";
+  const first = held();
+  answers["POST /api/entries/log"] = [first.answer, json({})];
+  answers[`DELETE ${entry}`] = [done];
+  const log = send("POST", "/api/entries/log", {
+    entry_date: "2026-12-29",
+    metrics: { m: 3 },
+  });
+  await tick();
+  const remove = send("DELETE", entry);
+  first.give(lost);
+  await tick(10_000);
+  await expect(log).rejects.toBeInstanceOf(Unreachable);
+  expect((await remove).status).toBe(204);
+  expect(calls()).toEqual(["POST /api/entries/log", `DELETE ${entry}`]);
+});
+
 describe("another user's session", () => {
   const me = (id: string) => json({ id, email: "x", timezone: "Etc/UTC" });
 
@@ -554,6 +616,22 @@ describe("another user's session", () => {
     await tick(100_000);
     await expect(result).rejects.toBeInstanceOf(Unreachable);
     expect(calls()).not.toContain(`PUT ${ENTRY}`);
+  });
+
+  it("gets no save of the old page once /me has named the user", async () => {
+    answers["GET /api/auth/me"] = [me("b")];
+    await Promise.all([send("GET", "/api/auth/me"), tick()]);
+    const result = send("PUT", ENTRY, { title: "a" });
+    await tick();
+    await expect(result).rejects.toBeInstanceOf(Unreachable);
+    expect(calls()).toEqual(["GET /api/auth/me"]);
+
+    answers["POST /api/auth/login"] = [me("b")];
+    answers[`PUT ${ENTRY}`] = [json({})];
+    await Promise.all([send("POST", "/api/auth/login", {}), tick()]);
+    const own = send("PUT", ENTRY, { title: "b" });
+    await tick();
+    expect((await own).status).toBe(200);
   });
 
   it("does not stop the same user's saves", async () => {

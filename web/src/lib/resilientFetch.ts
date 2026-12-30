@@ -163,7 +163,15 @@ function recordOf(path: string, sent: unknown): string {
   // Nothing to match it with: a record of its own
   if (id === undefined) return crypto.randomUUID();
   const date = logDates.get(id);
-  return date === undefined ? id : `log:${date}`;
+  if (date !== undefined) return `log:${date}`;
+  if (path.startsWith("/api/entries/")) {
+    // A log on its way may have made this very entry, with an answer that is not here yet
+    const known = new Set([...logDates.values()].map((day) => `log:${day}`));
+    for (const record of queues.keys()) {
+      if (record.startsWith("log:") && !known.has(record)) return record;
+    }
+  }
+  return id;
 }
 
 async function toSave(request: Request): Promise<Save> {
@@ -222,11 +230,22 @@ export function dropPendingSaves() {
 let currentUser: string | undefined;
 // Another tab has logged in, and /me has not told yet as whom
 let userInDoubt = false;
+// /me has named another user: the page is about to reload, and what it shows is not theirs
+let userChanged = false;
+
+function endSession() {
+  dropPendingSaves();
+  currentUser = undefined;
+}
 
 function learnUser(answer: Answer) {
   if (answer.status !== 200) return;
   const user = parse(answer.body);
   if (!isObject(user) || typeof user.id !== "string") return;
+  if (currentUser !== undefined && currentUser !== user.id) {
+    userChanged = true;
+    dropPendingSaves();
+  }
   currentUser = user.id;
   userInDoubt = false;
 }
@@ -266,6 +285,9 @@ function enqueue(send: typeof fetch, save: Save): Promise<Answer> {
     } else if (
       older.path === save.path &&
       older.request.method === save.request.method &&
+      // The form offers no draft for a lapse without a note, so a second lapse can come with
+      // the first one's id: both count
+      !(isCreate(save) && save.path.endsWith("/lapses")) &&
       covers(save.sent, older.sent)
     ) {
       if (older.started) save.replaced.push(older.sent, ...older.replaced);
@@ -311,10 +333,10 @@ async function run(
     if (UNAVAILABLE.has(answer.status) && save.instead) {
       return { result: save.instead() };
     }
-    if (answer.status === 401) dropPendingSaves();
+    if (answer.status === 401) endSession();
     let better: Answer | undefined;
     if (createdBefore && answer.status === 201) {
-      better = await updateCreated(send, save, answer);
+      better = await createApart(send, save, answer);
     } else if (uncertain || save.replaced.length > 0) {
       better = await alreadyApplied(send, save, answer.status, uncertain);
     }
@@ -328,97 +350,92 @@ async function run(
 function isCreate({ request: { method }, path, sent }: Save): boolean {
   return (
     method === "POST" &&
-    CREATE.some(([route]) => route.test(path)) &&
+    CREATE.test(path) &&
     isObject(sent) &&
     typeof sent.id === "string"
   );
 }
 
-// The ids whose create was sent, also before a reload. Ids only, never what was sent
+// The ids whose create was sent, also before a reload or in another tab, as the drafts that
+// hold them. Ids only, never what was sent. Forgotten at logout, with the drafts
 const SENT_PREFIX = "create-sent:";
 const sentIds = new Set<string>();
 
 function markSent(id: string) {
   sentIds.add(id);
   try {
-    sessionStorage.setItem(SENT_PREFIX + id, "1");
+    localStorage.setItem(SENT_PREFIX + id, "1");
   } catch {
     // Blocked or full: known until the reload
+  }
+}
+
+function forgetSent() {
+  sentIds.clear();
+  try {
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith(SENT_PREFIX)) localStorage.removeItem(key);
+    }
+  } catch {
+    // Blocked: there was nothing to forget
   }
 }
 
 function wasSent(id: string): boolean {
   if (sentIds.has(id)) return true;
   try {
-    return sessionStorage.getItem(SENT_PREFIX + id) !== null;
+    return localStorage.getItem(SENT_PREFIX + id) !== null;
   } catch {
     return false;
   }
 }
 
-/** Each create's route, its update, and the fields that an update cannot change. */
-const CREATE: [RegExp, "PUT" | "PATCH", string, string[]][] = [
-  [/^\/api\/entries$/, "PUT", "/api/entries", []],
-  [/^\/api\/study\/notes$/, "PUT", "/api/study/notes", []],
-  [/^\/api\/study\/topics$/, "PATCH", "/api/study/topics", ["parent_id"]],
-  [/^\/api\/metrics$/, "PATCH", "/api/metrics", ["key", "kind"]],
-  [/^\/api\/kpis$/, "PATCH", "/api/kpis", ["metric_id"]],
-  [/^\/api\/abstinence\/trackers$/, "PATCH", "/api/abstinence/trackers", []],
-  [
-    /^\/api\/abstinence\/trackers\/[^/]+\/lapses$/,
-    "PATCH",
-    "/api/abstinence/lapses",
-    [],
-  ],
-];
+const CREATE =
+  /^\/api\/(entries|study\/notes|study\/topics|metrics|kpis|abstinence\/trackers|abstinence\/trackers\/[^/]+\/lapses)$/;
+
+/** The same id for the same text under the same used id: sent twice, it is stored once. */
+async function derivedId(id: string, body: string): Promise<string> {
+  const text = new TextEncoder().encode(`${id}:${body}`);
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", text));
+  const hex = [...hash.slice(0, 16)]
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+  // Version 8, a hash of one's own, and the usual variant
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20)}`;
+}
 
 /**
  * A create sent before with the same id is answered with the row stored then, whatever this
- * one says. When the text has changed since, the row is updated: it must not be reported as
- * saved while the new text is lost. Undefined when the row holds what was sent.
+ * one says. When that row is not what was sent, the text is stored as a record of its own:
+ * neither lost while it is reported as saved, nor written over a row that may be another
+ * record or have been edited since. Undefined when the row holds what was sent.
  */
-async function updateCreated(
+async function createApart(
   send: typeof fetch,
   save: Save,
   created: Answer,
 ): Promise<Answer | undefined> {
+  if (!isObject(save.sent)) return undefined;
   const row = parse(created.body);
-  const route = CREATE.find(([pattern]) => pattern.test(save.path));
-  if (!route || !isObject(row) || !isObject(save.sent)) return undefined;
-  const [, method, base, fixed] = route;
-  const changes = Object.fromEntries(
-    Object.entries(save.sent).filter(([name]) => name !== "id"),
-  );
-  if (isObject(row.metrics) && isObject(changes.metrics)) {
-    // A create without a metric means none; an update without it would keep the old value
-    const none = Object.keys(row.metrics).map((id) => [id, null] as const);
-    changes.metrics = { ...Object.fromEntries(none), ...changes.metrics };
-  }
-  if (holds(row, changes)) return undefined;
-  for (const name of fixed) {
-    if (!holds(row, { [name]: changes[name] ?? null })) {
-      // Another record under a used id: refused, so the form keeps its text
-      return jsonAnswer({ detail: "id_taken" }, 409);
-    }
-    Reflect.deleteProperty(changes, name);
-  }
-  if (base === "/api/study/notes") changes.updated_at = row.updated_at;
-  const body = JSON.stringify(changes);
-  const update: Save = {
-    ...save,
-    path: `${base}/${save.record}`,
-    request: new Request(new URL(`${base}/${save.record}`, save.request.url), {
-      method,
-      headers: { "Content-Type": "application/json" },
-      body,
-    }),
-    sent: changes,
-    body,
-  };
-  return sendUpdate(send, update);
+  const values: Record<string, unknown> = { ...save.sent };
+  delete values.id;
+  // A metric that the text does not have must not be in the row either
+  const metrics =
+    isObject(row) && isObject(row.metrics) && isObject(values.metrics)
+      ? {
+          ...Object.fromEntries(
+            Object.keys(row.metrics).map((id) => [id, null] as const),
+          ),
+          ...values.metrics,
+        }
+      : undefined;
+  if (holds(row, metrics ? { ...values, metrics } : values)) return undefined;
+  const id = await derivedId(save.record, save.body ?? "");
+  const sent = { ...values, id };
+  return sendAgain(send, { ...save, sent, body: JSON.stringify(sent) });
 }
 
-async function sendUpdate(send: typeof fetch, save: Save): Promise<Answer> {
+async function sendAgain(send: typeof fetch, save: Save): Promise<Answer> {
   const { answer, uncertain } = await sendUntilAnswered(
     send,
     save.request,
@@ -485,7 +502,7 @@ async function alreadyApplied(
     ) {
       // The note was changed by the save that this one replaced, not by someone else
       const sent = { ...save.sent, updated_at: record.updated_at };
-      return await sendUpdate(send, {
+      return await sendAgain(send, {
         ...save,
         sent,
         body: JSON.stringify(sent),
@@ -520,20 +537,26 @@ export function resilientFetch(timeoutMs: number): typeof fetch {
       // Another user may be logging in
       if (path === "/api/auth/login") dropPendingSaves();
       const answer = await attempt(send, request, undefined);
-      if (path === "/api/auth/login") learnUser(answer);
-      if (path === "/api/auth/logout" && answer.status === 204) {
-        dropPendingSaves();
+      if (path === "/api/auth/login" && answer.status === 200) {
+        // This tab's own login: the page starts again with this user
         currentUser = undefined;
+        userChanged = false;
+        learnUser(answer);
+      }
+      if (path === "/api/auth/logout" && answer.status === 204) {
+        endSession();
+        forgetSent();
       }
       return toResponse(answer);
     }
     if (request.method === "GET") {
       const { answer } = await sendUntilAnswered(send, request, request.signal);
-      if (answer.status === 401) dropPendingSaves();
+      if (answer.status === 401) endSession();
       if (path === "/api/auth/me") learnUser(answer);
       learnLogEntry(path, answer);
       return toResponse(answer);
     }
+    if (userChanged) throw new Unreachable("the session is another user's");
     const turn = arrival.then(() => toSave(request));
     arrival = turn.catch(() => undefined);
     const save = await turn;

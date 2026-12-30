@@ -461,6 +461,33 @@ describe("a new record typed without restoring the offered draft", () => {
     expect(own).not.toBe(id);
     expect(readDraft(key)).toHaveProperty("clientId", own);
   });
+
+  it("takes the draft's id back when it is restored after all", async () => {
+    const [c] = CREATES;
+    if (!c) throw new Error("no create form");
+    const sent = stubApi({ ...LISTS, [c.route]: [failure()] });
+    const first = renderForm(c.form);
+    await screen.findByLabelText(c.label, { exact: false });
+    c.fill?.();
+    change(c.label, c.text);
+    fireEvent.click(await screen.findByRole("button", { name: c.save }));
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    first.unmount();
+
+    renderForm(c.form);
+    await screen.findByRole("button", { name: "Restore draft" });
+    change(c.label, c.text);
+    // Long enough for the typed text to be stored, with an id of its own
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    fireEvent.click(screen.getByRole("button", { name: "Restore draft" }));
+    c.fill?.();
+    fireEvent.click(await screen.findByRole("button", { name: c.save }));
+    await waitFor(() => {
+      expect(idsSent(sent, c.route)).toHaveLength(2);
+    });
+    const [id, again] = idsSent(sent, c.route);
+    expect(again).toBe(id);
+  });
 });
 
 describe("a new topic's client id", () => {
