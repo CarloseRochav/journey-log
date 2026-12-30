@@ -6,7 +6,7 @@ import { createRoot } from "react-dom/client";
 import { createApp } from "./app";
 import { client } from "./client/client.gen";
 import { meOptions } from "./lib/me";
-import { dropPendingSaves, resilientFetch } from "./lib/resilientFetch";
+import { loginElsewhere, resilientFetch } from "./lib/resilientFetch";
 import { onLoginElsewhere } from "./lib/session";
 import "./styles.css";
 
@@ -31,7 +31,7 @@ queryClient.getQueryCache().subscribe(({ query }) => {
 // Rechecks the user at once, and also where no layout does, such as on the status page
 onLoginElsewhere(() => {
   // The cookie may be another user's now, before this page knows it
-  dropPendingSaves();
+  loginElsewhere();
   void queryClient.refetchQueries({
     queryKey: meOptions.queryKey,
     type: "all",

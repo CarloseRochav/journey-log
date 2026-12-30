@@ -371,6 +371,11 @@ change.
 | A newer save replaces an older one only on the same route, and only when it sets every field the older one set (slice 04) | A `PATCH` of one field, or a metric in a quick log, would otherwise drop the older one's other fields. Those are sent one after the other |
 | A replaced save gets the newer save's answer (slice 04) | Its caller asked for the record to be saved, and the newer save holds all it had |
 | Pending saves are dropped at logout, at a login (another tab's too) and at a 401 (slice 04) | The cookie may be another user's by then: a create sent again would be stored in their account |
+| Before a save is sent again, or after another tab's login, `/me` is asked whose session it is; another user's drops the pending saves (slice 04) | Found by the review: another tab can change the cookie while a save waits, and its announcement can be late or missing |
+| A create whose id was sent before, and whose stored row differs from the text, is followed by an update of that row (slice 04) | Found by the review: the replay answers with the old row, and the form would report the new text as saved and drop it. A field that cannot change (a KPI's metric, a metric's key or kind, a topic's parent) gives a 409 `id_taken` instead |
+| Text typed while a draft is offered but not restored gets a client id of its own (slice 04) | Found by the review: it is another record, and with the draft's id it would replace the first one |
+| The quick log and its entry share one queue (slice 04) | Found by the review: a waiting log would bring back an entry deleted meanwhile |
+| A lapse's `PATCH` is not read again after a refusal (slice 04) | A lapse has no route or list to read it by its id alone. The error shows and the draft stays |
 | A topic's move is retried too; a create without a client id is not (slice 04) | The move sets a place, so twice is the same as once. The create would be stored twice |
 | Exports are not retried (slice 04) | They already wait 120 s, and the button is there to press again |
 | A save that ends after its form is gone removes only the draft that form wrote (slice 04) | A save can now take over 90 s, and the user may be typing in a new form with the same draft key |

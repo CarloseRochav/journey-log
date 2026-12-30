@@ -435,6 +435,34 @@ describe.each(CREATES)("the $name's client id", (c) => {
   });
 });
 
+describe("a new record typed without restoring the offered draft", () => {
+  it.each(CREATES)("has an id of its own: the $name", async (c) => {
+    const sent = stubApi({ ...LISTS, [c.route]: [failure()] });
+    const key = storedKey(USER.id, c.key);
+    async function typeAndSave() {
+      await screen.findByLabelText(c.label, { exact: false });
+      c.fill?.();
+      change(c.label, c.text);
+      fireEvent.click(await screen.findByRole("button", { name: c.save }));
+    }
+    const first = renderForm(c.form);
+    await typeAndSave();
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    first.unmount();
+
+    renderForm(c.form);
+    await screen.findByRole("button", { name: "Restore draft" });
+    await typeAndSave();
+    await waitFor(() => {
+      expect(idsSent(sent, c.route)).toHaveLength(2);
+    });
+    const [id, own] = idsSent(sent, c.route);
+    expect(own).toMatch(UUID);
+    expect(own).not.toBe(id);
+    expect(readDraft(key)).toHaveProperty("clientId", own);
+  });
+});
+
 describe("a new topic's client id", () => {
   const route = "POST /api/study/topics";
   const topic = {

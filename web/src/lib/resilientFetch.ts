@@ -27,9 +27,9 @@ function toResponse({ status, headers, body }: Answer): Response {
   return new Response(body.byteLength > 0 ? body : null, { status, headers });
 }
 
-function jsonAnswer(record: unknown): Answer {
+function jsonAnswer(record: unknown, status = 200): Answer {
   return {
-    status: 200,
+    status,
     headers: new Headers({ "Content-Type": "application/json" }),
     body: new TextEncoder().encode(JSON.stringify(record)).buffer,
   };
@@ -79,6 +79,8 @@ async function sendUntilAnswered(
   request: Request,
   stop: AbortSignal,
   body?: string,
+  // Before each attempt: throws Unreachable when it must not, or cannot yet, be sent
+  before?: (again: boolean) => Promise<void>,
 ): Promise<Outcome> {
   let deadline: number | undefined;
   let stopWaiting: (() => void) | undefined;
@@ -87,6 +89,7 @@ async function sendUntilAnswered(
       let answer: Answer | undefined;
       let failure: unknown;
       try {
+        await before?.(deadline !== undefined);
         answer = await attempt(send, request, body);
       } catch (error) {
         if (!(error instanceof Unreachable)) throw error;
@@ -128,8 +131,23 @@ interface Save {
   stop: AbortController;
   instead: (() => Promise<Answer>) | undefined;
   started: boolean;
+  /** The user of the page when it was made: it is never sent as another one. */
+  user: string | undefined;
+  /** What the saves that this one replaced had sent, when they may have been applied. */
+  replaced: unknown[];
   result: Promise<Answer>;
   settle: (outcome: { result: Promise<Answer> }) => void;
+}
+
+// The quick log's entries, by id: a log is sent by date, but the same entry can also be edited
+// and deleted by its id, and those saves must share its queue
+const logDates = new Map<string, string>();
+
+function learnLogEntry(path: string, answer: Answer) {
+  if (path !== "/api/entries/log" || answer.status !== 200) return;
+  const entry = parse(answer.body);
+  if (!isObject(entry) || typeof entry.id !== "string") return;
+  logDates.set(entry.id.toLowerCase(), String(entry.entry_date));
 }
 
 function recordOf(path: string, sent: unknown): string {
@@ -141,9 +159,11 @@ function recordOf(path: string, sent: unknown): string {
     return `log:${String(sent.entry_date)}`;
   }
   // A lapse's create without an id also ends here, under its tracker: in order, at least
-  const id = path.match(UUID)?.at(-1);
+  const id = path.match(UUID)?.at(-1)?.toLowerCase();
   // Nothing to match it with: a record of its own
-  return id?.toLowerCase() ?? crypto.randomUUID();
+  if (id === undefined) return crypto.randomUUID();
+  const date = logDates.get(id);
+  return date === undefined ? id : `log:${date}`;
 }
 
 async function toSave(request: Request): Promise<Save> {
@@ -166,6 +186,8 @@ async function toSave(request: Request): Promise<Save> {
     stop: new AbortController(),
     instead: undefined,
     started: false,
+    user: currentUser,
+    replaced: [],
     result,
     settle,
   };
@@ -196,6 +218,46 @@ export function dropPendingSaves() {
   }
 }
 
+// The page's user, from the answers of /me and login that pass here
+let currentUser: string | undefined;
+// Another tab has logged in, and /me has not told yet as whom
+let userInDoubt = false;
+
+function learnUser(answer: Answer) {
+  if (answer.status !== 200) return;
+  const user = parse(answer.body);
+  if (!isObject(user) || typeof user.id !== "string") return;
+  currentUser = user.id;
+  userInDoubt = false;
+}
+
+/** Another tab has logged in: the cookie may be another user's before this page knows it. */
+export function loginElsewhere() {
+  userInDoubt = true;
+  dropPendingSaves();
+}
+
+/**
+ * Before a save is sent again, or while the user is in doubt: asks whose session it is. The
+ * cookie can change in another tab while a save waits.
+ */
+async function checkUser(send: typeof fetch, save: Save, again: boolean) {
+  if (save.user === undefined || (!again && !userInDoubt)) return;
+  const url = new URL("/api/auth/me", save.request.url);
+  const answer = await attempt(send, new Request(url), undefined);
+  // The save itself then gets the 401, which ends the session as always
+  if (answer.status === 401) return;
+  const user = parse(answer.body);
+  if (answer.status !== 200 || !isObject(user)) {
+    throw new Unreachable("the session could not be checked");
+  }
+  if (user.id !== save.user) {
+    dropPendingSaves();
+    throw new Unreachable("the session is another user's");
+  }
+  userInDoubt = false;
+}
+
 function enqueue(send: typeof fetch, save: Save): Promise<Answer> {
   const queue = queues.get(save.record) ?? [];
   for (const older of queue) {
@@ -206,6 +268,7 @@ function enqueue(send: typeof fetch, save: Save): Promise<Answer> {
       older.request.method === save.request.method &&
       covers(save.sent, older.sent)
     ) {
+      if (older.started) save.replaced.push(older.sent, ...older.replaced);
       abandon(older, () => save.result);
     }
   }
@@ -235,24 +298,138 @@ async function run(
   save: Save,
 ): Promise<{ result: Promise<Answer> }> {
   try {
+    const createdBefore = isCreate(save) && wasSent(save.record);
+    if (isCreate(save)) markSent(save.record);
     const { answer, uncertain } = await sendUntilAnswered(
       send,
       save.request,
       save.stop.signal,
       save.body,
+      (again) => checkUser(send, save, again),
     );
+    learnLogEntry(save.path, answer);
     if (UNAVAILABLE.has(answer.status) && save.instead) {
       return { result: save.instead() };
     }
     if (answer.status === 401) dropPendingSaves();
-    const applied = uncertain
-      ? await alreadyApplied(send, save, answer.status)
-      : undefined;
-    return { result: Promise.resolve(applied ?? answer) };
+    let better: Answer | undefined;
+    if (createdBefore && answer.status === 201) {
+      better = await updateCreated(send, save, answer);
+    } else if (uncertain || save.replaced.length > 0) {
+      better = await alreadyApplied(send, save, answer.status, uncertain);
+    }
+    return { result: Promise.resolve(better ?? answer) };
   } catch (error) {
     const failure = error instanceof Error ? error : new Unreachable(error);
     return { result: save.instead?.() ?? Promise.reject(failure) };
   }
+}
+
+function isCreate({ request: { method }, path, sent }: Save): boolean {
+  return (
+    method === "POST" &&
+    CREATE.some(([route]) => route.test(path)) &&
+    isObject(sent) &&
+    typeof sent.id === "string"
+  );
+}
+
+// The ids whose create was sent, also before a reload. Ids only, never what was sent
+const SENT_PREFIX = "create-sent:";
+const sentIds = new Set<string>();
+
+function markSent(id: string) {
+  sentIds.add(id);
+  try {
+    sessionStorage.setItem(SENT_PREFIX + id, "1");
+  } catch {
+    // Blocked or full: known until the reload
+  }
+}
+
+function wasSent(id: string): boolean {
+  if (sentIds.has(id)) return true;
+  try {
+    return sessionStorage.getItem(SENT_PREFIX + id) !== null;
+  } catch {
+    return false;
+  }
+}
+
+/** Each create's route, its update, and the fields that an update cannot change. */
+const CREATE: [RegExp, "PUT" | "PATCH", string, string[]][] = [
+  [/^\/api\/entries$/, "PUT", "/api/entries", []],
+  [/^\/api\/study\/notes$/, "PUT", "/api/study/notes", []],
+  [/^\/api\/study\/topics$/, "PATCH", "/api/study/topics", ["parent_id"]],
+  [/^\/api\/metrics$/, "PATCH", "/api/metrics", ["key", "kind"]],
+  [/^\/api\/kpis$/, "PATCH", "/api/kpis", ["metric_id"]],
+  [/^\/api\/abstinence\/trackers$/, "PATCH", "/api/abstinence/trackers", []],
+  [
+    /^\/api\/abstinence\/trackers\/[^/]+\/lapses$/,
+    "PATCH",
+    "/api/abstinence/lapses",
+    [],
+  ],
+];
+
+/**
+ * A create sent before with the same id is answered with the row stored then, whatever this
+ * one says. When the text has changed since, the row is updated: it must not be reported as
+ * saved while the new text is lost. Undefined when the row holds what was sent.
+ */
+async function updateCreated(
+  send: typeof fetch,
+  save: Save,
+  created: Answer,
+): Promise<Answer | undefined> {
+  const row = parse(created.body);
+  const route = CREATE.find(([pattern]) => pattern.test(save.path));
+  if (!route || !isObject(row) || !isObject(save.sent)) return undefined;
+  const [, method, base, fixed] = route;
+  const changes = Object.fromEntries(
+    Object.entries(save.sent).filter(([name]) => name !== "id"),
+  );
+  if (isObject(row.metrics) && isObject(changes.metrics)) {
+    // A create without a metric means none; an update without it would keep the old value
+    const none = Object.keys(row.metrics).map((id) => [id, null] as const);
+    changes.metrics = { ...Object.fromEntries(none), ...changes.metrics };
+  }
+  if (holds(row, changes)) return undefined;
+  for (const name of fixed) {
+    if (!holds(row, { [name]: changes[name] ?? null })) {
+      // Another record under a used id: refused, so the form keeps its text
+      return jsonAnswer({ detail: "id_taken" }, 409);
+    }
+    Reflect.deleteProperty(changes, name);
+  }
+  if (base === "/api/study/notes") changes.updated_at = row.updated_at;
+  const body = JSON.stringify(changes);
+  const update: Save = {
+    ...save,
+    path: `${base}/${save.record}`,
+    request: new Request(new URL(`${base}/${save.record}`, save.request.url), {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body,
+    }),
+    sent: changes,
+    body,
+  };
+  return sendUpdate(send, update);
+}
+
+async function sendUpdate(send: typeof fetch, save: Save): Promise<Answer> {
+  const { answer, uncertain } = await sendUntilAnswered(
+    send,
+    save.request,
+    save.stop.signal,
+    save.body,
+    (again) => checkUser(send, save, again),
+  );
+  if (!uncertain) return answer;
+  // Without what it replaced: that was looked at already, and it must end
+  const last = { ...save, replaced: [] };
+  return (await alreadyApplied(send, last, answer.status, true)) ?? answer;
 }
 
 /** Where the record of a PUT, a PATCH or a quick log can be read again. */
@@ -276,9 +453,10 @@ async function alreadyApplied(
   send: typeof fetch,
   save: Save,
   status: number,
+  uncertain: boolean,
 ): Promise<Answer | undefined> {
   if (save.removes) {
-    return status === 404
+    return status === 404 && uncertain
       ? { status: 204, headers: new Headers(), body: new ArrayBuffer(0) }
       : undefined;
   }
@@ -298,7 +476,22 @@ async function alreadyApplied(
           (row) => isObject(row) && row.id === save.record,
         )
       : read;
-    return holds(record, save.sent) ? jsonAnswer(record) : undefined;
+    if (holds(record, save.sent)) return jsonAnswer(record);
+    if (
+      isObject(record) &&
+      isObject(save.sent) &&
+      "updated_at" in save.sent &&
+      save.replaced.some((older) => holds(record, older))
+    ) {
+      // The note was changed by the save that this one replaced, not by someone else
+      const sent = { ...save.sent, updated_at: record.updated_at };
+      return await sendUpdate(send, {
+        ...save,
+        sent,
+        body: JSON.stringify(sent),
+      });
+    }
+    return undefined;
   } catch {
     // Not known: the refusal stands, and the form keeps its draft
     return undefined;
@@ -326,13 +519,19 @@ export function resilientFetch(timeoutMs: number): typeof fetch {
     if (SENT_ONCE.has(path)) {
       // Another user may be logging in
       if (path === "/api/auth/login") dropPendingSaves();
-      const response = await send(request);
-      if (path === "/api/auth/logout" && response.ok) dropPendingSaves();
-      return response;
+      const answer = await attempt(send, request, undefined);
+      if (path === "/api/auth/login") learnUser(answer);
+      if (path === "/api/auth/logout" && answer.status === 204) {
+        dropPendingSaves();
+        currentUser = undefined;
+      }
+      return toResponse(answer);
     }
     if (request.method === "GET") {
       const { answer } = await sendUntilAnswered(send, request, request.signal);
       if (answer.status === 401) dropPendingSaves();
+      if (path === "/api/auth/me") learnUser(answer);
+      learnLogEntry(path, answer);
       return toResponse(answer);
     }
     const turn = arrival.then(() => toSave(request));

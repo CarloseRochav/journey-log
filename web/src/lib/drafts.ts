@@ -240,6 +240,22 @@ export function useDraft<T extends object>(
     setClientId(storedClientId(key));
   }
 
+  // Text written while a draft is offered and not restored is another record's. With the
+  // draft's id it would replace the record of a create that is on its way, or was stored with
+  // a lost answer (spec 09, slice 04). Restoring takes the draft's id back
+  const offering = useRef(false);
+  const draftId = useRef<string | null>(null);
+  useEffect(() => {
+    offering.current = offered !== null;
+  });
+  function takeOwnId() {
+    if (!hasClientId || !offering.current || draftId.current !== null) return;
+    draftId.current = latest.current.clientId;
+    const own = crypto.randomUUID();
+    latest.current = { ...latest.current, clientId: own };
+    setClientId(own);
+  }
+
   // What is stored: the values, with the new record's client id. Only refs, as flush
   const idToStore = () =>
     latest.current.withClientId ? latest.current.clientId : null;
@@ -254,6 +270,8 @@ export function useDraft<T extends object>(
   const stored = useRef<unknown>(null);
   const mounted = useRef(true);
 
+  const takeOwnIdRef = useRef(takeOwnId);
+
   // Only refs: the copy that the unmount keeps is as good as the latest
   function flush() {
     clearTimeout(timer.current);
@@ -265,6 +283,7 @@ export function useDraft<T extends object>(
       return;
     }
     wrote.current = true;
+    takeOwnIdRef.current();
     stored.current = withClientId(
       next.values,
       latest.current.withClientId ? latest.current.clientId : null,
@@ -305,11 +324,19 @@ export function useDraft<T extends object>(
       setOffered(null);
       // The next record's. Discard too: the discarded draft's record may have been stored,
       // and new text sent with its id would get that record back instead (spec 09)
+      draftId.current = null;
+      offering.current = false;
       const next = crypto.randomUUID();
       latest.current = { ...latest.current, clientId: next };
       setClientId(next);
     },
     dismiss: () => {
+      if (draftId.current !== null) {
+        latest.current = { ...latest.current, clientId: draftId.current };
+        setClientId(draftId.current);
+        draftId.current = null;
+      }
+      offering.current = false;
       setOffered(null);
     },
     keep: (values) => {
@@ -326,6 +353,7 @@ export function useDraft<T extends object>(
       clearTimeout(timer.current);
       pending.current = null;
       wrote.current = true;
+      takeOwnId();
       stored.current = withClientId(values, idToStore());
       writeDraft(key, stored.current);
     },
