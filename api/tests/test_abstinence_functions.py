@@ -702,6 +702,68 @@ def test_unvoid_refuses_a_time_now_in_the_future(tenants: Tenants) -> None:
             unvoid(conn, lapse["id"])
 
 
+# --- The time since the last lapse ---
+
+
+def since(conn: psycopg.Connection, tracker: UUID) -> tuple[time | None, int | None]:
+    """last_lapse_time, current_minutes"""
+    (row,) = statuses(conn, tracker)
+    return row["last_lapse_time"], row["current_minutes"]
+
+
+def test_since_the_last_lapse(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        set_clock(conn, time(12, 0))
+        now = today(conn)
+        tracker = create(conn, now - timedelta(9))["id"]
+        assert since(conn, tracker) == (None, None)
+
+        log(conn, tracker, now - timedelta(3), lapse_time=time(8, 0))
+        assert since(conn, tracker) == (time(8, 0), 3 * 24 * 60 + 4 * 60)
+        assert runs(conn, tracker)[0]["minutes"] == 3 * 24 * 60 + 4 * 60
+
+        # Its time is unknown: that of the lapse before it does not count
+        unknown = log(conn, tracker, now - timedelta(2))
+        assert since(conn, tracker) == (None, None)
+        assert status(conn, tracker) == (2, 6, 2, now - timedelta(2))
+        assert runs(conn, tracker)[0]["minutes"] is None
+
+        void(conn, unknown["id"])
+        assert since(conn, tracker) == (time(8, 0), 3 * 24 * 60 + 4 * 60)
+
+        log(conn, tracker, now, lapse_time=time(12, 0))
+        assert since(conn, tracker) == (time(12, 0), 0)
+
+
+def test_since_the_latest_lapse_of_the_last_day(tenants: Tenants) -> None:
+    with tenants.as_user(tenants.a) as conn:
+        set_clock(conn, time(12, 0))
+        now = today(conn)
+        tracker = create(conn, now - timedelta(9))["id"]
+        for clock in (time(9, 0), time(20, 0), None, time(7, 0)):
+            log(conn, tracker, now - timedelta(1), lapse_time=clock)
+
+        assert since(conn, tracker) == (time(20, 0), 16 * 60)
+        assert runs(conn, tracker)[0]["minutes"] == 16 * 60
+
+
+def test_since_a_moment_after_now_is_unknown(
+    transaction: psycopg.Connection, tenants: Tenants
+) -> None:
+    set_user(transaction, tenants.a.id)
+    set_clock(transaction, time(12, 0))
+    now = today(transaction)
+    tracker = create(transaction, now - timedelta(9))["id"]
+    lapse = log(transaction, tracker, now, lapse_time=time(11, 0))
+    # As after a move west: later today, then on a day ahead
+    for day, clock in ((now, time(18, 0)), (now + timedelta(1), time(8, 0))):
+        transaction.execute(
+            "UPDATE app.abstinence_lapses SET lapse_on = %s, lapse_time = %s WHERE id = %s",
+            (day, clock, lapse["id"]),
+        )
+        assert since(transaction, tracker) == (clock, None)
+
+
 # --- Runs ---
 
 
@@ -711,6 +773,13 @@ def runs(conn: psycopg.Connection, tracker: UUID) -> list[DictRow]:
     current_days, longest_days = status(conn, tracker)[:2]
     assert max((row["days"] for row in rows), default=0) == longest_days
     if rows:
+        # The card and the timeline agree. A moment after now is 0 minutes in the runs only
+        (now,) = statuses(conn, tracker)
+        if now["last_lapse_on"] is None or now["last_lapse_on"] <= today(conn):
+            assert rows[0]["started_time"] == now["last_lapse_time"]
+            assert rows[0]["minutes"] == now["current_minutes"] or (
+                rows[0]["minutes"] == 0 and now["current_minutes"] is None
+            )
         assert [row["is_current"] for row in rows] == [True] + [False] * (len(rows) - 1)
         assert rows[0]["days"] == current_days
     return rows

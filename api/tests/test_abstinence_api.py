@@ -109,6 +109,21 @@ async def test_craving_metric_of_another_user_is_unknown(a: Session, b: Session)
     assert (await b.send("GET", TRACKERS)).json() == [tracker]
 
 
+async def test_status_has_the_time_of_the_last_lapse(a: Session) -> None:
+    tracker = (await create(a))["id"]
+    await log(a, tracker, "2026-03-05", lapse_time="21:40")
+    timed = await status(a, tracker)
+    assert timed["last_lapse_time"] == "21:40:00"
+    minutes = timed["current_minutes"]
+    assert isinstance(minutes, int)
+    assert minutes > 0
+
+    await log(a, tracker, "2026-03-06")
+    unknown = await status(a, tracker)
+    assert unknown["last_lapse_on"] == "2026-03-06"
+    assert (unknown["last_lapse_time"], unknown["current_minutes"]) == (None, None)
+
+
 async def test_status_lapse_void_and_undo(a: Session) -> None:
     tracker = (await create(a))["id"]
     assert await lapses(a, tracker) == []
@@ -116,6 +131,7 @@ async def test_status_lapse_void_and_undo(a: Session) -> None:
     assert before["started_on"] == START
     assert before["current_days"] == before["longest_days"]
     assert (before["lapses"], before["last_lapse_on"]) == (0, None)
+    assert (before["last_lapse_time"], before["current_minutes"]) == (None, None)
 
     lapse = await log(a, tracker, "2026-03-05", note="Cake")
     path = f"{LAPSES}/{lapse['id']}"

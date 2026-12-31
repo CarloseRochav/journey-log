@@ -89,7 +89,7 @@ change.
   - a lapse later today than now (after a move west) gives null minutes;
   - `current_minutes` equals the current run's `minutes` from `abstinence_runs`;
   - the cross-tenant case in `test_function_coverage` still holds.
-- `acceptance.sh` passes unchanged.
+- `acceptance.sh` passes, with the two new null fields in the exact status body it expects.
 
 ### 02 · Time since the last lapse in the app
 
@@ -124,3 +124,5 @@ change.
 | Null minutes when the last lapse has no time, even if an earlier one had one | The count runs from the last lapse; an older time would give a wrong duration |
 | No timer in the component | The status already refetches every minute; a second clock could disagree with the server's |
 | Days and milestones unchanged | They count calendar days, and spec 08 relies on them |
+| `abstinence_status` is plpgsql now (slice 01) | Migration 0006 applies its file before 0012 adds `lapse_time`; an SQL function's columns are checked when it is created, a plpgsql one's when it runs |
+| `acceptance.sh` expects the two new fields (slice 01) | It compares the whole status body, so it could not pass unchanged |
