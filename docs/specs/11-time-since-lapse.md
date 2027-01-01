@@ -126,3 +126,4 @@ change.
 | Days and milestones unchanged | They count calendar days, and spec 08 relies on them |
 | `abstinence_status` is plpgsql now (slice 01) | Migration 0006 applies its file before 0012 adds `lapse_time`; an SQL function's columns are checked when it is created, a plpgsql one's when it runs |
 | `acceptance.sh` expects the two new fields (slice 01) | It compares the whole status body, so it could not pass unchanged |
+| The Trackers list shows the line too (slice 02) | It shows its days with the same `TrackerDays` as the Today card and the tracker page; leaving it out would take an option for no gain |
