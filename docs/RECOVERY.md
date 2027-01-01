@@ -115,6 +115,99 @@ the dump's manifest and runs `checks.sql`. It ends with one line per table and `
 
 Then remove `backups/restore/`: it holds the journal.
 
+## A copy for another Postgres
+
+`just copy-export` writes the whole database into one file, and `just copy-import` loads it into
+any **PostgreSQL 17**: a local server, another provider, a second machine
+([spec 12](specs/12-portable-copy.md)).
+
+- **It is not a backup.** Nothing schedules it, uploads it or keeps it. To recover, use a dump, as
+  above.
+- **It is not encrypted**, and it holds every user's journal and their password hashes. Keep it on
+  your machine and delete it when done (step 4).
+- It has the schema, the functions, row level security and all rows, except those of `sessions`,
+  `login_attempts` and `login_ip_attempts`: these tables are there, but empty.
+- It has no roles and no grants: every object belongs to the role that imports it.
+
+### 1. Export
+
+From the local stack (`just up`), with nothing to set:
+
+```bash
+just copy-export
+# Expected, last: exports/copy/journey-copy-<UTC time>.tar.gz
+```
+
+From production, in a terminal of your own. It reads as `journey_backup`, which can write nothing:
+
+```bash
+read -rp "Neon direct host: " host
+export JOURNEY_BACKUP_DATABASE_URL="postgresql://journey_backup@$host/journey?sslmode=require"
+read -rsp "journey_backup password: " JOURNEY_BACKUP_DB_PASSWORD; echo; export JOURNEY_BACKUP_DB_PASSWORD
+just copy-export
+unset JOURNEY_BACKUP_DATABASE_URL JOURNEY_BACKUP_DB_PASSWORD
+```
+
+### 2. Import
+
+The target is a database without a schema `app`, on PostgreSQL 17, and a role that owns it. For a
+server on this machine:
+
+```bash
+read -rsp "Password for the new server: " PGPASSWORD; echo; export PGPASSWORD
+docker run --detach --name journey-copy --publish 127.0.0.1:5440:5432 \
+  --env POSTGRES_PASSWORD="$PGPASSWORD" --env POSTGRES_DB=journey_copy postgres:17
+```
+
+Then, for that server or any other:
+
+```bash
+export PGHOST=host.docker.internal PGPORT=5440 PGDATABASE=journey_copy PGUSER=postgres
+just copy-import exports/copy/<name>
+```
+
+- The import runs in a container: this machine is `host.docker.internal` there, not `localhost`.
+  With Docker Engine on Linux (not Docker Desktop), a port published on `127.0.0.1` is not
+  reachable that way: set `PGHOST` to the address that
+  `docker inspect --format '{{.NetworkSettings.Networks.bridge.IPAddress}}' journey-copy` prints, and
+  `PGPORT=5432`.
+- Most providers also need `export PGSSLMODE=require`.
+- It is one transaction: if the load fails, the database is as it was.
+- It ends with one line per table, such as `entries 120 ok`, when the role can read every row (a
+  superuser, or `BYPASSRLS`). Any other owner gets `exported, not checked`: the load finished, but
+  that role cannot count the rows.
+- **Do not run the app on a copy imported by a superuser or a `BYPASSRLS` role.** Its functions then
+  return every user's rows to any caller. Such a copy is for reading. To run the app, import as a
+  plain role that owns its database:
+
+  ```sql
+  CREATE ROLE journey_copy LOGIN PASSWORD '<password>';
+  CREATE DATABASE journey_copy_app OWNER journey_copy;
+  ```
+
+### 3. Read the rows
+
+Row level security is forced, so the owner sees no rows of the journal until it chooses a user, in
+the same session. A superuser sees every user's rows without it.
+
+```bash
+docker exec -it journey-copy psql --username postgres --dbname journey_copy
+```
+
+```sql
+SELECT id, email FROM app.users;
+SET app.user_id = '<user id>';
+SELECT entry_date, title FROM app.entries_list(NULL, NULL, NULL, NULL, 20);
+```
+
+### 4. Delete the file
+
+```bash
+rm -r exports/copy   # every copy, and the hidden .partial file of an export that was killed
+unset PGHOST PGPORT PGDATABASE PGUSER PGPASSWORD PGSSLMODE
+docker rm --force --volumes journey-copy   # the local server too, when no longer needed
+```
+
 ## Rehearsal
 
 Do the whole procedure once into a new Neon branch after the setup, and again after any change
