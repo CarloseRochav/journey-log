@@ -203,7 +203,7 @@ SELECT entry_date, title FROM app.entries_list(NULL, NULL, NULL, NULL, 20);
 ### 4. Delete the file
 
 ```bash
-rm exports/copy/journey-copy-*.tar.gz
+rm -r exports/copy   # every copy, and the hidden .partial file of an export that was killed
 unset PGHOST PGPORT PGDATABASE PGUSER PGPASSWORD PGSSLMODE
 docker rm --force --volumes journey-copy   # the local server too, when no longer needed
 ```
