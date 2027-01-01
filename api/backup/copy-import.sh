@@ -30,14 +30,14 @@ version=$(q --command "SELECT current_setting('server_version_num')::int / 10000
 existing=$(q --command "SELECT to_regnamespace('app') IS NOT NULL")
 [ "$existing" = f ] || fail "the database already has schema app; import only into an empty one"
 
-# 2. Extension and dump in one transaction. unaccent is trusted: a database's owner can create it
-q --single-transaction \
+# 2. Extension and dump in one transaction. unaccent is trusted: a database's owner can create it.
+# Errors as codes only: a message can quote a row, in the words and quotes of the server's language
+q --set VERBOSITY=sqlstate --single-transaction \
   --command 'CREATE EXTENSION IF NOT EXISTS unaccent SCHEMA public' \
   --file "$work/dump.sql" >/dev/null 2>"$work/load.log" \
   || {
-    # The line and the message up to its first quote: a quoted value can be a row's text
-    sed -n '/ERROR/{s/^psql:[^:]*:\([0-9]*\): ERROR: *\([^"]*\).*/line \1: \2/;s/^ERROR: *\([^"]*\).*/\1/;p;q}' \
-      "$work/load.log" | cut -c1-200 >&2
+    sed -n 's/^psql:[^:]*:\([0-9]*\): [^:]*: *\([0-9A-Z]\{5\}\)$/dump.sql, line \1: SQLSTATE \2/p
+      s/^[^:]*: *\([0-9A-Z]\{5\}\)$/SQLSTATE \1/p' "$work/load.log" | tail -n 1 >&2
     fail "the copy does not load; the database is unchanged"
   }
 
@@ -62,9 +62,18 @@ else
 fi
 
 sed -n "s/.*\"rows\": \([0-9]*\).*\"table\": \"\([^\"]*\)\".*/\2 \1 $state/p" "$work/manifest.jsonl"
-cat <<'TEXT'
-copy-import: done. Row level security is forced, so a query shows no rows of the journal until
-you choose a user, in the same session (a superuser sees every row without it):
+echo "copy-import: done"
+if [ "$reads_all" = t ]; then
+  cat <<TEXT
+$PGUSER bypasses row level security, so it sees every user's rows. So do the app's functions, which
+now run as $PGUSER, whoever calls them and whatever app.user_id says: do NOT run the app on this copy.
+For that, import into a database owned by a role that is no superuser and has no BYPASSRLS.
+TEXT
+else
+  cat <<'TEXT'
+Row level security is forced, so a query shows no rows of the journal until you choose a user, in
+the same session:
   SELECT id, email FROM app.users;
   SET app.user_id = '<user id>';
 TEXT
+fi

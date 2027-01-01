@@ -13,7 +13,7 @@ umask 077
 url=${JOURNEY_BACKUP_DATABASE_URL:?must be set}
 : "${PGPASSWORD:?must be set}"
 # A password in the URL would be an argument of psql and pg_dump, visible in the process list
-if [[ "$url" =~ ^[a-z]+://[^/@]*:[^/@]*@ ]]; then
+if [[ "$url" =~ ^[a-z]+://[^/@]*:.*@ || "$url" =~ [?\&]password= ]]; then
   echo "copy-export: JOURNEY_BACKUP_DATABASE_URL must not hold the password; set PGPASSWORD" >&2
   exit 2
 fi
@@ -24,14 +24,14 @@ without_rows="sessions login_attempts login_ip_attempts"
 
 here=$(dirname "$(realpath "$0")")
 work=$(mktemp -d)
-out=""
+partial=""
 snapshot_pid=""
 cleanup() {
   status=$?
   [ -n "$snapshot_pid" ] && kill "$snapshot_pid" 2>/dev/null || true
   rm -rf "$work"
-  # Never leave a partial file behind
-  if [ "$status" -ne 0 ] && [ -n "$out" ]; then rm -f "$out"; fi
+  # Whatever the status: killed by a signal, bash can report 0 here. A finished file was renamed
+  [ -n "$partial" ] && rm -f "$partial"
   exit "$status"
 }
 trap cleanup EXIT
@@ -90,8 +90,9 @@ snapshot_pid=""
 rm "$work/body.sql"
 name="journey-copy-$(date -u +%Y%m%dT%H%M%SZ).tar.gz"
 mkdir -p /exports/copy
-out="/exports/copy/$name"
-tar --create --gzip --directory "$work" --file "$out" dump.sql manifest.jsonl
+partial="/exports/copy/.$name.partial"
+tar --create --gzip --directory "$work" --file "$partial" dump.sql manifest.jsonl
+mv "$partial" "/exports/copy/$name"
 
 echo "copy-export: NOT encrypted, with every user's rows: delete it when done" >&2
 echo "copy/$name"

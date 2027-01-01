@@ -39,7 +39,8 @@ trap cleanup EXIT
 pass() { echo "ok   - $*"; }
 fail() { echo "FAIL - $*"; failures=$((failures + 1)); }
 equal() { if [ "$2" = "$3" ]; then pass "$1"; else fail "$1: expected '$3', got '$2'"; fi; }
-copies() { { find exports/copy -name '*.tar.gz' 2>/dev/null || true; } | wc -l; }
+# Every file, a partial one too
+copies() { { find exports/copy -type f 2>/dev/null || true; } | wc -l; }
 
 echo "# setup: $scratch at head with two users, and two empty servers"
 docker run --detach --quiet --name "$target" --env POSTGRES_PASSWORD="$target_password" \
@@ -91,7 +92,33 @@ before=$(copies)
 if JOURNEY_BACKUP_DB_PASSWORD=wrong just copy-export >"$work/export-failed" 2>&1; then
   fail "copy-export succeeded with a wrong password"
 else
-  equal "a failed export leaves no file" "$(copies)" "$before"
+  grep -q "password authentication failed" "$work/export-failed" \
+    && pass "copy-export fails with a wrong password" \
+    || { fail "copy-export failed for another reason"; cat "$work/export-failed"; }
+fi
+for url in "postgresql://journey_backup:se/cret@db/$scratch" \
+  "postgresql://journey_backup@db/$scratch?sslmode=disable&password=secret"; do
+  JOURNEY_BACKUP_DATABASE_URL=$url just copy-export >"$work/url" 2>&1 \
+    && fail "a password in the URL was accepted" \
+    || { grep -q "must not hold the password" "$work/url" && pass "a password in the URL is refused" \
+      || { fail "a URL with a password failed for another reason"; cat "$work/url"; }; }
+done
+# A tar that writes half a file, then stops the script with a signal, as docker stop does
+mkdir -p "$work/bin" backups exports
+cat >"$work/bin/tar" <<'SH'
+#!/bin/bash
+while [ $# -gt 0 ]; do [ "$1" = --file ] && echo half >"$2" && echo "wrote half" >&2; shift; done
+kill -TERM "$PPID"
+SH
+chmod 755 "$work" "$work/bin" "$work/bin/tar"
+status=0
+docker compose run --build --quiet-build --rm --no-deps -T --user "$(id -u):$(id -g)" \
+  --volume "$PWD/exports:/exports" --volume "$work/bin:/fake:ro" backup \
+  bash -c 'PATH=/fake:$PATH exec bash /opt/backup/copy-export.sh' >"$work/export-killed" 2>&1 || status=$?
+if [ "$status" != 0 ] && grep -q "wrote half" "$work/export-killed"; then
+  equal "an export killed while it writes leaves no file" "$(copies)" "$before"
+else
+  fail "the export was not killed while it wrote"; cat "$work/export-killed"
 fi
 if just copy-export >"$work/export" 2>"$work/export-err"; then
   file=$(tail -n 1 "$work/export")
@@ -135,7 +162,7 @@ docker compose build --quiet backup
 echo "# copy-import, and the files and servers it refuses"
 # A dump that fails at its end, one with a changed row, and an archive without its manifest
 mkdir "$work/broken" "$work/edited"
-cp "$work"/copy/* "$work/broken"; echo "SELECT 1 / 0;" >>"$work/broken/dump.sql"
+cp "$work"/copy/* "$work/broken"; echo "SELECT 'copyprobe'::int;" >>"$work/broken/dump.sql"
 cp "$work"/copy/* "$work/edited"; sed -i 's/a@copy-test.example/z@copy-test.example/' "$work/edited/dump.sql"
 tar -czf "$work/broken.tar.gz" -C "$work/broken" dump.sql manifest.jsonl
 tar -czf "$work/edited.tar.gz" -C "$work/edited" dump.sql manifest.jsonl
@@ -160,6 +187,9 @@ refused() { # <label> <message> <description>
   else fail "$3"; cat "$work/$1.out"; fi
 }
 refused broken "does not load; the database is unchanged" "a dump that fails is refused"
+# Its message quotes the value, which the last check looks for in every output
+grep -q "^dump.sql, line [0-9]*: SQLSTATE 22P02$" "$work/broken.out" \
+  && pass "its error is a line and a code" || { fail "no line and code"; cat "$work/broken.out"; }
 refused edited "differs from the manifest: users" "a changed row fails on the manifest, naming users"
 refused partial "lacks dump.sql or manifest.jsonl" "an archive without its manifest is refused"
 refused old "PostgreSQL 16; the copy needs 17" "a server that is not 17 is refused"
@@ -216,7 +246,19 @@ grep -qx "users 2 ok" "$work/super.out" && grep -qx "entries 2 ok" "$work/super.
   && grep -qx "sessions 0 ok" "$work/super.out" \
   && pass "the manifests agree" || { fail "the rows are not checked"; cat "$work/super.out"; }
 
+# A superuser's functions run without RLS (the spec's decision log): the output must say so
+equal "entries_list of a superuser's copy ignores app.user_id" "$(in_target postgres copy_super <<'SQL'
+SELECT id AS a FROM app.users WHERE email = 'a@copy-test.example' \gset
+SET app.user_id = :'a';
+SELECT count(*) FROM app.entries_list(NULL, NULL, NULL, NULL, NULL);
+SQL
+)" 2
+grep -q "do NOT run the app on this copy" "$work/super.out" \
+  && pass "the import warns about it" || { fail "no warning"; cat "$work/super.out"; }
+
 check_copy plain plain copy_plain
+grep -q "do NOT run the app" "$work/plain.out" && fail "a plain owner got the warning" \
+  || pass "a plain owner gets no such warning"
 grep -q "the rows are not checked" "$work/plain.out" \
   && grep -qx "entries 2 exported, not checked" "$work/plain.out" \
   && pass "the check is skipped, and says so" || { fail "no message about the check"; cat "$work/plain.out"; }
@@ -232,9 +274,12 @@ equal "the owner sees one user's rows, and entries_list works" "$(paste -sd ';' 
   "none 0;table copyprobe a;function copyprobe a"
 
 echo "# the output"
-leaks=$(grep -lwE "$target_password|$backup_password|$owner_password|copyprobe|[ab]@copy-test.example" \
-  "$work"/export "$work"/export-err "$work"/export-failed "$work"/*.out "$work"/again-* || true)
-equal "no secret and no row in any output" "${leaks##*/}" ""
+status=0
+grep -lwF -e "$target_password" -e "$backup_password" -e "$owner_password" -e copyprobe \
+  -e a@copy-test.example -e b@copy-test.example -e z@copy-test.example \
+  "$work"/export "$work"/export-* "$work"/*.out "$work"/again-* >"$work/leaks" || status=$?
+# 1 is no match; 2 is an error of grep, which proves nothing
+equal "no secret and no row in any output" "$status $(xargs -r -n 1 basename <"$work/leaks")" "1 "
 
 echo
 if [ "$failures" -eq 0 ]; then
