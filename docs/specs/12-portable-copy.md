@@ -147,3 +147,9 @@ One issue, one branch and one PR each, in this order. Every slice: `just check` 
 | A tar of `dump.sql` and `manifest.jsonl` | The import can check the rows, as `restore-test` does |
 | The check skipped, not failed, without a role that bypasses RLS | Most hosted servers give no superuser; the load was one transaction either way |
 | PostgreSQL 17 only | The dump's syntax and the backup image's tools are 17's |
+| The plain dump is loaded as it is, without sections (slice 01) | `copy-test.sh` proves it: `pg_dump` enables RLS and writes the policies after the data, so an owner without `BYPASSRLS` loads the rows. The functions work under that owner too |
+| `unaccent` is created in the transaction of the dump (slice 01) | A load that fails then leaves nothing at all, the extension included |
+| The manifest lines of the three empty tables are rewritten in the export (slice 01) | `manifest.sql`, which the backups depend on, stays as it is. The import compares them with the real empty tables, so a wrong line fails the test |
+| Without the check, the counts printed are those of the export, marked "not checked" (slice 01) | The owner cannot count rows under forced RLS |
+| A difference from the manifest fails after the load, and the copy stays (slice 01) | The manifest can only be read once the rows are in. The message says so |
+| `copy-import` reaches this machine as `host.docker.internal` (slice 01) | It runs in a container, whose `localhost` is the container itself |

@@ -104,6 +104,29 @@ restore file:
         --env JOURNEY_RESTORE_PASSWORD --env JOURNEY_BACKUP_PASSWORD --env JOURNEY_BACKUP_PASSPHRASE \
         journey-log-backup bash /opt/backup/restore.sh - < {{ quote(file) }}
 
+# Write a plain copy for any PostgreSQL 17 into exports/copy/ (spec 12): every user's rows, NOT encrypted
+copy-export:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # Made here, or Docker would create the bind mounts as root
+    mkdir -p backups exports
+    file=$(docker compose run --build --quiet-build --rm --no-deps -T \
+        --user "$(id -u):$(id -g)" --volume "$PWD/exports:/exports" \
+        backup bash /opt/backup/copy-export.sh | tail -n 1)
+    [ -s "exports/$file" ] || { echo "copy-export: no file was written" >&2; exit 1; }
+    echo "exports/$file"
+
+# Load a file of copy-export into the empty PostgreSQL 17 database of PGHOST, PGDATABASE, PGUSER and PGPASSWORD: <file>
+copy-import file:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    [ -f {{ quote(file) }} ] || { echo "copy-import: no file {{ file }}" >&2; exit 1; }
+    docker compose build --quiet backup
+    # In a container, localhost is the container: this machine is host.docker.internal
+    docker run --rm --interactive --add-host host.docker.internal:host-gateway \
+        --env PGHOST --env PGPORT --env PGSSLMODE --env PGUSER --env PGPASSWORD --env PGDATABASE \
+        journey-log-backup bash /opt/backup/copy-import.sh - < {{ quote(file) }}
+
 # Run api/backup/checks.sql as journey_backup against JOURNEY_BACKUP_DATABASE_URL
 db-checks:
     # The service mounts ./backups: made here, or Docker makes it as root and just backup, run

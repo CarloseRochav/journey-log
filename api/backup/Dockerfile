@@ -8,6 +8,7 @@ RUN apt-get update \
 
 # Built with ./api as the context, so the restore test runs the same bootstrap as every database
 COPY backup/backup.sh backup/restore-test.sh backup/restore.sh backup/checks.sh backup/manifest.sql backup/checks.sql \
+     backup/copy-export.sh backup/copy-import.sh \
      /opt/backup/
 COPY bootstrap/00_roles.sh /opt/backup/00_roles.sh
 
