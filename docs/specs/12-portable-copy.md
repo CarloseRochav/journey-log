@@ -87,6 +87,9 @@ behind on failure.
   in on the copy. The users keep their Argon2 hashes.
 - **Never into a database that has data.** The import refuses when schema `app` exists.
 - **Secrets only from the environment**, as in every backup script.
+- **A superuser's copy has no tenant isolation.** The functions are `SECURITY DEFINER`, so they run
+  as the importing role. If that role is a superuser or has `BYPASSRLS`, they return every user's
+  rows to any caller. Such a copy is for reading, not for running the app; the import says so.
 - **The copy keeps RLS forced.** Dropping it would change the schema, and the copy would no
   longer be the app's.
 
@@ -110,7 +113,8 @@ One issue, one branch and one PR each, in this order. Every slice: `just check` 
     owner);
   - `sessions`, `login_attempts` and `login_ip_attempts` are empty;
   - every tenant table still has RLS enabled and forced, and its `tenant_isolation` policy;
-  - with `app.user_id` set, the owner sees only that user's rows, and `app.entries_list` works;
+  - with `app.user_id` set, the plain owner sees only that user's rows, and `app.entries_list`
+    works. As `postgres`, every row shows, and the import warns about it;
   - a second import into the same database is refused, and changes nothing;
   - a server that is not 17 is refused.
 - No secret appears in the output of either script.
@@ -147,3 +151,12 @@ One issue, one branch and one PR each, in this order. Every slice: `just check` 
 | A tar of `dump.sql` and `manifest.jsonl` | The import can check the rows, as `restore-test` does |
 | The check skipped, not failed, without a role that bypasses RLS | Most hosted servers give no superuser; the load was one transaction either way |
 | PostgreSQL 17 only | The dump's syntax and the backup image's tools are 17's |
+| The plain dump is loaded as it is, without sections (slice 01) | `copy-test.sh` proves it: `pg_dump` enables RLS and writes the policies after the data, so an owner without `BYPASSRLS` loads the rows. The functions work under that owner too |
+| `unaccent` is created in the transaction of the dump (slice 01) | A load that fails then leaves nothing at all, the extension included |
+| The manifest lines of the three empty tables are rewritten in the export (slice 01) | `manifest.sql`, which the backups depend on, stays as it is. The import compares them with the real empty tables, so a wrong line fails the test |
+| Without the check, the counts printed are those of the export, marked "not checked" (slice 01) | The owner cannot count rows under forced RLS |
+| A difference from the manifest fails after the load, and the copy stays (slice 01) | The manifest can only be read once the rows are in. The message says so |
+| `copy-import` reaches this machine as `host.docker.internal` (slice 01) | It runs in a container, whose `localhost` is the container itself |
+| An import as a superuser warns, and is not refused (slice 01) | Found by the review: its functions ignore `app.user_id`. Reading the copy is its main use, and only such a role can check the rows |
+| A failed load shows a line and an SQLSTATE, not the message (slice 01) | Found by the review: a message can quote a row, and its words and quotes depend on the server's language |
+| The export writes to a partial name and renames it at the end (slice 01) | Found by the review: bash can report status 0 to its exit trap when a signal stops it |
