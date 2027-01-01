@@ -8,7 +8,7 @@ import {
 import type { TrackerOut } from "../../client/types.gen";
 import { LoadError, Loading } from "../../components/LoadError";
 import { NotFound } from "../../components/NotFound";
-import { formatDate } from "../../lib/dates";
+import { formatDate, formatMoment } from "../../lib/dates";
 import { nameOf } from "../metrics/metricForm";
 import { EditTrackerForm } from "./EditTrackerForm";
 import { LapseForm } from "./LapseForm";
@@ -131,7 +131,8 @@ function History({ trackerId }: { trackerId: string }) {
   return (
     <p className="text-sm text-muted">
       Longest: {days(data.longest_days)} · Lapses: {data.lapses}
-      {data.last_lapse_on && ` · Last: ${formatDate(data.last_lapse_on)}`}
+      {data.last_lapse_on &&
+        ` · Last: ${formatMoment(data.last_lapse_on, data.last_lapse_time)}`}
     </p>
   );
 }

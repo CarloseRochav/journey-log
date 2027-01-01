@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 
 import type { MetricOut, TrackerOut } from "../../client/types.gen";
 import { nameOf } from "../metrics/metricForm";
+import { SinceLastLapse } from "../trackers/SinceLastLapse";
 import { days, useTrackerStatus } from "../trackers/useTrackerStatus";
 import { percentOf } from "./format";
 import { MILESTONES, milestonesOf } from "./milestones";
@@ -42,6 +43,7 @@ export function AbstinenceCard({
       {status.data ? (
         <>
           <p className="text-2xl">{days(status.data.current_days)}</p>
+          <SinceLastLapse minutes={status.data.current_minutes} />
           <p className="text-sm text-muted">
             Longest: {days(status.data.longest_days)} · Lapses:{" "}
             {status.data.lapses}
