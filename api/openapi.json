@@ -6461,6 +6461,29 @@
               }
             ],
             "title": "Last Lapse On"
+          },
+          "last_lapse_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Lapse Time"
+          },
+          "current_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Minutes"
           }
         },
         "type": "object",
@@ -6469,9 +6492,12 @@
           "current_days",
           "longest_days",
           "lapses",
-          "last_lapse_on"
+          "last_lapse_on",
+          "last_lapse_time",
+          "current_minutes"
         ],
-        "title": "StatusOut"
+        "title": "StatusOut",
+        "description": "last_lapse_time is null when the last lapse has no time; current_minutes, since that\nlapse, then too, and when its moment is after now."
       },
       "StreakOut": {
         "properties": {

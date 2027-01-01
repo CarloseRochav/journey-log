@@ -266,7 +266,7 @@ request 200 "$tracker_status" --header "$cookie"
 if [ "$(date -u +%F)" != "$today" ] && grep --quiet '"current_days":29,' "$tmp/body"; then
     days=29
 fi
-expect_body "{\"started_on\":\"$started\",\"current_days\":$days,\"longest_days\":$days,\"lapses\":0,\"last_lapse_on\":null}"
+expect_body "{\"started_on\":\"$started\",\"current_days\":$days,\"longest_days\":$days,\"lapses\":0,\"last_lapse_on\":null,\"last_lapse_time\":null,\"current_minutes\":null}"
 
 echo "a KPI: 201"
 send 201 /api/kpis \

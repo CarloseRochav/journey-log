@@ -1130,6 +1130,9 @@ export type StaleNote = {
 
 /**
  * StatusOut
+ *
+ * last_lapse_time is null when the last lapse has no time; current_minutes, since that
+ * lapse, then too, and when its moment is after now.
  */
 export type StatusOut = {
     /**
@@ -1152,6 +1155,14 @@ export type StatusOut = {
      * Last Lapse On
      */
     last_lapse_on: string | null;
+    /**
+     * Last Lapse Time
+     */
+    last_lapse_time: string | null;
+    /**
+     * Current Minutes
+     */
+    current_minutes: number | null;
 };
 
 /**

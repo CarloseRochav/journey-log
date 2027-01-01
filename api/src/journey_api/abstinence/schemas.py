@@ -41,11 +41,16 @@ class TrackerOut(BaseModel):
 
 
 class StatusOut(BaseModel):
+    """last_lapse_time is null when the last lapse has no time; current_minutes, since that
+    lapse, then too, and when its moment is after now."""
+
     started_on: date
     current_days: int
     longest_days: int
     lapses: int
     last_lapse_on: date | None
+    last_lapse_time: time | None
+    current_minutes: int | None
 
 
 class LapseIn(RequestModel):
