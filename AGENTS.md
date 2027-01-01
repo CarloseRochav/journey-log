@@ -11,6 +11,7 @@ The host has only Docker, just, git, gh and python3. Project tools run in the `d
 - `just create-user <email> [--timezone <name>]` | `just set-password <email>`: password typed, or on stdin
 - `just delete-user <email>`: the user and all their data; the email typed again, or on stdin
 - `just backup [nightly|pre-migration]` | `just restore-test <file>` | `just release-migrate` | `just db-checks` | `just restore <file>`: spec 06, docs/RECOVERY.md. Test them with `bash .github/scripts/backup-test.sh`
+- `just copy-export` | `just copy-import <file>`: a plain copy for any PostgreSQL 17, spec 12, docs/RECOVERY.md. The file is not encrypted and holds every user's rows. Test them with `bash .github/scripts/copy-test.sh`
 - `just seed-local <email>` applies the personal seed file. Only its owner runs it, never an agent
 - `just export-notes <email> [dir]`: study notes as Markdown into the gitignored `exports/<dir>` (default `notes`)
 - `just gen-client` after changing a route or Pydantic model; commit its output. `just check` fails while it is out of date
