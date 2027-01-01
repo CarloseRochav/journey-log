@@ -20,7 +20,7 @@ url=${JOURNEY_BACKUP_DATABASE_URL:?must be set}
 : "${PGPASSWORD:?must be set}"
 : "${JOURNEY_BACKUP_PASSPHRASE:?must be set}"
 # A password in the URL would be an argument of psql and pg_dump, visible in the process list
-if [[ "$url" =~ ^[a-z]+://[^/@]*:[^/@]*@ ]]; then
+if [[ "$url" =~ ^[a-z]+://[^/@]*:.*@ || "$url" =~ [?\&]password= ]]; then
   echo "backup: JOURNEY_BACKUP_DATABASE_URL must not hold the password; set PGPASSWORD" >&2
   exit 2
 fi
@@ -31,14 +31,15 @@ work=$(mktemp -d)
 # gpg keeps its state here; nothing outlives the run
 export GNUPGHOME="$work/gnupg"
 mkdir -m 700 "$GNUPGHOME"
-out=""
+partial=""
 snapshot_pid=""
 cleanup() {
   status=$?
   [ -n "$snapshot_pid" ] && kill "$snapshot_pid" 2>/dev/null || true
   rm -rf "$work"
-  # Never leave a partial archive behind
-  if [ "$status" -ne 0 ] && [ -n "$out" ]; then rm -f "$out"; fi
+  # Never leave a partial archive behind, whatever the status: killed by a signal, bash can report
+  # 0 here. A finished archive was renamed
+  [ -n "$partial" ] && rm -f "$partial"
   exit "$status"
 }
 trap cleanup EXIT
@@ -82,10 +83,12 @@ name="journey-$stamp.tar.gz.gpg"
 [ "$prefix" = pre-migration ] && name="journey-$stamp-from-$revision.tar.gz.gpg"
 mkdir -p "/backups/$prefix"
 out="/backups/$prefix/$name"
+partial="/backups/$prefix/.$name.partial"
 tar --create --gzip --directory "$work" dump.sql manifest.jsonl \
   | gpg --batch --quiet --no-tty --yes --symmetric --cipher-algo AES256 \
-      --passphrase-fd 5 --pinentry-mode loopback --output "$out" \
+      --passphrase-fd 5 --pinentry-mode loopback --output "$partial" \
       5<<<"$JOURNEY_BACKUP_PASSPHRASE"
+mv "$partial" "$out"
 
 echo "backup: $prefix/$name, $(stat -c %s "$out") bytes, $(($(wc -l <"$work/manifest.jsonl") - 1)) tables" >&2
 echo "$prefix/$name"

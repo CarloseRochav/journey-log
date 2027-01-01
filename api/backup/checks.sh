@@ -5,7 +5,7 @@ set -euo pipefail
 
 url=${JOURNEY_BACKUP_DATABASE_URL:?must be set}
 : "${PGPASSWORD:?must be set}"
-if [[ "$url" =~ ^[a-z]+://[^/@]*:[^/@]*@ ]]; then
+if [[ "$url" =~ ^[a-z]+://[^/@]*:.*@ || "$url" =~ [?\&]password= ]]; then
   echo "checks: JOURNEY_BACKUP_DATABASE_URL must not hold the password; set PGPASSWORD" >&2
   exit 2
 fi

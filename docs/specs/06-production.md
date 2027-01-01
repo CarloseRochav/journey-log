@@ -346,3 +346,4 @@ The user approved the plan this spec is written from.
 | nginx sends the upstream's own Host (`$proxy_host`), not the browser's | Container Apps' internal ingress picks the app by Host; the browser's would route `/api/` back to `web`. The API reads no Host header (slice 02) |
 | `api` accepts plain HTTP on its internal ingress | Only apps of the environment reach it; the browser's leg to `web` is HTTPS. Otherwise nginx would need TLS to the upstream for no gain (slice 02) |
 | `api` gets 0.5 CPU and 1 GiB, `web` 0.25 CPU and 0.5 GiB | Argon2 needs memory and CPU at each login; nginx serves files (slice 02). **Since spec 09** the `api` is 0.25 CPU and 0.5 GiB, with a one-week check and a rule for going back |
+| A backup is written to a hidden `.partial` name and renamed at the end | Bash can report status 0 to its exit trap when a signal stops it, so a cleanup that depends on the status could leave half an archive under its final name |
