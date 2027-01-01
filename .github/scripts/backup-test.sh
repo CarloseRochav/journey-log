@@ -90,6 +90,45 @@ SELECT app.user_create('{"email": "a@backup-test.example", "password_hash": "x",
 SELECT app.user_create('{"email": "b@backup-test.example", "password_hash": "x", "timezone": "Europe/Madrid"}');
 SQL
 
+echo "# a password in the URL is refused, by both scripts that take it"
+for url in "postgresql://journey_backup:secret@db:5432/$scratch" \
+  "postgresql://journey_backup:se/cret@db:5432/$scratch" \
+  "postgresql://journey_backup@db:5432/$scratch?sslmode=disable&password=secret"; do
+  for recipe in backup db-checks; do
+    if JOURNEY_BACKUP_DATABASE_URL=$url just "$recipe" >"$work/out" 2>&1; then
+      fail "$recipe accepted a password in the URL"
+    elif grep -q "must not hold the password" "$work/out"; then
+      pass "$recipe refuses it"
+    else
+      fail "$recipe failed for another reason"; cat "$work/out"
+    fi
+  done
+done
+
+echo "# a backup killed while it writes leaves no file"
+# A gpg that writes half an archive, then stops the script with a signal, as docker stop does
+mkdir "$work/bin"
+cat >"$work/bin/gpg" <<'SH'
+#!/bin/bash
+while [ $# -gt 0 ]; do [ "$1" = --output ] && echo half >"$2" && echo "wrote half" >&2; shift; done
+kill -TERM "$PPID"
+SH
+chmod 755 "$work" "$work/bin" "$work/bin/gpg"
+# Every file, a hidden one too
+files() { find backups -type f | wc -l; }
+before=$(files)
+status=0
+docker compose run --rm --no-deps -T --user "$(id -u):$(id -g)" --volume "$work/bin:/fake:ro" \
+  backup bash -c 'PATH=/fake:$PATH exec bash /opt/backup/backup.sh nightly' >"$work/out" 2>&1 \
+  || status=$?
+if [ "$status" = 0 ] || ! grep -q "wrote half" "$work/out"; then
+  fail "the backup was not killed while it wrote"; cat "$work/out"
+elif [ "$(files)" = "$before" ]; then
+  pass "a killed backup leaves no file"
+else
+  fail "a killed backup left a file"
+fi
+
 echo "# release-migrate stops when the backup fails"
 before=$(count pre-migration)
 if JOURNEY_BACKUP_DB_PASSWORD=wrong just release-migrate >"$work/out" 2>&1; then
