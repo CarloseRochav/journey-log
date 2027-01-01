@@ -111,6 +111,24 @@ So the limits are: login p95 above **977 ms**, other routes' p95 above **2657 ms
 384 MiB. Seven logins make a noisy p95: a login over the limit is checked against its own log
 line (a cold Neon, for one) before it counts.
 
+**The result**, read 2027-01-01 over the 20 days since the change (2026-12-12 01:37 UTC), not only
+the first 7, as few requests were made: **the api stays at 0.25 vCPU / 0.5 GiB.**
+
+| | Limit | Requests | p50 | p95 or maximum |
+| --- | --- | --- | --- | --- |
+| Other routes, first 7 days | 2657 ms | 43 | 244 ms | 1463 ms |
+| Other routes, all 20 days | 2657 ms | 100 | 217 ms | 1337 ms |
+| Login | 977 ms | 1 | | 1783 ms |
+| `WorkingSetBytes`, daily maximum | 384 MiB | | | 58–62 MiB |
+| `RestartCount` | 0 | | | 0 |
+
+- **The login over the limit does not count.** It was the first request to use the database
+  after the deploy, 23 minutes before, so Neon was most likely asleep. But one login says little about
+  Argon2 at 0.25 vCPU: that is not measured yet.
+- **No container ran out of memory.** Azure replaced the replica three times without a deploy
+  (2026-12-16, 12-22 and 12-31). The first two ended with exit code 0; the log has no exit code for
+  the third, and no out-of-memory event for any.
+
 **Spec 06 changes with it.** Its Container Apps table ("Scale: min 0, max 1, for both") and its
 rollout note ("The `api` keeps `minReplicas` 0") are updated by slice 01.
 
@@ -359,6 +377,7 @@ change.
 | `id` optional in the API, always sent by the web app | `acceptance.sh`, the CLI's seed and any older client keep working; the safety is in the app that retries |
 | A replay answers as the first attempt did, even with a different body | The stored row is the truth; a second body with the same id is a client bug, not a request to change it |
 | `entries/log` keeps no client id | It is already an upsert on the date |
+| The api stays at 0.25 vCPU / 0.5 GiB after the check (slice 01, 2027-01-01) | No rule for going back was broken; the numbers are under [Warm api](#warm-api-slice-01). Logins were too few to judge |
 | The pool waits 12 s | A 10 s connect must fit inside it, and the answer must still come before the app's 15 s |
 | Login and logout are never retried automatically | Login counts against the limits; logout ends locally anyway |
 | The replay is checked before the validations | Found by the review of this spec: a validation can change its answer between the attempt and its retry |
